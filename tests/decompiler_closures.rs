@@ -111,12 +111,28 @@ fn unported_control_flow_in_child_reports_its_function_path() {
 
 #[test]
 fn exact_game_source_regression_corpus() {
+    exact_corpus(
+        "HVK_DECOMPILER_GAME_ROOT",
+        include_str!("fixtures/decompiler-corpus/manifest.tsv"),
+        369,
+    );
+}
+
+#[test]
+fn exact_full_pc_source_regression_corpus() {
+    exact_corpus(
+        "HVK_DECOMPILER_FULL_PC_ROOT",
+        include_str!("fixtures/decompiler-corpus/full-pc-manifest.tsv"),
+        1170,
+    );
+}
+
+fn exact_corpus(variable: &str, manifest: &str, expected_count: usize) {
     use sha2::{Digest, Sha256};
-    let Some(root) = std::env::var_os("HVK_DECOMPILER_GAME_ROOT") else {
+    let Some(root) = std::env::var_os(variable) else {
         return;
     };
     let root = std::path::PathBuf::from(root);
-    let manifest = include_str!("fixtures/decompiler-corpus/manifest.tsv");
     let mut count = 0;
     for line in manifest.lines().skip(1) {
         let (relative, expected_hash) = line.split_once('\t').unwrap();
@@ -135,7 +151,7 @@ fn exact_game_source_regression_corpus() {
         assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
         count += 1;
     }
-    assert_eq!(count, 369);
+    assert_eq!(count, expected_count);
     println!("Native source recovery reproduces all {count} pinned original game chunks");
 }
 

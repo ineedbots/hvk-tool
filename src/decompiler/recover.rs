@@ -401,7 +401,7 @@ impl Engine<'_, '_> {
                 Ok(pc + 1)
             } else if matches!(
                 self.analysis.code[pc].op,
-                Op::Test | Op::Eq | Op::Lt | Op::Le
+                Op::Test | Op::Eq | Op::Lt | Op::Le | Op::Jump
             ) {
                 self.conditional(pc, end, depth)
             } else {
@@ -468,9 +468,7 @@ impl Engine<'_, '_> {
             let mut tests = vec![back - 1];
             for candidate in header..back - 1 {
                 child.charge(1)?;
-                if !child.analysis.code[candidate].is_test()
-                    || child.jump_target(candidate + 1).ok() != Some(header)
-                {
+                if !child.analysis.code[candidate].is_test() {
                     continue;
                 }
                 let mut chain = vec![candidate];
@@ -479,35 +477,80 @@ impl Engine<'_, '_> {
                     let Some(test) = child.condition_test(cursor, back)? else {
                         break;
                     };
-                    if child.jump_target(test + 1).ok() != Some(header) {
-                        break;
-                    }
                     chain.push(test);
                     cursor = test + 2;
                 }
                 if cursor == back + 1 {
-                    tests = chain;
-                    break;
+                    let mut nodes = vec![];
+                    for &test in &chain {
+                        let target = child.jump_target(test + 1)?;
+                        nodes.push(ConditionNode {
+                            start: test,
+                            fall: if test + 2 == back + 1 {
+                                VALUE_TRUE
+                            } else {
+                                test + 2
+                            },
+                            jump: if target == header {
+                                VALUE_FALSE
+                            } else if target == back + 1 {
+                                VALUE_TRUE
+                            } else {
+                                target
+                            },
+                            fall_expr: Expr::Bool(true),
+                            jump_expr: Expr::Bool(false),
+                            value: None,
+                        });
+                    }
+                    // Include expression producers in the following atom's
+                    // entry, matching the preceding test's fallthrough.
+                    for k in 1..nodes.len() {
+                        nodes[k].start = chain[k - 1] + 2;
+                    }
+                    if child
+                        .reduce_conditions(nodes)?
+                        .is_some_and(|n| n.fall == VALUE_TRUE && n.jump == VALUE_FALSE)
+                    {
+                        tests = chain;
+                        break;
+                    }
                 }
             }
             let mut cursor = header;
-            let mut condition = None;
+            let mut nodes = vec![];
             for test in tests {
                 child.block(cursor, test, depth + 1)?;
                 let right = child.condition_expr(test)?;
-                let combined = if let Some(left) = condition {
-                    Expr::Binary(Binary::And, Box::new(left), Box::new(right))
-                } else {
-                    right
-                };
-                expression_depth(&combined, 0)?;
-                condition = Some(combined);
+                let target = child.jump_target(test + 1)?;
+                nodes.push(ConditionNode {
+                    start: cursor,
+                    fall: if test + 2 == back + 1 {
+                        VALUE_TRUE
+                    } else {
+                        test + 2
+                    },
+                    jump: if target == header {
+                        VALUE_FALSE
+                    } else if target == back + 1 {
+                        VALUE_TRUE
+                    } else {
+                        target
+                    },
+                    jump_expr: negate(right.clone()),
+                    fall_expr: right,
+                    value: None,
+                });
                 cursor = test + 2;
             }
             child.promote_all()?;
+            let condition = child
+                .reduce_conditions(nodes)?
+                .ok_or_else(|| Error::new("irreducible repeat condition"))?
+                .fall_expr;
             self.statements.push(Statement::Repeat {
                 body: child.statements,
-                condition: condition.unwrap(),
+                condition,
             });
         } else {
             // A while condition consists of expression producers followed by
@@ -804,7 +847,12 @@ impl Engine<'_, '_> {
 
     fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
         self.charge(1)?;
-        let target = self.jump_target(pc + 1)?;
+        let width = if self.analysis.code[pc].op == Op::Jump {
+            1
+        } else {
+            2
+        };
+        let target = self.jump_target(pc + width - 1)?;
         let false_start = self.condition_target(end, target)?;
         // Comparisons used as values end in a false/true LOADBOOL pair.
         // The test's jump selects true; condition_expr describes fallthrough.
@@ -824,7 +872,7 @@ impl Engine<'_, '_> {
                 return Ok(pc + 4);
             }
         }
-        if false_start < pc + 2 || false_start > end {
+        if false_start < pc + width || false_start > end {
             return Err(Error::new("non-forward conditional is not implemented"));
         }
         self.prepare(pc, None)?;
@@ -841,7 +889,7 @@ impl Engine<'_, '_> {
         // Branch temporaries begin above locals that survive the test, even
         // when those locals have no later reads.
         let first = self
-            .first_write(pc + 2)?
+            .first_write(pc + width)?
             .into_iter()
             .chain(self.first_write(false_start)?)
             .max();
@@ -856,13 +904,30 @@ impl Engine<'_, '_> {
                 self.promote(r)?;
             }
         }
-        let (condition, then_start, false_start) = self.statement_condition(pc, end)?;
+        let (condition, then_start, mut false_start) = self.statement_condition(pc, end)?;
         self.promote_all()?;
+        // A false exit may be threaded through an `else break` jump. The
+        // preceding escape still marks the physical end of the then branch.
+        for q in then_start..false_start.saturating_sub(1) {
+            self.charge(1)?;
+            if self.analysis.code[q].op == Op::Jump
+                && (q == 0 || !self.analysis.code[q - 1].is_test())
+                && self.analysis.code[q + 1].op == Op::Jump
+                && self.is_loop_exit(q + 1)?
+                && self.jump_target(q)? > q + 1
+                && !self.jump_chain_contains(q, false_start)?
+                && self.jump_chain_contains(q + 1, false_start)?
+            {
+                false_start = q + 1;
+                break;
+            }
+        }
         let mut then_end = false_start;
         let mut after = false_start;
         let mut has_else = false;
         if false_start > pc + 2
             && self.analysis.code[false_start - 1].op == Op::Jump
+            && !self.analysis.code[false_start - 2].is_test()
             && !self.is_loop_exit(false_start - 1)?
             && self.jump_target(false_start - 1)? >= false_start
         {
@@ -966,25 +1031,43 @@ impl Engine<'_, '_> {
             || (usize::from(register) < self.locals.len()
                 && !labels
                 && first.op != Op::TestSet
+                && !(first.op == Op::Test
+                    && first.a == register
+                    && self.jump_target(jp)? == final_pc
+                    && self
+                        .analysis
+                        .code
+                        .get(final_pc)
+                        .is_some_and(|i| i.op == Op::Jump))
                 && !self.analysis.code[pc..leaf_end]
                     .iter()
                     .any(|i| i.op == Op::TestSet && i.a == register))
         {
             return Ok(None);
         }
-        if labels || first.op == Op::TestSet {
+        {
+            let certain = labels || first.op == Op::TestSet;
             let mut below: BTreeSet<_> = self.pending.range(..register).map(|(&r, _)| r).collect();
             let mut top = None;
             for q in pc..leaf_end {
                 self.charge(1)?;
                 for &r in &self.analysis.reads[q] {
-                    if below.contains(&r) {
+                    if (certain || q != pc) && below.contains(&r) {
                         top = Some(top.map_or(r, |old: u16| old.max(r)));
                     }
                 }
                 for r in &self.analysis.writes[q] {
                     below.remove(r);
                 }
+            }
+            if !certain
+                && top.is_some_and(|top| {
+                    self.analysis.reads[pc]
+                        .iter()
+                        .any(|r| self.pending.contains_key(r) && *r <= top)
+                })
+            {
+                top = None;
             }
             if let Some(top) = top {
                 self.promote(top)?;
@@ -1197,6 +1280,20 @@ impl Engine<'_, '_> {
         let mut states = vec![];
         let mut start = pc;
         while start < end {
+            if start == pc && self.analysis.code[start].op == Op::Jump {
+                let target = self.jump_target(start)?;
+                nodes.push(ConditionNode {
+                    start,
+                    fall: start + 1,
+                    jump: self.condition_target(end, target)?,
+                    fall_expr: Expr::Bool(false),
+                    jump_expr: Expr::Bool(true),
+                    value: None,
+                });
+                states.push(self.save()?);
+                start += 1;
+                continue;
+            }
             if start != pc
                 && self.analysis.predecessors[start]
                     .iter()

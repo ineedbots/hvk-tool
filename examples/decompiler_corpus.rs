@@ -1,5 +1,5 @@
 //! Measure exact native source recovery on a fastfile-organized local game dump.
-use hvk_tool::{bytecode, decompiler};
+use hvk_tool::{bytecode, compiler, decompiler};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,8 +35,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect::<PathBuf>()
             .to_string_lossy()
             .replace('\\', "/");
-        let result =
-            bytecode::read(&bytes).and_then(|chunk| decompiler::decompile(&chunk, &logical));
+        let result = bytecode::read(&bytes).and_then(|chunk| {
+            let source = decompiler::decompile(&chunk, &logical)?;
+            let rebuilt = compiler::codegen::compile(source.as_bytes(), &logical)?;
+            if bytecode::write(&rebuilt)? != bytes {
+                return Err(hvk_tool::Error::new(
+                    "recompiled output differs from the original file bytes",
+                ));
+            }
+            Ok(source)
+        });
         let (status, detail) = match result {
             Ok(_) => ("exact", String::new()),
             Err(e) => ("not-recovered", e.to_string()),

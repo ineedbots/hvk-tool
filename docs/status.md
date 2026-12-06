@@ -60,8 +60,9 @@ and numeric/generic for loops, while/repeat loops, mixed Boolean conditions,
 short-circuit values and comparison-result materialization are implemented.
 Scoreboard now decompiles and recompiles into its exact 37,947 original bytes,
 verified with both native and C compilers. Current native
-game-source coverage is 369/369, pinned by target SHA-256 in a regression manifest,
-distinct from the complete analysis parity. All 369 recovered sources also
+game-source coverage is 1,170/1,170 in the supplied full PC dump, pinned by target
+SHA-256 in `tests/fixtures/decompiler-corpus/full-pc-manifest.tsv`, distinct from
+the earlier 369-chunk analysis parity. All 1,170 recovered sources also
 recompile exactly with the pinned C compiler; the full private regression suite
 passes on Windows and Linux. Additional source patterns outside this corpus can
 still be rejected by recovery or its exact-bytecode gate.

@@ -69,12 +69,14 @@ structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **369 of 369 chunks**, including scoreboard and the
-previously supported empty script. These 369 original targets are pinned by SHA-256 in
-`tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
-All 369 recovered sources also reproduce their original targets when compiled
+Current game-source coverage is **1,170 of 1,170 chunks** in the supplied full PC
+dump. Their original bytes are pinned by SHA-256 in
+`tests/fixtures/decompiler-corpus/full-pc-manifest.tsv`; game bytes stay outside Git.
+The earlier 369-chunk zombie-mode corpus remains pinned separately in
+`tests/fixtures/decompiler-corpus/manifest.tsv`. All 1,170 recovered sources also
+reproduce their original targets when compiled
 with the C reference compiler, independently of native recompilation.
-All 369 available original chunks pass native source recovery. This is corpus
+All 1,170 supplied original chunks pass native source recovery. This is corpus
 coverage, not a claim that every possible T6 PC program can be recovered.
 Unsupported constructs and exact-verification failures still return errors.
 The private 37,947-byte scoreboard target also passes native decompile/compile
@@ -97,6 +99,20 @@ Require the 369 pinned game-source roundtrips in the regression test:
 $env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
 cargo test --release --locked --test decompiler_closures -- --nocapture
 ```
+
+Require the full PC dump instead (or set both variables to check both corpora):
+
+```powershell
+$env:HVK_DECOMPILER_FULL_PC_ROOT = 'C:/Users/NewBuilt/source/repos/cod/OpenAssetTools/build/bin/Release_x86/zone_dump/t6'
+cargo test --release --locked --test decompiler_closures -- --nocapture
+```
+
+The expanded corpus exposed conditional jumps mistaken for else escapes,
+constant-false statement branches, threaded `else break` exits, disjunctions in
+repeat conditions, existing-local short-circuit assignments and pending locals
+read by later Boolean operands. Generated regression cases cover these patterns.
+The corpus runner independently recompiles recovered source and compares serialized
+output directly with the original file bytes.
 
 ## Instruction and register analysis
 
@@ -122,6 +138,16 @@ data-flow solution for arbitrary handcrafted bytecode. Undocumented intrinsic
 semantics have not been established by this game corpus.
 
 ## Verification
+
+On December 6, 2026, the expanded PC dump passed **1,170/1,170** exact native
+decompile/compile comparisons against original file bytes on Windows and static
+Linux musl. The full release suites (including private scoreboard), Windows
+Clippy and formatting checks passed. Every recovered PC source also compiled
+byte-identically with pinned C hksc `afa5ace6b2d11891b094ca637ccc772b9ef4ea59`,
+using `-a -c -m32` and the original logical chunk path through
+`--file-prefix-map=input.lua=...`. Local evidence is in
+`artifacts/full-pc-decompiler-corpus.tsv`, `artifacts/full-pc-c-isolation/summary.txt`
+and `artifacts/full-pc-{windows,linux}-tests.log`.
 
 On December 6, 2026, all 369 chunks in the supplied zombie-mode dump matched
 the pinned C# engine's normalized words/operands, register reads/writes,
@@ -149,13 +175,13 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-The available 369-chunk corpus is fully recovered. Further work is broader input
+The supplied 1,170-chunk PC corpus is fully recovered. Further work is broader input
 coverage, additional loop/Boolean shapes, fuzzing and diagnostics. For example,
 disjunctions in while conditions are not generally recovered yet. Reconstruction
 must preserve evaluation order, grouping, multiple results and register layout.
 
 The acceptance test is original bytecode -> native Lua decompilation -> native
 compilation with the original logical chunk path -> identical original bytes.
-Scoreboard and all available 369 game targets now satisfy this test. Analysis
+Scoreboard and all 1,170 supplied PC game targets now satisfy this test. Analysis
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.

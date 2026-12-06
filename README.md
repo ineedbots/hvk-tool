@@ -7,13 +7,15 @@ disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation supports closures,
 upvalues, mixed Boolean expressions, conditionals, for loops and while/repeat loops. It requires
 byte-identical recompilation
-before emitting source. All 369 available game chunks pass source recovery. Runtime never
+before emitting source. All 1,170 compiled chunks in the supplied full PC dump pass
+byte-for-byte decompile/compile roundtrips. Runtime never
 falls back to C or C#.
 
 All 369 available original game chunks also compile exactly and pass raw and
 editable assembly roundtrips. See the [corpus report](docs/t6-lui-corpus.md).
 The native [decompiler analysis](docs/decompiler.md) now matches the pinned C#
-engine across those 369 chunks; native source recovery currently passes 369/369,
+engine across those 369 chunks; native source recovery currently passes 1,170/1,170
+in the expanded PC dump,
 including the private scoreboard target.
 
 ## Build and use

@@ -12,6 +12,24 @@ fn roundtrip(source: &str) {
 }
 
 #[test]
+fn full_pc_control_flow_regressions_recompile_exactly() {
+    for source in [
+        "if a then if b and c then end end",
+        "for i=1,10 do if a then if b==0 then f() elseif b==1 then g() elseif b>1 then end end end",
+        "if false then f() else g() end",
+        "if a then local x,y,z=f(),1,2 if false then x=3 f(x) else local b=g() h(b) end h(x,y,z) end",
+        "local i=1 repeat local x=f(i) if x~=nil and x~='' then g(x) i=i+1 else break end until x==nil or x==''",
+        "repeat f() until a or b",
+        "repeat f() until a or b and c",
+        "local a,b,c=f(),g(),h() local x=(a or obj[key]) and c return x",
+        "local x for i=1,10 do local y=f(i) if y~=nil then if x==nil then x=y else x=x and y end else g() end end return x",
+        "local x for i=1,10 do local y=f(i) if y~=nil then if x==nil then x=not y else x=x and not y end else g() end end return x",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
 fn comparison_values_recompile_exactly() {
     for source in [
         "return a == b",
