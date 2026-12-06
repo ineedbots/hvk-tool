@@ -4,15 +4,15 @@ Native Rust CLI for T6 PC HavokScript on Windows and Linux.
 
 Native compilation, checked bytecode I/O and experimental lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
-and matches 144 C-generated test chunks. Native decompilation supports an initial
-straight-line subset with closures/upvalues and requires byte-identical
-recompilation before emitting source. Control-flow recovery remains unfinished. Runtime never
+and matches 144 C-generated test chunks. Native decompilation supports closures,
+upvalues and forward conditionals. It requires byte-identical recompilation
+before emitting source. Control-flow recovery remains unfinished. Runtime never
 falls back to C or C#.
 
 All 369 available original game chunks also compile exactly and pass raw and
 editable assembly roundtrips. See the [corpus report](docs/t6-lui-corpus.md).
 The native [decompiler analysis](docs/decompiler.md) now matches the pinned C#
-engine across those 369 chunks; native source recovery currently passes 23/369.
+engine across those 369 chunks; native source recovery currently passes 123/369.
 
 ## Build and use
 

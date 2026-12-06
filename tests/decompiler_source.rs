@@ -338,7 +338,7 @@ fn native_table_reconstruction_preserves_setlist_batches_and_large_constant_pool
 
 #[test]
 fn unsupported_reconstruction_and_wrong_chunk_paths_do_not_return_approximate_source() {
-    let chunk = codegen::compile(b"if a then f() end", "test.lua").unwrap();
+    let chunk = codegen::compile(b"for i=1,10 do f(i) end", "test.lua").unwrap();
     assert!(
         decompiler::decompile(&chunk, "test.lua")
             .unwrap_err()

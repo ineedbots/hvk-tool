@@ -98,7 +98,7 @@ fn names_do_not_shadow_globals_and_long_function_hashes_match() {
 #[test]
 fn unported_control_flow_in_child_reports_its_function_path() {
     let chunk =
-        codegen::compile(b"return function(x) if x then return 1 end end", "test.lua").unwrap();
+        codegen::compile(b"return function(x) for i=1,x do f(i) end end", "test.lua").unwrap();
     let error = decompiler::decompile(&chunk, "test.lua")
         .unwrap_err()
         .to_string();
@@ -132,7 +132,7 @@ fn exact_game_source_regression_corpus() {
         assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
         count += 1;
     }
-    assert_eq!(count, 23);
+    assert_eq!(count, 123);
     println!("Native source recovery reproduces all {count} pinned original game chunks");
 }
 

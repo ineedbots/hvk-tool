@@ -31,8 +31,9 @@ to reproduce hashes; they are not claimed original local names. Fixed global
 targets and method `self` names remain fixed. Name hashing respects the compiler's
 511-byte truncation, and conflicting constraints or exhausted search fail explicitly.
 
-The writer supports functions and structured control-flow statements in
-preparation for control-flow recovery. It preserves Lua
+Recovery supports forward if/else, nested conditionals, comparisons and some
+conjunctions. Branches share outer variable identities while keeping their local
+declarations separate; conditional nesting is bounded. The writer preserves Lua
 precedence, associativity, single-result parentheses, byte strings and float32
 literals. Non-ASCII bytes use decimal escapes to avoid UTF-8 re-encoding changes.
 NaN constants are rejected because they lack an exact supported literal.
@@ -44,12 +45,12 @@ structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **23 of 369 chunks**, including the previously
-supported empty script. These 23 original targets are pinned by SHA-256 in
+Current game-source coverage is **123 of 369 chunks**, including the previously
+supported empty script. These 123 original targets are pinned by SHA-256 in
 `tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
-The other 346 currently stop at unported control flow: 196 at EQ, 103 at TEST,
-20 at FORPREP, 13 at LT, 11 at JMP and three at LE. No corpus failure reached
-an approximate-source success. Scoreboard source recovery is still unfinished.
+The other 246 stop at unsupported control flow, Boolean value materialization or
+register/local recovery. No corpus failure reached an approximate-source success.
+Scoreboard source recovery is still unfinished.
 This source coverage is separate from the complete analysis parity below.
 
 Measure coverage without invoking any external compiler or decompiler:
@@ -60,7 +61,7 @@ cargo run --release --locked --example decompiler_corpus -- `
   artifacts/native-decompiler-corpus.tsv
 ```
 
-Require the 23 pinned game-source roundtrips in the regression test:
+Require the 123 pinned game-source roundtrips in the regression test:
 
 ```powershell
 $env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
@@ -118,7 +119,7 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are control-flow structuring in `FunctionDecompiler.Control.cs` and broader local,
+Next are loops and general Boolean condition/value recovery in `FunctionDecompiler.Control.cs` and broader local,
 scope and multiple-assignment recovery. Reconstruction must preserve evaluation
 order, grouping, multiple results and register layout.
 

@@ -1,4 +1,4 @@
-//! Initial straight-line pending-value/local recovery from FunctionDecompiler.cs/Exec.cs.
+//! Pending-value/local recovery and forward conditional structuring.
 //! Closure/upvalue recovery shares stable variable identities across functions.
 use super::{
     analysis::Function as Analysis,
@@ -154,12 +154,7 @@ fn recover_function(
             "function must end with an implicit zero-value RETURN",
         ));
     }
-    let mut pc = 0;
-    while pc + 1 < analysis.code.len() {
-        pc = e
-            .exec(pc)
-            .map_err(|err| Error::new(format!("{} instruction {pc}: {err}", analysis.path)))?;
-    }
+    e.block(0, analysis.code.len() - 1, 0)?;
     e.promote_all()?;
     Ok(Function {
         id,
@@ -183,6 +178,164 @@ struct Engine<'a, 'c> {
     declarations: Vec<(VariableId, usize)>,
 }
 impl Engine<'_, '_> {
+    fn block(&mut self, mut pc: usize, end: usize, depth: usize) -> Result<()> {
+        if depth >= MAX_DEPTH {
+            return Err(Error::new("control-flow nesting limit exceeded"));
+        }
+        while pc < end {
+            let next = if matches!(
+                self.analysis.code[pc].op,
+                Op::Test | Op::Eq | Op::Lt | Op::Le
+            ) {
+                self.conditional(pc, end, depth)
+            } else {
+                self.exec(pc)
+            };
+            pc = next.map_err(|err| {
+                Error::new(format!("{} instruction {pc}: {err}", self.analysis.path))
+            })?;
+            if pc > end {
+                return Err(Error::new("instruction crosses structured block boundary"));
+            }
+        }
+        Ok(())
+    }
+
+    fn branch(&mut self, start: usize, end: usize, depth: usize) -> Result<Block> {
+        let mut child = Engine {
+            prototype: self.prototype,
+            analysis: self.analysis,
+            context: self.context,
+            function_id: self.function_id,
+            local_start: self.local_start,
+            upvalues: self.upvalues.clone(),
+            locals: self.locals.clone(),
+            pending: BTreeMap::new(),
+            statements: vec![],
+            tables: BTreeMap::new(),
+            declarations: vec![],
+        };
+        child.block(start, end, depth + 1)?;
+        child.promote_all()?;
+        Ok(child.statements)
+    }
+
+    fn jump_target(&self, pc: usize) -> Result<usize> {
+        let i = self
+            .analysis
+            .code
+            .get(pc)
+            .ok_or_else(|| Error::new("missing condition jump"))?;
+        if i.op != Op::Jump {
+            return Err(Error::new("condition is not followed by JMP"));
+        }
+        usize::try_from(pc as i64 + 1 + i64::from(i.sbx))
+            .map_err(|_| Error::new("negative jump target"))
+    }
+
+    fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
+        self.charge(1)?;
+        let false_start = self.jump_target(pc + 1)?;
+        if false_start < pc + 2 || false_start > end {
+            return Err(Error::new("non-forward conditional is not implemented"));
+        }
+        self.prepare(pc, None)?;
+        let reads = &self.analysis.reads[pc];
+        let unrelated: Vec<_> = self
+            .pending
+            .keys()
+            .copied()
+            .filter(|r| !reads.contains(r))
+            .collect();
+        for r in unrelated {
+            self.promote(r)?;
+        }
+        // Branch temporaries begin above locals that survive the test, even
+        // when those locals have no later reads.
+        let first = self
+            .first_write(pc + 2)?
+            .into_iter()
+            .chain(self.first_write(false_start)?)
+            .max();
+        if let Some(first) = first {
+            let locals: Vec<_> = self
+                .pending
+                .keys()
+                .copied()
+                .filter(|&r| r < first)
+                .collect();
+            for r in locals {
+                self.promote(r)?;
+            }
+        }
+        let i = self.analysis.code[pc];
+        let condition = if i.op == Op::Test {
+            let value = self.take(i.a)?.expression;
+            if i.c == 0 {
+                value
+            } else {
+                Expr::Unary(Unary::Not, Box::new(value))
+            }
+        } else {
+            let right = self.rk(i.c)?;
+            let left = self.rk(i.b)?;
+            let swap = i.op != Op::Eq
+                && ((i.b >= 256 && i.c < 256)
+                    || (left.pending.is_some()
+                        && right.pending.is_some()
+                        && left.start(pc) > right.start(pc)));
+            let op = match (i.op, i.a != 0) {
+                (Op::Eq, false) => Binary::Eq,
+                (Op::Eq, true) => Binary::Ne,
+                (Op::Lt, false) => {
+                    if swap {
+                        Binary::Gt
+                    } else {
+                        Binary::Lt
+                    }
+                }
+                (Op::Le, false) => {
+                    if swap {
+                        Binary::Ge
+                    } else {
+                        Binary::Le
+                    }
+                }
+                _ => return Err(Error::new("inverted ordered comparison is not implemented")),
+            };
+            let (left, right) = if swap {
+                (right.expression, left.expression)
+            } else {
+                (left.expression, right.expression)
+            };
+            Expr::Binary(op, Box::new(left), Box::new(right))
+        };
+        self.promote_all()?;
+        let mut then_end = false_start;
+        let mut after = false_start;
+        let mut has_else = false;
+        if false_start > pc + 2 && self.analysis.code[false_start - 1].op == Op::Jump {
+            after = self.jump_target(false_start - 1)?;
+            if after < false_start || after > end {
+                return Err(Error::new("conditional escape leaves block"));
+            }
+            then_end -= 1;
+            has_else = true;
+        }
+        let then_body = self.branch(pc + 2, then_end, depth)?;
+        let else_body = if has_else {
+            Some(self.branch(false_start, after, depth)?)
+        } else {
+            None
+        };
+        self.statements.push(Statement::If {
+            condition,
+            then_body,
+            else_body,
+        });
+        Ok(after)
+    }
+
     fn charge(&mut self, n: usize) -> Result<()> {
         self.context.work = self
             .context
