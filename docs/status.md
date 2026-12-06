@@ -41,6 +41,15 @@ Decimal constants 0.7, .5, 1e-2 and 0x151 were compared against a freshly
 C-compiled chunk. Set HVK_LITERAL_REFERENCE to that chunk's path to run the
 optional differential test. It expects exactly those four return constants.
 
+The native parser now builds ordered syntax trees for Lua expressions, local
+declarations, assignments, calls, functions/methods, tables, returns, branches,
+loops and scoped blocks. Grouped expressions are retained for future
+multiple-return semantics. The supplied scoreboard source parses successfully.
+Precedence/associativity, selected malformed syntax and statement forms are
+tested. Scope legality (including break/vararg context), complete prefix-expression
+restrictions, source encoding support and code generation remain pending.
+Parsing success is not evidence of native bytecode compilation.
+
 Follow-up: the library now exposes bytecode::compare::first_difference, reporting
 the first mismatched serialized field, nested function path, instruction word,
 constant or hash. Ten Windows tests pass with the private fixture required;
