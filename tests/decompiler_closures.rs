@@ -135,7 +135,7 @@ fn exact_game_source_regression_corpus() {
         assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
         count += 1;
     }
-    assert_eq!(count, 355);
+    assert_eq!(count, 369);
     println!("Native source recovery reproduces all {count} pinned original game chunks");
 }
 

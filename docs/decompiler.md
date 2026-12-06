@@ -41,8 +41,8 @@ Backward jumps now recover while/repeat loops, including nested loops, empty or
 infinite loops, captured locals, conjunction conditions and threaded break exits.
 Jump-chain traversal, condition expressions and structured nesting are bounded.
 Threaded conditional exits can share the enclosing branch's escape jump.
-Consecutive result moves from a fixed-result call recover multiple assignment
-to existing locals. Speculative Boolean parsing restores locals, pending values,
+Consecutive stores from a fixed-result call recover multiple assignment
+to locals, globals, upvalues, fields and indexed targets. Speculative Boolean parsing restores locals, pending values,
 tables, declarations and closure/hash metadata on failure; work is never refunded.
 The parser distinguishes nested condition locals from temporary operands.
 Short-circuit recovery supports existing-local destinations, self references
@@ -51,6 +51,11 @@ Pending operand locals below a value's destination are declared before parsing
 the value. Boolean value leaves can jump over their false/true labels.
 Loop headers stop statement-condition scanning; closing backward loop jumps
 remain inside an `if` body instead of being mistaken for an else escape.
+Shared break and loop-back exits are normalized at branch boundaries. Boolean
+value recovery recognizes jumps threaded through the jump after its labels.
+Index/address evaluation order and constant-pool insertion order preserve
+otherwise single-use locals; branch lookahead uses the enclosing local boundary
+when examining code past that branch's end.
 Branches share outer variable identities while keeping their local declarations
 separate; structured nesting is bounded. The writer preserves Lua
 precedence, associativity, single-result parentheses, byte strings and float32
@@ -64,13 +69,14 @@ structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **355 of 369 chunks**, including scoreboard and the
-previously supported empty script. These 355 original targets are pinned by SHA-256 in
+Current game-source coverage is **369 of 369 chunks**, including scoreboard and the
+previously supported empty script. These 369 original targets are pinned by SHA-256 in
 `tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
-All 355 recovered sources also reproduce their original targets when compiled
+All 369 recovered sources also reproduce their original targets when compiled
 with the C reference compiler, independently of native recompilation.
-The other 14 stop at unsupported control flow, Boolean value materialization or
-register/local recovery. No corpus failure reached an approximate-source success.
+All 369 available original chunks pass native source recovery. This is corpus
+coverage, not a claim that every possible T6 PC program can be recovered.
+Unsupported constructs and exact-verification failures still return errors.
 The private 37,947-byte scoreboard target also passes native decompile/compile
 and independent C compilation, with SHA-256
 `1B003BB3A4BA24EBC3CEBFD22B07931F283E7D6DF12B54DC2B72AA4A935438DA`.
@@ -85,7 +91,7 @@ cargo run --release --locked --example decompiler_corpus -- `
   artifacts/native-decompiler-corpus.tsv
 ```
 
-Require the 355 pinned game-source roundtrips in the regression test:
+Require the 369 pinned game-source roundtrips in the regression test:
 
 ```powershell
 $env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
@@ -143,13 +149,13 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are remaining Boolean value cases,
-more general threaded branch/loop conditions in `FunctionDecompiler.Control.cs`, and local,
-scope and multiple-assignment recovery. Reconstruction must preserve evaluation
-order, grouping, multiple results and register layout.
+The available 369-chunk corpus is fully recovered. Further work is broader input
+coverage, additional loop/Boolean shapes, fuzzing and diagnostics. For example,
+disjunctions in while conditions are not generally recovered yet. Reconstruction
+must preserve evaluation order, grouping, multiple results and register layout.
 
 The acceptance test is original bytecode -> native Lua decompilation -> native
 compilation with the original logical chunk path -> identical original bytes.
-Scoreboard now satisfies this test; expand coverage to all available 369 game targets. Analysis
+Scoreboard and all available 369 game targets now satisfy this test. Analysis
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.

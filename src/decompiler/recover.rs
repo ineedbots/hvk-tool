@@ -139,6 +139,8 @@ fn recover_function(
         local_start: p.parameters as usize,
         upvalues,
         locals: vec![],
+        block_start_locals: p.parameters as usize,
+        block_end: analysis.code.len().saturating_sub(1),
         pending: BTreeMap::new(),
         statements: vec![],
         tables: BTreeMap::new(),
@@ -179,6 +181,8 @@ struct Engine<'a, 'c> {
     local_start: usize,
     upvalues: Vec<VariableId>,
     locals: Vec<VariableId>,
+    block_start_locals: usize,
+    block_end: usize,
     pending: BTreeMap<u16, Pending>,
     statements: Block,
     tables: BTreeMap<u16, TableInfo>,
@@ -216,6 +220,19 @@ const VALUE_TRUE: usize = usize::MAX;
 const VALUE_FALSE: usize = usize::MAX - 1;
 
 impl Engine<'_, '_> {
+    fn condition_target(&mut self, end: usize, target: usize) -> Result<usize> {
+        if target != end && self.jump_chain_contains(end, target)? {
+            return Ok(end);
+        }
+        if target > end
+            && end > 0
+            && self.is_loop_exit(end - 1)?
+            && self.loop_exit.is_some_and(|exit| exit == target)
+        {
+            return Ok(end - 1);
+        }
+        Ok(target)
+    }
     fn save(&mut self) -> Result<RecoveryState> {
         self.charge(
             self.context.variables.len()
@@ -409,6 +426,8 @@ impl Engine<'_, '_> {
             local_start: self.local_start,
             upvalues: self.upvalues.clone(),
             locals: self.locals.clone(),
+            block_start_locals: self.locals.len(),
+            block_end: end,
             pending: BTreeMap::new(),
             statements: vec![],
             tables: BTreeMap::new(),
@@ -434,6 +453,8 @@ impl Engine<'_, '_> {
             local_start: self.local_start,
             upvalues: self.upvalues.clone(),
             locals: self.locals.clone(),
+            block_start_locals: self.locals.len(),
+            block_end: back + 1,
             pending: BTreeMap::new(),
             statements: vec![],
             tables: BTreeMap::new(),
@@ -650,6 +671,8 @@ impl Engine<'_, '_> {
             function_id: self.function_id,
             local_start: self.local_start,
             upvalues: self.upvalues.clone(),
+            block_start_locals: locals.len(),
+            block_end: target,
             locals,
             pending: BTreeMap::new(),
             statements: vec![],
@@ -750,6 +773,8 @@ impl Engine<'_, '_> {
             function_id: self.function_id,
             local_start: self.local_start,
             upvalues: self.upvalues.clone(),
+            block_start_locals: locals.len(),
+            block_end: target,
             locals,
             pending: BTreeMap::new(),
             statements: vec![],
@@ -779,10 +804,8 @@ impl Engine<'_, '_> {
 
     fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
         self.charge(1)?;
-        let mut false_start = self.jump_target(pc + 1)?;
-        if false_start > end && self.jump_chain_contains(end, false_start)? {
-            false_start = end;
-        }
+        let target = self.jump_target(pc + 1)?;
+        let false_start = self.condition_target(end, target)?;
         // Comparisons used as values end in a false/true LOADBOOL pair.
         // The test's jump selects true; condition_expr describes fallthrough.
         if pc + 4 <= end && false_start == pc + 3 {
@@ -899,6 +922,7 @@ impl Engine<'_, '_> {
             match i.op {
                 Op::Jump => {
                     let target = self.jump_target(q)?;
+                    let target = self.threaded_value_end(q, target)?;
                     if target <= q || target > end {
                         return Ok(None);
                     }
@@ -1044,7 +1068,7 @@ impl Engine<'_, '_> {
                 if i.op == Op::Jump
                     && labels
                     && q + 1 == leaf_end
-                    && self.jump_target(q)? == final_pc
+                    && self.jump_chain_contains(final_pc, self.jump_target(q)?)?
                 {
                     q = leaf_end;
                     continue;
@@ -1146,6 +1170,27 @@ impl Engine<'_, '_> {
         }
     }
 
+    fn threaded_value_end(&mut self, pc: usize, target: usize) -> Result<usize> {
+        for end in pc + 3..target.min(self.analysis.code.len()) {
+            self.charge(1)?;
+            let no = self.analysis.code[end - 2];
+            let yes = self.analysis.code[end - 1];
+            if no.op == Op::LoadBool
+                && no.b == 0
+                && no.c == 1
+                && yes.op == Op::LoadBool
+                && yes.b == 1
+                && yes.c == 0
+                && no.a == yes.a
+                && self.analysis.code[end].op == Op::Jump
+                && self.jump_chain_contains(end, target)?
+            {
+                return Ok(end);
+            }
+        }
+        Ok(target)
+    }
+
     fn statement_condition(&mut self, pc: usize, end: usize) -> Result<(Expr, usize, usize)> {
         let initial = self.save()?;
         let mut nodes = vec![];
@@ -1174,10 +1219,8 @@ impl Engine<'_, '_> {
                 if self.statements.len() != initial.statements.len() {
                     return Err(Error::new("statement in condition"));
                 }
-                let mut jump = self.jump_target(test + 1)?;
-                if jump > end && self.jump_chain_contains(end, jump)? {
-                    jump = end;
-                }
+                let target = self.jump_target(test + 1)?;
+                let jump = self.condition_target(end, target)?;
                 nodes.push(ConditionNode {
                     start,
                     fall: test + 2,
@@ -1245,10 +1288,8 @@ impl Engine<'_, '_> {
             }
         }
         self.restore(initial);
-        let mut target = self.jump_target(pc + 1)?;
-        if target > end && self.jump_chain_contains(end, target)? {
-            target = end;
-        }
+        let target = self.jump_target(pc + 1)?;
+        let target = self.condition_target(end, target)?;
         Ok((self.condition_expr(pc)?, pc + 2, target))
     }
 
@@ -1626,7 +1667,12 @@ impl Engine<'_, '_> {
                 return Ok(None);
             }
             let writes = &self.analysis.writes[pc];
-            if writes.iter().all(|&r| usize::from(r) < self.locals.len()) {
+            let locals = if pc < self.block_end {
+                self.locals.len()
+            } else {
+                self.block_start_locals
+            };
+            if writes.iter().all(|&r| usize::from(r) < locals) {
                 continue;
             }
             return Ok(writes.iter().copied().min());
@@ -1635,6 +1681,59 @@ impl Engine<'_, '_> {
     }
     fn prepare(&mut self, pc: usize, dest: Option<u16>) -> Result<()> {
         let i = self.analysis.code[pc];
+        // Lua evaluates an index's object before its key, and assignment
+        // addresses before the RHS. Earlier pending computations on the right
+        // of that order must remain declarations rather than being moved.
+        let order: Vec<u16> = match i.op {
+            Op::GetTable => vec![i.b, i.c],
+            Op::SetTable => vec![i.a, i.b, i.c],
+            Op::SetField => vec![i.a, i.c],
+            _ => vec![],
+        };
+        let mut latest = None;
+        let mut promote_order = None;
+        for register in order {
+            if let Some(p) = self.pending.get(&register) {
+                if latest.is_some_and(|start| start > p.start) {
+                    promote_order = Some(promote_order.map_or(register, |r: u16| r.max(register)));
+                }
+                latest = Some(latest.map_or(p.start, |start: usize| start.max(p.start)));
+            }
+        }
+        if let Some(register) = promote_order {
+            self.promote(register)?;
+        }
+        if i.op == Op::SetField
+            && !self.tables.contains_key(&i.a)
+            && let Some(value) = self.pending.get(&i.c)
+        {
+            let start = value.start;
+            let mut previous = None;
+            for q in 0..start {
+                self.charge(1)?;
+                for index in instruction_constants(self.analysis.code[q]) {
+                    previous = Some(previous.map_or(index, |old: u32| old.max(index)));
+                }
+            }
+            if previous.is_none_or(|old| u32::from(i.b) > old) {
+                let mut rhs_precedes_key = false;
+                for q in start..pc {
+                    self.charge(1)?;
+                    if instruction_constants(self.analysis.code[q])
+                        .into_iter()
+                        .any(|index| {
+                            index < u32::from(i.b) && previous.is_none_or(|old| index > old)
+                        })
+                    {
+                        rhs_precedes_key = true;
+                        break;
+                    }
+                }
+                if rhs_precedes_key {
+                    self.promote(i.c)?;
+                }
+            }
+        }
         let reads: BTreeSet<_> = self.analysis.reads[pc]
             .iter()
             .copied()
@@ -2117,34 +2216,72 @@ impl Engine<'_, '_> {
             if i.c > 2 {
                 let count = i.c - 1;
                 let mut at = next;
-                let mut registers = vec![];
+                let mut stores = vec![];
                 for result in (i.a..i.a + count).rev() {
-                    let Some(mv) = self.analysis.code.get(at) else {
+                    let Some(&store) = self.analysis.code.get(at) else {
                         break;
                     };
-                    if mv.op != Op::Move || mv.b != result || mv.a >= i.a {
+                    let matches = match store.op {
+                        Op::Move => store.b == result && store.a < i.a,
+                        Op::SetGlobal | Op::SetUpvalue => store.a == result,
+                        Op::SetField => store.c == result && store.a < i.a,
+                        Op::SetTable => {
+                            store.c == result
+                                && store.a < i.a
+                                && (Instruction::is_constant(store.b) || store.b < i.a)
+                        }
+                        _ => false,
+                    };
+                    if !matches {
                         break;
                     }
-                    registers.push(mv.a);
+                    stores.push(store);
                     at = self.analysis.next(at);
                 }
-                if registers.len() == usize::from(count) {
-                    self.promote_all()?;
-                    if registers
-                        .iter()
-                        .all(|&r| usize::from(r) < self.locals.len())
+                if stores.len() == usize::from(count) {
+                    if let Some(first) = self.first_write(at)?
+                        && first > 0
+                        && i.a > 0
                     {
-                        registers.reverse();
-                        let targets = registers
-                            .into_iter()
-                            .map(|r| Expr::Local(self.locals[usize::from(r)]))
-                            .collect();
-                        self.statements.push(Statement::Assign {
-                            targets,
-                            values: vec![call],
-                        });
-                        return Ok(at);
+                        self.promote((first - 1).min(i.a - 1))?;
                     }
+                    if let Some(top) = stores
+                        .iter()
+                        .filter(|s| s.op == Op::Move)
+                        .map(|s| s.a)
+                        .max()
+                    {
+                        self.promote(top)?;
+                    }
+                    stores.reverse();
+                    let mut targets = vec![];
+                    for store in stores {
+                        targets.push(match store.op {
+                            Op::Move => {
+                                Expr::Local(*self.locals.get(usize::from(store.a)).ok_or_else(
+                                    || Error::new("multiple-assignment local is unknown"),
+                                )?)
+                            }
+                            Op::SetGlobal => Expr::Global(self.name(store.bx)?),
+                            Op::SetUpvalue => Expr::Upvalue(self.upvalues[usize::from(store.b)]),
+                            Op::SetField | Op::SetTable => {
+                                let obj = self.take(store.a)?.expression;
+                                let key = if store.op == Op::SetField {
+                                    self.constant(store.b.into())?
+                                } else {
+                                    self.rk(store.b)?.expression
+                                };
+                                Expr::Index(Box::new(obj), Box::new(key))
+                            }
+                            _ => unreachable!(),
+                        });
+                    }
+                    self.promote_all()?;
+                    self.statements.push(Statement::Assign {
+                        targets,
+                        values: vec![call],
+                    });
+                    return Ok(at);
                 }
             }
             match i.c {
@@ -2227,6 +2364,27 @@ impl Engine<'_, '_> {
             }
         }
         Ok(next)
+    }
+}
+
+fn instruction_constants(i: Instruction) -> Vec<u32> {
+    use Op::*;
+    match i.op {
+        LoadK | GetGlobal | SetGlobal => vec![i.bx],
+        GetField | SelfOp => vec![u32::from(i.c)],
+        SetField => std::iter::once(u32::from(i.b))
+            .chain((i.c >= 256).then_some(u32::from(i.c.saturating_sub(256))))
+            .collect(),
+        GetTable => (i.c >= 256)
+            .then_some(u32::from(i.c.saturating_sub(256)))
+            .into_iter()
+            .collect(),
+        SetTable | Add | Sub | Mul | Div | Mod | Pow | Eq | Lt | Le => [i.b, i.c]
+            .into_iter()
+            .filter(|&r| r >= 256)
+            .map(|r| u32::from(r - 256))
+            .collect(),
+        _ => vec![],
     }
 }
 

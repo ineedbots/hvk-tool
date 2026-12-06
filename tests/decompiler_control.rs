@@ -26,6 +26,11 @@ fn comparison_values_recompile_exactly() {
         "f(a==b)",
         "return function(x) return x==y end",
         "local x,y=1,2 x,y=f() g() return x,y",
+        "a,b=f() g()",
+        "obj.r,obj.g,obj.b=f() g()",
+        "local a,b={},{} a.x,b.y=f() g()",
+        "local x=1 return function() x,y=f() end",
+        "for i=1,10 do if a then if b then f() end break end end",
         "return function(a,b) a,b=f() g() return a,b end",
         "local x=a if not x then x=f() end g(x)",
     ] {
@@ -74,6 +79,20 @@ fn short_circuit_values_recompile_exactly() {
         "return false and a or b",
         "return a or true",
         "return a and false",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn evaluation_order_and_branch_scope_recompile_exactly() {
+    for source in [
+        "local popup=obj:openPopup('name',arg.controller) obj.connectingPopup=popup",
+        "local kind=get() local value=CoD.settings[index][kind] return value",
+        "local t={} local value=f() t[g()]=value",
+        "if a then local x=f() local y=g() local z=h() use(x,y,z) if check()==1 then local score=tonumber(get()) if score~=nil and score>0 then action(score) end end else for i=1,3 do action(i) end end",
+        "return function(x,y) local a=f() local b=g() if z then if not a then a=not b or h(x,y) end else if not a then a=not b end end return a end",
+        "while a do x=x+1 if b then x=0 end end",
     ] {
         roundtrip(source);
     }
