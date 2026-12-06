@@ -12,6 +12,63 @@ fn roundtrip(source: &str) {
 }
 
 #[test]
+fn comparison_values_recompile_exactly() {
+    for source in [
+        "return a == b",
+        "return a ~= b",
+        "return a < b",
+        "return a <= b",
+        "return a > b",
+        "return a >= b",
+        "return not (a < b)",
+        "local x=a==b return x",
+        "x=a==b",
+        "f(a==b)",
+        "return function(x) return x==y end",
+        "local x,y=1,2 x,y=f() g() return x,y",
+        "return function(a,b) a,b=f() g() return a,b end",
+        "local x=a if not x then x=f() end g(x)",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn mixed_boolean_conditions_recompile_exactly() {
+    for source in [
+        "if a and b then f() end",
+        "if a or b then f() end",
+        "if a and b or c then f() else g() end",
+        "if a or b and c then f() end",
+        "if (a or b) and c then f() end",
+        "if f() or g() then h() end",
+        "if a==b or c<d then f() end",
+        "if a==b then local x=f() if x~='remote' then obj:f() obj:g() end end",
+        "if a then if b then f() end else g() end",
+        "if a then if b then f() else g() end else h() end",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn short_circuit_values_recompile_exactly() {
+    for source in [
+        "return a or b",
+        "return a and b",
+        "return a and b or c",
+        "return a or b and c",
+        "return (a or b) and c",
+        "return f() and g() or h()",
+        "return a==b or c<d",
+        "f(a and b or c)",
+        "x=a and b or c",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
 fn while_and_repeat_loops_recompile_exactly() {
     for source in [
         "while x do f() end",

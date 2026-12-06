@@ -42,6 +42,16 @@ fn scoreboard_binary_and_assembly_are_exact() {
 }
 
 #[test]
+fn scoreboard_native_decompile_compile_is_exact() {
+    let Some(bytes) = fixture() else { return };
+    let chunk = bytecode::read(&bytes).unwrap();
+    let path = "ui_mp/t6/hud/scoreboard.lua";
+    let source = hvk_tool::decompiler::decompile(&chunk, path).unwrap();
+    let rebuilt = hvk_tool::compiler::codegen::compile(source.as_bytes(), path).unwrap();
+    assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes);
+}
+
+#[test]
 fn scoreboard_cli_roundtrip_and_output_protection() {
     let Some(bytes) = fixture() else { return };
     let root = std::env::temp_dir().join(format!("hvk-scoreboard-{}", std::process::id()));
@@ -114,5 +124,28 @@ fn scoreboard_cli_roundtrip_and_output_protection() {
             .success()
     );
     assert_eq!(std::fs::read(compiled).unwrap(), bytes);
+    let recovered = root.join("recovered.lua");
+    let rebuilt = root.join("rebuilt.luac");
+    assert!(
+        Command::new(exe)
+            .arg("decompile")
+            .arg(&input)
+            .args(["--chunk-path", "ui_mp/t6/hud/scoreboard.lua", "-o"])
+            .arg(&recovered)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new(exe)
+            .arg("compile")
+            .arg(&recovered)
+            .args(["--chunk-path", "ui_mp/t6/hud/scoreboard.lua", "-o"])
+            .arg(&rebuilt)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(std::fs::read(rebuilt).unwrap(), bytes);
     std::fs::remove_dir_all(root).unwrap();
 }

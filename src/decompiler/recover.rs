@@ -21,12 +21,14 @@ struct Pending {
     open: bool,
     method: Option<String>,
     self_object: bool,
+    uses: usize,
 }
 struct Value {
     expression: Expr,
     pending: Option<Pending>,
 }
 
+#[derive(Clone)]
 struct TableInfo {
     hash_limit: u64,
     hashes: u64,
@@ -79,6 +81,7 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Res
     })
 }
 
+#[derive(Clone)]
 struct Context {
     variables: Vec<Variable>,
     globals: BTreeSet<String>,
@@ -142,6 +145,7 @@ fn recover_function(
         declarations: vec![],
         loop_exit: None,
         iterator_call: None,
+        value_mode: false,
     };
     for register in 0..p.parameters as u16 {
         let var = e.new_variable(format!("f{id}_arg{register}"), register, false)?;
@@ -180,8 +184,159 @@ struct Engine<'a, 'c> {
     declarations: Vec<(VariableId, usize)>,
     loop_exit: Option<usize>,
     iterator_call: Option<(u16, Expr)>,
+    value_mode: bool,
 }
+
+#[derive(Clone)]
+struct RecoveryState {
+    context: Context,
+    locals: Vec<VariableId>,
+    pending: BTreeMap<u16, Pending>,
+    statements: Block,
+    tables: BTreeMap<u16, TableInfo>,
+    declarations: Vec<(VariableId, usize)>,
+    iterator_call: Option<(u16, Expr)>,
+    value_mode: bool,
+}
+
+#[derive(Clone)]
+struct ConditionNode {
+    start: usize,
+    fall: usize,
+    jump: usize,
+    fall_expr: Expr,
+    jump_expr: Expr,
+    value: Option<Expr>,
+}
+
+const VALUE_TRUE: usize = usize::MAX;
+const VALUE_FALSE: usize = usize::MAX - 1;
+
 impl Engine<'_, '_> {
+    fn save(&mut self) -> Result<RecoveryState> {
+        self.charge(
+            self.context.variables.len()
+                + self.statements.len()
+                + self.pending.len()
+                + self.context.constraints.len()
+                + 1,
+        )?;
+        Ok(RecoveryState {
+            context: self.context.clone(),
+            locals: self.locals.clone(),
+            pending: self.pending.clone(),
+            statements: self.statements.clone(),
+            tables: self.tables.clone(),
+            declarations: self.declarations.clone(),
+            iterator_call: self.iterator_call.clone(),
+            value_mode: self.value_mode,
+        })
+    }
+
+    fn restore(&mut self, state: RecoveryState) {
+        let work = self.context.work;
+        *self.context = state.context;
+        self.context.work = work;
+        self.locals = state.locals;
+        self.pending = state.pending;
+        self.statements = state.statements;
+        self.tables = state.tables;
+        self.declarations = state.declarations;
+        self.iterator_call = state.iterator_call;
+        self.value_mode = state.value_mode;
+    }
+
+    fn reduce_conditions(
+        &mut self,
+        mut nodes: Vec<ConditionNode>,
+    ) -> Result<Option<ConditionNode>> {
+        while nodes.len() > 1 {
+            let mut merged = false;
+            for k in 0..nodes.len() - 1 {
+                self.charge(1)?;
+                let a = &nodes[k];
+                let b = &nodes[k + 1];
+                if a.value.is_some() || a.fall != b.start {
+                    continue;
+                }
+                if let Some(value) = &b.value {
+                    let value = if a.jump == VALUE_FALSE {
+                        Expr::Binary(
+                            Binary::And,
+                            Box::new(a.fall_expr.clone()),
+                            Box::new(value.clone()),
+                        )
+                    } else if a.jump == VALUE_TRUE {
+                        Expr::Binary(
+                            Binary::Or,
+                            Box::new(a.jump_expr.clone()),
+                            Box::new(value.clone()),
+                        )
+                    } else {
+                        continue;
+                    };
+                    expression_depth(&value, 0)?;
+                    nodes[k] = ConditionNode {
+                        start: a.start,
+                        fall: b.fall,
+                        jump: b.jump,
+                        fall_expr: Expr::Bool(false),
+                        jump_expr: Expr::Bool(true),
+                        value: Some(value),
+                    };
+                    nodes.remove(k + 1);
+                    merged = true;
+                    break;
+                }
+                let (fall_expr, jump_expr) = if a.jump == b.jump {
+                    (
+                        Expr::Binary(
+                            Binary::And,
+                            Box::new(a.fall_expr.clone()),
+                            Box::new(b.fall_expr.clone()),
+                        ),
+                        Expr::Binary(
+                            Binary::Or,
+                            Box::new(a.jump_expr.clone()),
+                            Box::new(b.jump_expr.clone()),
+                        ),
+                    )
+                } else if a.jump == b.fall {
+                    (
+                        Expr::Binary(
+                            Binary::Or,
+                            Box::new(a.jump_expr.clone()),
+                            Box::new(b.fall_expr.clone()),
+                        ),
+                        Expr::Binary(
+                            Binary::And,
+                            Box::new(a.fall_expr.clone()),
+                            Box::new(b.jump_expr.clone()),
+                        ),
+                    )
+                } else {
+                    continue;
+                };
+                expression_depth(&fall_expr, 0)?;
+                expression_depth(&jump_expr, 0)?;
+                nodes[k] = ConditionNode {
+                    start: a.start,
+                    fall: b.fall,
+                    jump: b.jump,
+                    fall_expr,
+                    jump_expr,
+                    value: None,
+                };
+                nodes.remove(k + 1);
+                merged = true;
+                break;
+            }
+            if !merged {
+                return Ok(None);
+            }
+        }
+        Ok(nodes.pop())
+    }
     fn block(&mut self, mut pc: usize, end: usize, depth: usize) -> Result<()> {
         if depth >= MAX_DEPTH {
             return Err(Error::new("control-flow nesting limit exceeded"));
@@ -206,8 +361,14 @@ impl Engine<'_, '_> {
                 pc += 1;
                 continue;
             }
-            let next = if self.analysis.code[pc].op == Op::Jump && self.generic_target(pc).is_some()
-            {
+            let value_end = if self.analysis.code[pc].is_test() {
+                self.try_value(pc, end)?
+            } else {
+                None
+            };
+            let next = if let Some(after) = value_end {
+                Ok(after)
+            } else if self.analysis.code[pc].op == Op::Jump && self.generic_target(pc).is_some() {
                 self.generic_for(pc, end, depth)
             } else if self.analysis.code[pc].op == Op::ForPrep {
                 self.numeric_for(pc, end, depth)
@@ -248,6 +409,7 @@ impl Engine<'_, '_> {
             declarations: vec![],
             loop_exit: self.loop_exit,
             iterator_call: None,
+            value_mode: false,
         };
         child.block(start, end, depth + 1)?;
         child.promote_all()?;
@@ -271,6 +433,7 @@ impl Engine<'_, '_> {
             declarations: vec![],
             loop_exit: Some(back + 1),
             iterator_call: None,
+            value_mode: false,
         };
         if repeat {
             let mut tests = vec![back - 1];
@@ -384,6 +547,7 @@ impl Engine<'_, '_> {
                     | Op::SetTable
                     | Op::SetList
             ) || (i.op == Op::Call && i.c == 1)
+                || (i.op == Op::LoadBool && i.c != 0)
             {
                 return Ok(None);
             }
@@ -485,6 +649,7 @@ impl Engine<'_, '_> {
             declarations: vec![],
             loop_exit: Some(target + 1),
             iterator_call: None,
+            value_mode: false,
         };
         // The loop variable's CLOSE is emitted by the for scope itself.
         // Inner captured locals still go through ordinary scope recovery.
@@ -583,6 +748,7 @@ impl Engine<'_, '_> {
             declarations: vec![],
             loop_exit: Some(target + 2),
             iterator_call: None,
+            value_mode: false,
         };
         let body_end = if self.analysis.code[target - 1].op == Op::Close
             && self.analysis.code[target - 1].a == i.a + 3
@@ -603,7 +769,28 @@ impl Engine<'_, '_> {
 
     fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
         self.charge(1)?;
-        let false_start = self.jump_target(pc + 1)?;
+        let mut false_start = self.jump_target(pc + 1)?;
+        if false_start > end && self.jump_chain_contains(end, false_start)? {
+            false_start = end;
+        }
+        // Comparisons used as values end in a false/true LOADBOOL pair.
+        // The test's jump selects true; condition_expr describes fallthrough.
+        if pc + 4 <= end && false_start == pc + 3 {
+            let no = self.analysis.code[pc + 2];
+            let yes = self.analysis.code[pc + 3];
+            if no.op == Op::LoadBool
+                && no.b == 0
+                && no.c == 1
+                && yes.op == Op::LoadBool
+                && yes.b == 1
+                && yes.c == 0
+                && no.a == yes.a
+            {
+                let expression = negate(self.condition_expr(pc)?);
+                self.push(no.a, expression, pc + 3, pc, false, false)?;
+                return Ok(pc + 4);
+            }
+        }
         if false_start < pc + 2 || false_start > end {
             return Err(Error::new("non-forward conditional is not implemented"));
         }
@@ -636,7 +823,7 @@ impl Engine<'_, '_> {
                 self.promote(r)?;
             }
         }
-        let condition = self.condition_expr(pc)?;
+        let (condition, then_start, false_start) = self.statement_condition(pc, end)?;
         self.promote_all()?;
         let mut then_end = false_start;
         let mut after = false_start;
@@ -646,13 +833,16 @@ impl Engine<'_, '_> {
             && !self.is_loop_exit(false_start - 1)?
         {
             after = self.jump_target(false_start - 1)?;
+            if after > end && self.jump_chain_contains(end, after)? {
+                after = end;
+            }
             if after < false_start || after > end {
                 return Err(Error::new("conditional escape leaves block"));
             }
             then_end -= 1;
             has_else = true;
         }
-        let then_body = self.branch(pc + 2, then_end, depth)?;
+        let then_body = self.branch(then_start, then_end, depth)?;
         let else_body = if has_else {
             Some(self.branch(false_start, after, depth)?)
         } else {
@@ -664,6 +854,310 @@ impl Engine<'_, '_> {
             else_body,
         });
         Ok(after)
+    }
+
+    fn try_value(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+        let mut final_pc = self.jump_target(pc + 1)?;
+        if final_pc <= pc + 1 || final_pc > end {
+            return Ok(None);
+        }
+        let mut q = pc + 2;
+        while q < final_pc {
+            self.charge(1)?;
+            let i = self.analysis.code[q];
+            match i.op {
+                Op::Jump => {
+                    let target = self.jump_target(q)?;
+                    if target <= q || target > end {
+                        return Ok(None);
+                    }
+                    final_pc = final_pc.max(target);
+                }
+                Op::LoadBool if i.c != 0 => {
+                    final_pc = final_pc.max(q + 2);
+                }
+                Op::ForPrep
+                | Op::ForLoop
+                | Op::TForLoop
+                | Op::Return
+                | Op::TailCall
+                | Op::Close => return Ok(None),
+                _ => {}
+            }
+            q = self.analysis.next(q);
+        }
+        if final_pc > end || final_pc < pc + 3 {
+            return Ok(None);
+        }
+        let no = self.analysis.code[final_pc - 2];
+        let yes = self.analysis.code[final_pc - 1];
+        let labels = no.op == Op::LoadBool
+            && no.b == 0
+            && no.c == 1
+            && yes.op == Op::LoadBool
+            && yes.b == 1
+            && yes.c == 0
+            && no.a == yes.a;
+        let (register, leaf_end) = if labels {
+            (yes.a, final_pc - 2)
+        } else {
+            let writes = &self.analysis.writes[final_pc - 1];
+            if writes.len() != 1 {
+                return Ok(None);
+            }
+            (*writes.first().unwrap(), final_pc)
+        };
+        let first = self.analysis.code[pc];
+        if (first.op == Op::TestSet && first.a != register)
+            || (usize::from(register) < self.locals.len() && !labels)
+        {
+            return Ok(None);
+        }
+        let initial = self.save()?;
+        self.value_mode = true;
+        let result = self.value_region(pc, final_pc, leaf_end, register, labels);
+        self.value_mode = initial.value_mode;
+        match result {
+            Ok(expression) if self.statements.len() == initial.statements.len() => {
+                self.push(register, expression, final_pc - 1, pc, false, false)?;
+                Ok(Some(final_pc))
+            }
+            _ => {
+                self.restore(initial);
+                Ok(None)
+            }
+        }
+    }
+
+    fn value_region(
+        &mut self,
+        pc: usize,
+        final_pc: usize,
+        leaf_end: usize,
+        register: u16,
+        labels: bool,
+    ) -> Result<Expr> {
+        let mut nodes = vec![];
+        let mut start = pc;
+        while start < leaf_end {
+            let mut q = start;
+            loop {
+                self.charge(1)?;
+                if q == leaf_end {
+                    let value = self
+                        .pending
+                        .remove(&register)
+                        .ok_or_else(|| Error::new("value leaf without pending result"))?
+                        .expression;
+                    if self.pending.keys().any(|&r| r > register) {
+                        return Err(Error::new("value leaves temporaries"));
+                    }
+                    nodes.push(ConditionNode {
+                        start,
+                        fall: VALUE_FALSE,
+                        jump: VALUE_TRUE,
+                        fall_expr: Expr::Bool(false),
+                        jump_expr: Expr::Bool(true),
+                        value: Some(value),
+                    });
+                    start = q;
+                    break;
+                }
+                let i = self.analysis.code[q];
+                if i.is_test() {
+                    let mut fall_expr = if i.op == Op::TestSet {
+                        self.prepare(q, None)?;
+                        let expression = self.take(i.b)?.expression;
+                        if i.c == 0 {
+                            expression
+                        } else {
+                            negate(expression)
+                        }
+                    } else {
+                        self.condition_expr(q)?
+                    };
+                    let mut jump_expr = negate(fall_expr.clone());
+                    let target = self.jump_target(q + 1)?;
+                    let jump = if target == final_pc {
+                        if !matches!(i.op, Op::Test | Op::TestSet) || i.a != register {
+                            return Err(Error::new("value jump without result"));
+                        }
+                        // Keep the tested operand, including its falsy value.
+                        if i.c != 0 {
+                            jump_expr = negate(fall_expr.clone());
+                            fall_expr = negate(jump_expr.clone());
+                            VALUE_TRUE
+                        } else {
+                            VALUE_FALSE
+                        }
+                    } else if labels && target == final_pc - 1 {
+                        VALUE_TRUE
+                    } else if labels && target == final_pc - 2 {
+                        VALUE_FALSE
+                    } else if target > q + 1 && target < leaf_end {
+                        target
+                    } else {
+                        return Err(Error::new("jump outside value"));
+                    };
+                    nodes.push(ConditionNode {
+                        start,
+                        fall: if q + 2 == leaf_end && labels {
+                            VALUE_FALSE
+                        } else {
+                            q + 2
+                        },
+                        jump,
+                        fall_expr,
+                        jump_expr,
+                        value: None,
+                    });
+                    start = q + 2;
+                    break;
+                }
+                if matches!(
+                    i.op,
+                    Op::Jump
+                        | Op::Return
+                        | Op::TailCall
+                        | Op::Close
+                        | Op::ForPrep
+                        | Op::ForLoop
+                        | Op::TForLoop
+                        | Op::SetGlobal
+                        | Op::SetUpvalue
+                        | Op::SetField
+                        | Op::SetTable
+                        | Op::SetList
+                ) || (i.op == Op::Call && i.c == 1)
+                    || (i.op == Op::LoadBool && i.c != 0)
+                {
+                    return Err(Error::new("statement in value"));
+                }
+                if q == start
+                    && start != pc
+                    && usize::from(register) >= self.locals.len()
+                    && self.analysis.writes[q]
+                        .iter()
+                        .min()
+                        .is_some_and(|&r| r != register)
+                {
+                    return Err(Error::new("value operand starts above result register"));
+                }
+                q = self.exec(q)?;
+                if q > leaf_end {
+                    return Err(Error::new("value operand crosses boundary"));
+                }
+            }
+        }
+        let node = self
+            .reduce_conditions(nodes)?
+            .ok_or_else(|| Error::new("irreducible value"))?;
+        if let Some(value) = node.value {
+            Ok(value)
+        } else if node.fall == VALUE_FALSE && node.jump == VALUE_TRUE {
+            Ok(node.jump_expr)
+        } else {
+            Err(Error::new("value does not produce a result"))
+        }
+    }
+
+    fn statement_condition(&mut self, pc: usize, end: usize) -> Result<(Expr, usize, usize)> {
+        let initial = self.save()?;
+        let mut nodes = vec![];
+        let mut states = vec![];
+        let mut start = pc;
+        while start < end {
+            let Some(test) = self.condition_test(start, end)? else {
+                break;
+            };
+            if self.analysis.code[test].op == Op::TestSet || test + 1 >= end {
+                break;
+            }
+            let result = (|| -> Result<()> {
+                let mut q = start;
+                while q < test {
+                    q = self.exec(q)?;
+                }
+                let fall_expr = self.condition_expr(test)?;
+                if self.statements.len() != initial.statements.len() {
+                    return Err(Error::new("statement in condition"));
+                }
+                let mut jump = self.jump_target(test + 1)?;
+                if jump > end && self.jump_chain_contains(end, jump)? {
+                    jump = end;
+                }
+                nodes.push(ConditionNode {
+                    start,
+                    fall: test + 2,
+                    jump,
+                    jump_expr: negate(fall_expr.clone()),
+                    fall_expr,
+                    value: None,
+                });
+                states.push(self.save()?);
+                Ok(())
+            })();
+            if result.is_err() {
+                break;
+            }
+            start = test + 2;
+        }
+        self.restore(initial.clone());
+        for count in (1..=nodes.len()).rev() {
+            let then_start = nodes[count - 1].fall;
+            let starts: BTreeSet<_> = nodes[1..count].iter().map(|n| n.start).collect();
+            let exits: BTreeSet<_> = nodes[..count]
+                .iter()
+                .map(|n| n.jump)
+                .filter(|j| *j != then_start && !starts.contains(j))
+                .collect();
+            if exits.len() > 1 {
+                continue;
+            }
+            let false_start = exits.first().copied().unwrap_or(then_start);
+            if false_start < then_start || false_start > end {
+                continue;
+            }
+            if count > 1
+                && false_start != then_start
+                && let Some(first) = self.first_write(then_start)?
+                && usize::from(first) > initial.locals.len()
+            {
+                let mut local_condition = false;
+                for node in &nodes[1..count] {
+                    for q in node.start..node.fall - 2 {
+                        self.charge(1)?;
+                        if self.analysis.code[q].op != Op::Data
+                            && self.analysis.writes[q]
+                                .iter()
+                                .any(|&r| usize::from(r) >= initial.locals.len() && r < first)
+                        {
+                            local_condition = true;
+                        }
+                    }
+                }
+                if local_condition {
+                    continue;
+                }
+            }
+            if let Some(node) = self.reduce_conditions(nodes[..count].to_vec())?
+                && node.fall == then_start
+                && node.jump == false_start
+                && states[count - 1]
+                    .pending
+                    .keys()
+                    .all(|r| initial.pending.contains_key(r))
+            {
+                self.restore(states.swap_remove(count - 1));
+                return Ok((node.fall_expr, then_start, false_start));
+            }
+        }
+        self.restore(initial);
+        let mut target = self.jump_target(pc + 1)?;
+        if target > end && self.jump_chain_contains(end, target)? {
+            target = end;
+        }
+        Ok((self.condition_expr(pc)?, pc + 2, target))
     }
 
     fn condition_expr(&mut self, pc: usize) -> Result<Expr> {
@@ -999,9 +1493,16 @@ impl Engine<'_, '_> {
                 open,
                 method: None,
                 self_object: false,
+                uses: self.analysis.use_count(pc, register),
             },
         );
-        if self.analysis.use_count(pc, register) != 1
+        if !self.value_mode
+            && self.analysis.use_count(pc, register) != 1
+            && !self
+                .analysis
+                .code
+                .get(self.analysis.next(pc))
+                .is_some_and(|i| i.is_test())
             && !matches!(self.pending[&register].expression, Expr::Table(_))
         {
             self.promote(register)?;
@@ -1084,6 +1585,7 @@ impl Engine<'_, '_> {
                 || dest.is_some_and(|d| r < d && usize::from(d) >= self.locals.len())
                 || first.is_some_and(|fw| r < fw && usize::from(fw) > self.locals.len())
                 || fold_risk
+                || (i.is_test() && !self.value_mode && p.uses != 1)
                 || (constructor && r < i.a)
             {
                 promote = Some(promote.map_or(r, |old: u16| old.max(r)));
@@ -1281,6 +1783,7 @@ impl Engine<'_, '_> {
                     open: false,
                     method: Some(String::from_utf8(key).unwrap()),
                     self_object: false,
+                    uses: 1,
                 };
                 self.pending.insert(i.a, p.clone());
                 self.pending.insert(
@@ -1517,6 +2020,39 @@ impl Engine<'_, '_> {
                 self.iterator_call = Some((i.a, call));
                 return Ok(next);
             }
+            if i.c > 2 {
+                let count = i.c - 1;
+                let mut at = next;
+                let mut registers = vec![];
+                for result in (i.a..i.a + count).rev() {
+                    let Some(mv) = self.analysis.code.get(at) else {
+                        break;
+                    };
+                    if mv.op != Op::Move || mv.b != result || mv.a >= i.a {
+                        break;
+                    }
+                    registers.push(mv.a);
+                    at = self.analysis.next(at);
+                }
+                if registers.len() == usize::from(count) {
+                    self.promote_all()?;
+                    if registers
+                        .iter()
+                        .all(|&r| usize::from(r) < self.locals.len())
+                    {
+                        registers.reverse();
+                        let targets = registers
+                            .into_iter()
+                            .map(|r| Expr::Local(self.locals[usize::from(r)]))
+                            .collect();
+                        self.statements.push(Statement::Assign {
+                            targets,
+                            values: vec![call],
+                        });
+                        return Ok(at);
+                    }
+                }
+            }
             match i.c {
                 0 => self.push(i.a, call, pc, p.start, false, true)?,
                 1 => self.statement(Statement::Call(call))?,
@@ -1632,6 +2168,15 @@ fn expression_depth(e: &Expr, depth: usize) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+fn negate(expression: Expr) -> Expr {
+    match expression {
+        Expr::Unary(Unary::Not, value) => *value,
+        Expr::Binary(Binary::Eq, left, right) => Expr::Binary(Binary::Ne, left, right),
+        Expr::Binary(Binary::Ne, left, right) => Expr::Binary(Binary::Eq, left, right),
+        other => Expr::Unary(Unary::Not, Box::new(other)),
+    }
 }
 
 fn fb2int(value: u16) -> u64 {

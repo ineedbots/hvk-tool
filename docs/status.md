@@ -56,10 +56,11 @@ The native decompiler now emits Lua only after verifying an exact
 native recompilation. It covers calls/methods, locals, varargs, expressions and
 table constructors, nested closures/upvalues, recursive local functions, methods,
 captured-local scopes and function-name hash constraints. Forward conditionals
-and numeric/generic for loops, while/repeat loops and conjunction conditions
-are implemented. Broader Boolean value recovery remains unfinished;
-scoreboard is not yet decompilable. Current native
-game-source coverage is 164/369, pinned by target SHA-256 in a regression manifest,
+and numeric/generic for loops, while/repeat loops, mixed Boolean conditions,
+short-circuit values and comparison-result materialization are implemented.
+Scoreboard now decompiles and recompiles into its exact 37,947 original bytes,
+verified with both native and C compilers. Current native
+game-source coverage is 329/369, pinned by target SHA-256 in a regression manifest,
 distinct from the complete analysis parity. The AST/writer supports the remaining
 structured forms for the next recovery layers.
 See decompiler.md for the M4 port status and bytecode-roundtrip acceptance test.
