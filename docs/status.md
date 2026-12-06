@@ -27,6 +27,12 @@ Started 2026-12-06. The project is in M0–M2, not a complete implementation.
 Rust source roundtrip is not implemented. Exactness demonstrated in Rust is
 currently binary serialization and assembly roundtrip.
 
+M3 has started with a byte-oriented lexer module: Lua/T6 keywords, identifiers,
+operators, numeral spellings, quoted strings and long strings/comments, including
+newline normalization and decimal byte escapes. Numeric conversion, BOM/source
+encoding handling, parser and code generation remain unfinished. This module
+is not yet connected to the compile command. Two lexer tests pass; clippy passes.
+
 Follow-up: the library now exposes bytecode::compare::first_difference, reporting
 the first mismatched serialized field, nested function path, instruction word,
 constant or hash. Ten Windows tests pass with the private fixture required;

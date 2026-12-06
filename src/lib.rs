@@ -1,6 +1,7 @@
 //! T6 PC HavokScript. Serialized representations retain their original bits.
 pub mod assembly;
 pub mod bytecode;
+pub mod compiler;
 pub mod hash;
 
 use std::fmt;
