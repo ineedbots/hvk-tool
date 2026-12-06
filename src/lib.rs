@@ -4,6 +4,7 @@ mod assembly_annotations;
 mod assembly_operands;
 pub mod bytecode;
 pub mod compiler;
+pub mod decompiler;
 pub mod hash;
 
 use std::fmt;

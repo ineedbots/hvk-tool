@@ -49,8 +49,12 @@ Native binary read/write and experimental .hvka assembly/disassembly work.
 Disassembly now includes function identities, instruction positions/raw words,
 escaped strings and operand annotations. All 369 compiled chunks in the supplied
 game dump pass byte-identical disassembly/assembly roundtrips; see assembly.md.
-The native decompiler is still unimplemented; decompile fails explicitly.
-It is the next major engine port (M4). The C# oracle is development-only.
+The native decompiler's normalized instruction, control-flow and register
+def/use analysis is implemented. Across 369 chunks (4,836 functions, 471,034
+instruction words), the native analysis matches the pinned C# oracle.
+Lua reconstruction is still pending; decompile continues to fail explicitly.
+See decompiler.md for the M4 port status and bytecode-roundtrip acceptance test.
+The C# oracle is development-only.
 Assembly supports symbolic R/K/U/P operands, automatic alignment via
 `.padding auto`, and optional reference/register/jump/capture validation with
 `assemble --check`. `disassemble --editable` emits the editable form. Raw output

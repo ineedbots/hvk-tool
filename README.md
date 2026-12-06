@@ -9,6 +9,8 @@ unimplemented. Runtime never falls back to C or C#.
 
 All 369 available original game chunks also compile exactly and pass raw and
 editable assembly roundtrips. See the [corpus report](docs/t6-lui-corpus.md).
+The native [decompiler analysis](docs/decompiler.md) now matches the pinned C#
+engine across those 369 chunks; Lua reconstruction is still in progress.
 
 ## Build and use
 
