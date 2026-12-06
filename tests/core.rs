@@ -120,3 +120,36 @@ fn nested_alignment_and_type_table() {
         chunk
     );
 }
+
+#[test]
+fn differences_identify_nested_instructions_constants_and_hashes() {
+    use bytecode::compare::first_difference;
+    let original = bytecode::read(&golden()).unwrap();
+    assert!(first_difference(&original, &original).is_none());
+    let mut changed = original.clone();
+    changed.main.code[0] ^= 1;
+    let diff = first_difference(&original, &changed).unwrap();
+    assert_eq!(diff.path, "main.code[0]");
+    assert_eq!(diff.expected, "0x12020000");
+    changed = original.clone();
+    changed.main.hash = Some(123);
+    assert_eq!(
+        first_difference(&original, &changed).unwrap().path,
+        "main.hash"
+    );
+    let mut parent = original.clone();
+    parent.main.children.push(original.main.clone());
+    changed = parent.clone();
+    changed.main.children[0].code[0] ^= 1;
+    assert_eq!(
+        first_difference(&parent, &changed).unwrap().path,
+        "main.children[0].code[0]"
+    );
+    parent.main.constants.push(Constant::Number(0));
+    changed = parent.clone();
+    changed.main.constants[0] = Constant::Number(0x80000000);
+    assert_eq!(
+        first_difference(&parent, &changed).unwrap().path,
+        "main.constants[0]"
+    );
+}

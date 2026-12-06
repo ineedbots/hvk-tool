@@ -17,7 +17,7 @@ Started 2026-12-06. The project is in M0–M2, not a complete implementation.
 
 ## Remaining
 
-- M1: richer structural difference diagnostics and further malformed-input coverage.
+- M1: further malformed-input coverage and opcode-specific validation.
 - M2: semantic operand validation, payload identification, symbolic
   register/constant/prototype notation, quoted bytes and automatic alignment.
 - M3: native Lua lexer/parser/compiler port. Compile currently fails explicitly.
@@ -26,6 +26,12 @@ Started 2026-12-06. The project is in M0–M2, not a complete implementation.
 
 Rust source roundtrip is not implemented. Exactness demonstrated in Rust is
 currently binary serialization and assembly roundtrip.
+
+Follow-up: the library now exposes bytecode::compare::first_difference, reporting
+the first mismatched serialized field, nested function path, instruction word,
+constant or hash. Ten Windows tests pass with the private fixture required;
+clippy passes with warnings denied. This comparator supports upcoming
+differential tests during the native compiler port.
 
 ## Provenance
 

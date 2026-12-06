@@ -1,5 +1,6 @@
 //! Stripped, little-endian T6 PC format 13; see docs/bytecode.md.
 mod codec;
+pub mod compare;
 pub mod opcode;
 pub use codec::{read, write};
 
