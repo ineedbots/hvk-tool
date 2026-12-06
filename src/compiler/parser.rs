@@ -44,7 +44,7 @@ pub enum Statement {
     If(Vec<(Expr, Block)>, Option<Block>),
     NumericFor(Vec<u8>, Expr, Expr, Option<Expr>, Block),
     GenericFor(Vec<Vec<u8>>, Vec<Expr>, Block),
-    Function(Expr, Expr),
+    Function(Expr, Expr, bool),
 }
 
 pub fn parse(source: &[u8], integer_literals: bool) -> Result<Block> {
@@ -58,6 +58,7 @@ pub fn parse(source: &[u8], integer_literals: bool) -> Result<Block> {
         token,
         integer_literals,
         depth: 0,
+        previous_end_line: 1,
     };
     let block = p.block(&[])?;
     if p.token.kind != Kind::Eof {
@@ -70,6 +71,7 @@ struct Parser<'a> {
     token: Token,
     integer_literals: bool,
     depth: usize,
+    previous_end_line: usize,
 }
 impl Parser<'_> {
     fn error(&self, msg: &str) -> Error {
@@ -89,6 +91,7 @@ impl Parser<'_> {
         }
     }
     fn advance(&mut self) -> Result<Kind> {
+        self.previous_end_line = self.lexer.line();
         let next = self.lexer.next_token()?;
         Ok(std::mem::replace(&mut self.token, next).kind)
     }
@@ -159,18 +162,52 @@ impl Parser<'_> {
         })
     }
     fn args(&mut self) -> Result<Vec<Expr>> {
+        if self.at("(") && self.token.line != self.previous_end_line {
+            return Err(self.error("ambiguous syntax: function call on a new line"));
+        }
         if self.eat("(")? {
             let args = if self.at(")") { vec![] } else { self.list()? };
             self.expect(")")?;
             Ok(args)
         } else if self.at("{") {
-            Ok(vec![self.expr(100)?])
+            self.expect("{")?;
+            Ok(vec![self.table_body()?])
         } else if let Kind::String(s) = self.token.kind.clone() {
             self.advance()?;
             Ok(vec![Expr::String(s)])
         } else {
             Err(self.error("expected function arguments"))
         }
+    }
+    fn table_body(&mut self) -> Result<Expr> {
+        let mut fields = Vec::new();
+        while !self.at("}") {
+            if self.eat("[")? {
+                let key = self.expr(0)?;
+                self.expect("]")?;
+                self.expect("=")?;
+                fields.push((Some(key), self.expr(0)?));
+                if !self.eat(",")? && !self.eat(";")? {
+                    break;
+                }
+                continue;
+            }
+            let first = self.expr(0)?;
+            let (key, value) = if self.eat("=")? {
+                let Expr::Name(name) = first else {
+                    return Err(self.error("expected named table field"));
+                };
+                (Some(Expr::String(name)), self.expr(0)?)
+            } else {
+                (None, first)
+            };
+            fields.push((key, value));
+            if !self.eat(",")? && !self.eat(";")? {
+                break;
+            }
+        }
+        self.expect("}")?;
+        Ok(Expr::Table(fields))
     }
     fn expr(&mut self, limit: u8) -> Result<Expr> {
         self.enter()?;
@@ -211,40 +248,26 @@ impl Parser<'_> {
                     Expr::Group(Box::new(v))
                 }
                 _ if self.eat("function")? => self.function(false)?,
-                _ if self.eat("{")? => {
-                    let mut fields = Vec::new();
-                    while !self.at("}") {
-                        if self.eat("[")? {
-                            let key = self.expr(0)?;
-                            self.expect("]")?;
-                            self.expect("=")?;
-                            fields.push((Some(key), self.expr(0)?));
-                            if !self.eat(",")? && !self.eat(";")? {
-                                break;
-                            }
-                            continue;
-                        }
-                        let first = self.expr(0)?;
-                        let (key, value) = if self.eat("=")? {
-                            let Expr::Name(name) = first else {
-                                return Err(self.error("expected named table field"));
-                            };
-                            (Some(Expr::String(name)), self.expr(0)?)
-                        } else {
-                            (None, first)
-                        };
-                        fields.push((key, value));
-                        if !self.eat(",")? && !self.eat(";")? {
-                            break;
-                        }
-                    }
-                    self.expect("}")?;
-                    Expr::Table(fields)
-                }
+                _ if self.eat("{")? => self.table_body()?,
                 _ => return Err(self.error("expected expression")),
             }
         };
+        check_tree_depth(&value)?;
         loop {
+            let suffix = self.at(".")
+                || self.at("[")
+                || self.at(":")
+                || self.at("(")
+                || self.at("{")
+                || matches!(self.token.kind, Kind::String(_));
+            if suffix
+                && !matches!(
+                    value,
+                    Expr::Name(_) | Expr::Group(_) | Expr::Index(..) | Expr::Call { .. }
+                )
+            {
+                return Err(self.error("suffix requires a prefix expression"));
+            }
             if self.eat(".")? {
                 value = Expr::Index(Box::new(value), Box::new(Expr::String(self.name()?)));
             } else if self.eat("[")? {
@@ -269,6 +292,7 @@ impl Parser<'_> {
             } else {
                 break;
             }
+            check_tree_depth(&value)?;
         }
         loop {
             let op = match &self.token.kind {
@@ -291,6 +315,7 @@ impl Parser<'_> {
             }
             self.advance()?;
             value = Expr::Binary(op, Box::new(value), Box::new(self.expr(right)?));
+            check_tree_depth(&value)?;
         }
         Ok(value)
     }
@@ -409,7 +434,7 @@ impl Parser<'_> {
             if method {
                 name = Expr::Index(Box::new(name), Box::new(Expr::String(self.name()?)));
             }
-            return Ok(Statement::Function(name, self.function(method)?));
+            return Ok(Statement::Function(name, self.function(method)?, method));
         }
         let first = self.expr(100)?;
         if matches!(first, Expr::Call { .. }) && !self.at(",") && !self.at("=") {
@@ -427,5 +452,29 @@ impl Parser<'_> {
         }
         self.expect("=")?;
         Ok(Statement::Assign(vars, self.list()?))
+    }
+}
+fn check_tree_depth(expr: &Expr) -> Result<()> {
+    fn depth(e: &Expr) -> usize {
+        match e {
+            Expr::Group(e) | Expr::Unary(_, e) => 1 + depth(e),
+            Expr::Binary(_, a, b) | Expr::Index(a, b) => 1 + depth(a).max(depth(b)),
+            Expr::Call { function, args, .. } => {
+                1 + depth(function).max(args.iter().map(depth).max().unwrap_or(0))
+            }
+            Expr::Table(fields) => {
+                1 + fields
+                    .iter()
+                    .map(|(k, v)| k.as_ref().map_or(0, depth).max(depth(v)))
+                    .max()
+                    .unwrap_or(0)
+            }
+            _ => 1,
+        }
+    }
+    if depth(expr) > 128 {
+        Err(Error::new("expression tree depth limit exceeded"))
+    } else {
+        Ok(())
     }
 }

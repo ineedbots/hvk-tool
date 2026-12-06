@@ -46,3 +46,9 @@ fn supplied_scoreboard_parses() {
         Err(e) => panic!("required source fixture: {e}"),
     }
 }
+
+#[test]
+fn excessive_left_associative_depth_is_rejected_without_stack_overflow() {
+    let source = format!("return {}", vec!["x"; 10000].join("+"));
+    assert!(parse(source.as_bytes(), false).is_err());
+}

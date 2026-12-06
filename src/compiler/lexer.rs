@@ -24,15 +24,30 @@ pub struct Lexer<'a> {
     pos: usize,
     line: usize,
     line_start: usize,
+    tokens: usize,
 }
 impl<'a> Lexer<'a> {
     pub fn new(source: &'a [u8]) -> Self {
+        let pos = if source.first() == Some(&b'#') {
+            source
+                .iter()
+                .position(|&b| b == b'\n')
+                .unwrap_or(source.len())
+        } else if source.starts_with(&[0xef, 0xbb, 0xbf]) {
+            3
+        } else {
+            0
+        };
         Self {
             source,
-            pos: 0,
+            pos,
             line: 1,
-            line_start: 0,
+            line_start: pos,
+            tokens: 0,
         }
+    }
+    pub(super) fn line(&self) -> usize {
+        self.line
     }
     fn peek(&self) -> Option<u8> {
         self.source.get(self.pos).copied()
@@ -146,6 +161,10 @@ impl<'a> Lexer<'a> {
         }
     }
     pub fn next_token(&mut self) -> Result<Token> {
+        self.tokens += 1;
+        if self.tokens > crate::bytecode::MAX_ITEMS {
+            return Err(self.error("source token budget exceeded"));
+        }
         loop {
             match self.peek() {
                 Some(b'\r' | b'\n') => self.newline(),

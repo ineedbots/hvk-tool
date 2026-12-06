@@ -39,23 +39,7 @@ pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
                 Ok(Constant::Ui64(value))
             };
         }
-        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(Error::new("unsupported or malformed hexadecimal number"));
-        }
-        // All integers through 2^53 are represented exactly by f64. Longer
-        // hexadecimal literals need a correctly rounded converter before support.
-        let significant = hex.trim_start_matches('0');
-        if significant.len() > 13 {
-            return Err(Error::new(
-                "hexadecimal number exceeds currently supported exact conversion range",
-            ));
-        }
-        let value = if significant.is_empty() {
-            0
-        } else {
-            u64::from_str_radix(significant, 16).unwrap()
-        };
-        return Ok(Constant::Number((value as f64 as f32).to_bits()));
+        return Ok(Constant::Number((hex_number(hex)? as f32).to_bits()));
     }
     let mut parts = lower.split('e');
     let mantissa = parts.next().unwrap();
@@ -90,4 +74,65 @@ pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
     // (float32). Parsing directly to f32 can differ through double rounding.
     let value: f64 = s.parse().map_err(|_| Error::new("malformed number"))?;
     Ok(Constant::Number((value as f32).to_bits()))
+}
+
+// Correctly round the exact hexadecimal integer significand to binary64 before
+// narrowing to float32, matching strtod followed by assignment to lua_Number.
+fn hex_number(text: &str) -> Result<f64> {
+    let (digits, exponent) = if let Some((digits, exp)) = text.split_once('p') {
+        if exp.is_empty() || !exp.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(Error::new("malformed hexadecimal exponent"));
+        }
+        let exponent = exp.bytes().fold(0usize, |n, b| {
+            n.saturating_mul(10).saturating_add((b - b'0') as usize)
+        });
+        (digits, exponent)
+    } else {
+        (text, 0)
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Error::new("malformed hexadecimal number"));
+    }
+    let mut bits = 0usize;
+    let mut head = 0u64;
+    let mut sticky = false;
+    for b in digits.bytes() {
+        let nibble = (b as char).to_digit(16).unwrap();
+        for shift in (0..4).rev() {
+            let bit = (nibble >> shift) & 1;
+            if bits == 0 && bit == 0 {
+                continue;
+            }
+            bits += 1;
+            if bits <= 54 {
+                head = (head << 1) | u64::from(bit);
+            } else {
+                sticky |= bit != 0;
+            }
+        }
+    }
+    if bits == 0 {
+        return Ok(0.0);
+    }
+    let mut power = bits.saturating_sub(1).saturating_add(exponent);
+    let mantissa = if bits <= 53 {
+        head << (53 - bits)
+    } else {
+        let guard = head & 1;
+        let mut rounded = head >> 1;
+        if guard != 0 && (sticky || rounded & 1 != 0) {
+            rounded += 1;
+        }
+        if rounded == 1u64 << 53 {
+            power = power.saturating_add(1);
+            rounded >>= 1;
+        }
+        rounded
+    };
+    if power > 1023 {
+        return Ok(f64::INFINITY);
+    }
+    Ok(f64::from_bits(
+        ((power as u64 + 1023) << 52) | (mantissa & ((1u64 << 52) - 1)),
+    ))
 }

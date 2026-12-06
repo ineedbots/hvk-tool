@@ -15,3 +15,9 @@ jobs:
       - run: cargo build --release --locked
     # Public CI never fetches private assets. Private E2E must provision the
     # fixtures and set HVK_REQUIRE_SCOREBOARD=1.
+  static-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f tools/Dockerfile.linux -t hvk-tool-linux-build:local .
+      - run: docker run --rm --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl

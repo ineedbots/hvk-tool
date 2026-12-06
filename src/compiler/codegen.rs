@@ -1,7 +1,7 @@
-//! First executable compiler slice: empty chunks and literal-only returns.
+//! Native T6 PC compilation entry point and serialized layout.
 //! Unsupported syntax fails before any bytecode is returned.
 use super::{
-    parser::{self, Expr, Statement},
+    parser::{self},
     scope,
 };
 use crate::{
@@ -97,60 +97,41 @@ pub fn patch_jump(code: &mut [u32], pc: usize, destination: usize) -> Result<()>
 }
 
 pub fn compile(source: &[u8], chunk_path: &str) -> Result<Chunk> {
-    let identity = hash::source_identity(chunk_path)?;
-    let tree = parser::parse(source, false)?;
-    scope::analyze(&tree)?;
-    let expressions = match tree.as_slice() {
-        [] => None,
-        [Statement::Return(values)] => Some(values.as_slice()),
-        _ => {
-            return Err(Error::new(
-                "native code generation currently supports only empty chunks and literal-only returns",
-            ));
-        }
-    };
-    let mut constants = Constants::default();
-    let mut registers = Registers::default();
-    let mut code = Vec::new();
-    if let Some(expressions) = expressions {
-        for expression in expressions {
-            let value = literal(expression)?;
-            let index = constants.intern(value)?;
-            let register = registers.reserve(1)?;
-            code.push(Instruction::abx(25, register, index)?.0);
-        }
-        code.push(Instruction::abc(9, 0, expressions.len() as u8 + 1, 0)?.0);
-    }
-    code.push(Instruction::abc(9, 0, 1, 0)?.0);
-    let types = canonical_types();
-    let prefix = 14 + 4 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>() + 17;
-    Ok(Chunk {
-        types,
-        main: Prototype {
-            upvalues: 0,
-            parameters: 0,
-            vararg: 2,
-            max_stack: u32::from(registers.max_stack()),
-            code_padding: vec![b'_'; (4 - prefix % 4) % 4],
-            code,
-            constants: constants.values,
-            hash: Some(hash::function_hash(&identity, Some("(main chunk)"))),
-            children: vec![],
-        },
-    })
+    compile_with_options(source, chunk_path, false)
 }
-fn literal(e: &Expr) -> Result<Constant> {
-    match e {
-        Expr::Number(value) => Ok(value.clone()),
-        Expr::String(bytes) => {
-            let mut bytes = bytes.clone();
-            bytes.push(0);
-            Ok(Constant::String(Some(bytes)))
-        }
-        Expr::Group(e) => literal(e),
-        _ => Err(Error::new(
-            "this expression is not supported by native code generation yet",
-        )),
+pub fn compile_with_options(
+    source: &[u8],
+    chunk_path: &str,
+    integer_literals: bool,
+) -> Result<Chunk> {
+    let identity = hash::source_identity(chunk_path)?;
+    let tree = parser::parse(source, integer_literals)?;
+    scope::analyze(&tree)?;
+    let mut main = super::engine::Engine::main(&tree, identity)?;
+    super::optimize::specialize(&mut main)?;
+    let types = canonical_types();
+    let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
+    layout(&mut main, &mut position);
+    Ok(Chunk { types, main })
+}
+fn layout(p: &mut Prototype, position: &mut usize) {
+    *position += 17;
+    let n = (4 - *position % 4) % 4;
+    p.code_padding = vec![b'_'; n];
+    *position += n + p.code.len() * 4 + 4;
+    for c in &p.constants {
+        *position += 1 + match c {
+            Constant::Nil => 0,
+            Constant::Boolean(_) => 1,
+            Constant::LightUserData(_) | Constant::Number(_) => 4,
+            Constant::String(s) => 4 + s.as_ref().map_or(0, Vec::len),
+            Constant::Ui64(_) => 8,
+        };
+    }
+    *position += if p.hash.is_some() { 8 } else { 4 };
+    *position += 4;
+    for child in &mut p.children {
+        layout(child, position);
     }
 }
 fn canonical_types() -> Vec<TypeEntry> {

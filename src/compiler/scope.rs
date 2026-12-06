@@ -207,7 +207,7 @@ impl Analyzer {
                 self.expressions(targets)?;
                 self.expressions(values)?;
             }
-            Statement::Function(target, value) => {
+            Statement::Function(target, value, _) => {
                 self.expr(target)?;
                 self.expr(value)?;
             }

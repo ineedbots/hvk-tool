@@ -31,12 +31,15 @@ enum Command {
     Disassemble(Files),
     /// Assemble lossless .hvka text into a stripped T6 PC chunk.
     Assemble(Files),
-    /// Compile empty chunks or literal-only returns (other syntax not yet supported).
+    /// Compile Lua source into stripped T6 PC bytecode.
     Compile {
         #[command(flatten)]
         files: Files,
         #[arg(long)]
         chunk_path: String,
+        /// Enable HavokScript hi/hl hexadecimal integer literal extensions.
+        #[arg(long)]
+        integer_literals: bool,
     },
     /// Reserved CLI contract; native decompiler port is not implemented yet.
     Decompile {
@@ -118,9 +121,17 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let chunk = assembly::assemble(text)?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
-        Command::Compile { files, chunk_path } => {
+        Command::Compile {
+            files,
+            chunk_path,
+            integer_literals,
+        } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
-            let chunk = hvk_tool::compiler::codegen::compile(&input, &chunk_path)?;
+            let chunk = hvk_tool::compiler::codegen::compile_with_options(
+                &input,
+                &chunk_path,
+                integer_literals,
+            )?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
         Command::Decompile { .. } => {

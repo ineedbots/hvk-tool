@@ -98,5 +98,19 @@ fn scoreboard_cli_roundtrip_and_output_protection() {
         .unwrap();
     assert_eq!(same.status.code(), Some(1));
     assert_eq!(std::fs::read(&input).unwrap(), bytes);
+    let source =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/scoreboard/scoreboard.lua");
+    let compiled = root.join("compiled.luac");
+    assert!(
+        Command::new(exe)
+            .arg("compile")
+            .arg(source)
+            .args(["--chunk-path", "ui_mp/t6/hud/scoreboard.lua", "-o"])
+            .arg(&compiled)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(std::fs::read(compiled).unwrap(), bytes);
     std::fs::remove_dir_all(root).unwrap();
 }

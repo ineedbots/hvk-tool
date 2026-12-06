@@ -2,11 +2,10 @@
 
 Native Rust CLI for T6 PC HavokScript on Windows and Linux.
 
-Working now: checked bytecode reader/writer, exact T6 function hashes, and
-experimental lossless disassembly/assembly. Native compilation currently supports
-only empty chunks and returns of numeric/string literals. Other expressions and
-statements fail explicitly. Native decompilation is not implemented yet.
-Runtime never falls back to C or C#.
+Native compilation, checked bytecode I/O and experimental lossless assembly/
+disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
+and matches 144 C-generated test chunks. Native decompilation remains
+unimplemented. Runtime never falls back to C or C#.
 
 ## Build and use
 
@@ -62,3 +61,28 @@ docker run --rm --mount type=bind,source=ABSOLUTE_PROJECT_PATH,target=/work --mo
 
 See [status](docs/status.md), [assembly](docs/assembly.md) and the full
 [implementation plan](HVK-TOOL-IMPLEMENTATION-PLAN.md).
+
+Compiler differential checks with the local reference:
+
+~~~powershell
+$env:HVK_HKSC = (Resolve-Path ../hksc/build/windows/hksc.exe).Path
+$env:HVK_REQUIRE_SCOREBOARD = '1'
+cargo test --locked
+~~~
+
+These export ignored golden files under artifacts/golden. Set HVK_GOLDEN_DIR
+to that directory to compare native results without running C (including on
+Linux). The comparison uses logical path test.lua for those golden cases.
+Enable hi/hl integer literal extensions with compile --integer-literals.
+See [compiler behavior](docs/compiler.md) for compatibility and limits.
+
+Portable static Linux builds use the included development Dockerfile:
+
+~~~text
+docker build -f tools/Dockerfile.linux -t hvk-tool-linux-build:local .
+~~~
+
+Run cargo build --release --locked --target x86_64-unknown-linux-musl inside
+that image with this project mounted at /work. Windows builds statically link
+the C runtime via .cargo/config.toml. C and C# reference engines are not part
+of either executable.

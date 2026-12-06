@@ -20,8 +20,8 @@ fn native_literal_return_compiles() {
         let expected = std::fs::read(path).unwrap();
         assert_eq!(bytecode::write(&chunk).unwrap(), expected);
     }
-    assert!(codegen::compile(b"return f()", "test.lua").is_err());
-    assert!(codegen::compile(b"local x=1", "test.lua").is_err());
+    assert!(codegen::compile(b"return f()", "test.lua").is_ok());
+    assert!(codegen::compile(b"local x=1", "test.lua").is_ok());
 }
 #[test]
 fn register_constant_and_jump_invariants() {
