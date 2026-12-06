@@ -1,0 +1,16 @@
+hvk-tool contains behavior/opcode definitions ported from these MIT references.
+
+hksc / Lua
+https://github.com/Jake-NotTheMuss/hksc
+afa5ace6b2d11891b094ca637ccc772b9ef4ea59
+Copyright (C) 1994-2008 Lua.org, PUC-Rio.
+Full license: docs/HKSC-LICENSE.txt
+
+CoDLuaDecompiler dedicated T6 implementation
+https://github.com/Zi0MIX/CoDLuaDecompiler/tree/t6-fix
+734d9d857a01b9bcf0999adac637958450e43f67
+Copyright (c) 2019 katalash
+Full license: docs/CODLUADECOMPILER-LICENSE.txt
+Preserve further applicable notices as additional modules are ported.
+
+Private original game fixtures are not licensed by these tools or hvk-tool.

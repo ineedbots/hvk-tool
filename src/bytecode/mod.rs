@@ -1,0 +1,49 @@
+//! Stripped, little-endian T6 PC format 13; see docs/bytecode.md.
+mod codec;
+pub mod opcode;
+pub use codec::{read, write};
+
+pub const HEADER: [u8; 14] = [0x1b, b'L', b'u', b'a', 0x51, 13, 1, 4, 4, 4, 4, 0, 0, 0];
+pub const MAX_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_DEPTH: usize = 128;
+/// Shared budget for type entries, instruction words, constants and child nodes.
+pub const MAX_ITEMS: usize = 1_000_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeEntry {
+    pub id: u32,
+    /// Serialized bytes, including the terminating NUL.
+    pub name: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Constant {
+    Nil,
+    /// Preserve the serialized byte, rather than normalizing nonzero to true.
+    Boolean(u8),
+    LightUserData(u32),
+    /// IEEE-754 float32 bits; no host float conversion on the I/O path.
+    Number(u32),
+    /// None is a zero-length serialized string; Some includes its trailing NUL.
+    String(Option<Vec<u8>>),
+    Ui64(u64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prototype {
+    pub upvalues: u32,
+    pub parameters: u32,
+    pub vararg: u8,
+    pub max_stack: u32,
+    pub code_padding: Vec<u8>,
+    pub code: Vec<u32>,
+    pub constants: Vec<Constant>,
+    pub hash: Option<u32>,
+    pub children: Vec<Prototype>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    pub types: Vec<TypeEntry>,
+    pub main: Prototype,
+}

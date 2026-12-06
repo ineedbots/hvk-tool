@@ -1,0 +1,16 @@
+{
+  "target": "t6-pc",
+  "chunk_path": "ui_mp/t6/hud/scoreboard.lua",
+  "binary": {
+    "file": "scoreboard_target.luac",
+    "length": 37947,
+    "sha256": "1B003BB3A4BA24EBC3CEBFD22B07931F283E7D6DF12B54DC2B72AA4A935438DA"
+  },
+  "source": {
+    "file": "scoreboard.lua",
+    "sha256": "D1E27B1AC919CF7850628BF9D4B23932D08FEFA67BCF04BD2D73C544E5EE3A6A"
+  },
+  "hksc_commit": "afa5ace6b2d11891b094ca637ccc772b9ef4ea59",
+  "decompiler_commit": "734d9d857a01b9bcf0999adac637958450e43f67",
+  "distribution": "Local private fixtures; excluded from Git. Not covered by tool licenses."
+}

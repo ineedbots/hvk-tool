@@ -1,0 +1,138 @@
+use clap::{Args, Parser, Subcommand};
+use hvk_tool::{assembly, bytecode};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Native Rust T6 PC HavokScript tools (compiler/decompiler ports in progress)"
+)]
+struct Cli {
+    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc"], global = true)]
+    target: String,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Args)]
+struct Files {
+    input: PathBuf,
+    #[arg(short, long)]
+    output: PathBuf,
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Disassemble a stripped T6 PC chunk into lossless assembly.
+    Disassemble(Files),
+    /// Assemble lossless .hvka text into a stripped T6 PC chunk.
+    Assemble(Files),
+    /// Reserved CLI contract; native compiler port is not implemented yet.
+    Compile {
+        #[command(flatten)]
+        files: Files,
+        #[arg(long)]
+        chunk_path: String,
+    },
+    /// Reserved CLI contract; native decompiler port is not implemented yet.
+    Decompile {
+        #[command(flatten)]
+        files: Files,
+        #[arg(long)]
+        chunk_path: String,
+    },
+}
+
+fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    use std::io::Read;
+    let file = fs::File::open(path)?;
+    if file.metadata()?.len() > limit as u64 {
+        return Err("input exceeds size limit".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err("input exceeds size limit".into());
+    }
+    Ok(bytes)
+}
+
+fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let input = fs::canonicalize(&files.input)?;
+    if let Ok(output) = fs::canonicalize(&files.output) {
+        if input == output {
+            return Err("input and output must be different files".into());
+        }
+        if !files.force {
+            return Err("output already exists; use --force to replace it".into());
+        }
+    }
+    let parent = files
+        .output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    // create_new avoids following a preexisting temporary file or symlink.
+    let (temp, mut file) = (0..100)
+        .find_map(|counter| {
+            let temp = parent.join(format!(".hvk-tool-{}-{counter}.tmp", std::process::id()));
+            match OpenOptions::new().write(true).create_new(true).open(&temp) {
+                Ok(file) => Some(Ok((temp, file))),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(e)),
+            }
+        })
+        .ok_or("cannot allocate temporary output file")??;
+    let result = (|| -> std::io::Result<()> {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        if files.force {
+            fs::rename(&temp, &files.output)?;
+        } else {
+            // Publishing via hard link fails atomically if the destination appeared.
+            fs::hard_link(&temp, &files.output)?;
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temp);
+    result?;
+    Ok(())
+}
+
+fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    match cli.command {
+        Command::Disassemble(files) => {
+            let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
+            let chunk = bytecode::read(&input)?;
+            let text = assembly::disassemble(&chunk)?;
+            write_output(&files, text.as_bytes())?;
+        }
+        Command::Assemble(files) => {
+            let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
+            let text = std::str::from_utf8(&input)?;
+            let chunk = assembly::assemble(text)?;
+            write_output(&files, &bytecode::write(&chunk)?)?;
+        }
+        Command::Compile { .. } => {
+            return Err("native Lua compiler is not implemented yet (milestone M3)".into());
+        }
+        Command::Decompile { .. } => {
+            return Err("native Lua decompiler is not implemented yet (milestone M4)".into());
+        }
+    }
+    Ok(())
+}
+
+fn main() -> std::process::ExitCode {
+    let cli = Cli::parse();
+    if let Err(error) = run(cli) {
+        eprintln!("hvk-tool: {error}");
+        return std::process::ExitCode::FAILURE;
+    }
+    std::process::ExitCode::SUCCESS
+}

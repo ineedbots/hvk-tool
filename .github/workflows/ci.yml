@@ -1,0 +1,17 @@
+name: Native checks
+on: [push, pull_request]
+jobs:
+  generated-fixtures:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+    # Public CI never fetches private assets. Private E2E must provision the
+    # fixtures and set HVK_REQUIRE_SCOREBOARD=1.
