@@ -1,7 +1,10 @@
-//! Native decompiler analysis. Lua reconstruction is the next layer.
+//! Native decompiler analysis and initial exact source reconstruction.
 //! Based on the pinned MIT-licensed T6 Hks decoder/DefUse reference.
 pub mod analysis;
+pub mod ast;
 pub mod instruction;
+mod recover;
+pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
@@ -12,4 +15,27 @@ pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
     crate::assembly_operands::validate(&chunk.main, "main")?;
     let mut work = analysis::Work::default();
     analysis::Function::build(&chunk.main, "main", &mut work)
+}
+
+/// Recover supported source and require a complete byte-for-byte native roundtrip.
+/// Unsupported constructs and mismatches return errors, never approximate Lua.
+pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
+    let identity = crate::hash::source_identity(chunk_path)?;
+    let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));
+    if chunk.main.hash != Some(expected_hash) {
+        return Err(crate::Error::new(
+            "chunk path does not reproduce the original main hash",
+        ));
+    }
+    let analysis = analyze(chunk)?;
+    let program = recover::recover(&chunk.main, &analysis)?;
+    let source = writer::write(&program)?;
+    let actual = crate::compiler::codegen::compile(source.as_bytes(), chunk_path)?;
+    if crate::bytecode::write(&actual)? != crate::bytecode::write(chunk)? {
+        return Err(crate::Error::new(format!(
+            "reconstructed source is not byte-identical: {:?}",
+            crate::bytecode::compare::first_difference(chunk, &actual)
+        )));
+    }
+    Ok(source)
 }

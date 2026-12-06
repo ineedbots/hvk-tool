@@ -53,7 +53,7 @@ enum Command {
         #[arg(long)]
         integer_literals: bool,
     },
-    /// Reserved CLI contract; native decompiler port is not implemented yet.
+    /// Decompile supported T6 PC bytecode; require an exact recompilation match.
     Decompile {
         #[command(flatten)]
         files: Files,
@@ -154,8 +154,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             )?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
-        Command::Decompile { .. } => {
-            return Err("native Lua decompiler is not implemented yet (milestone M4)".into());
+        Command::Decompile { files, chunk_path } => {
+            let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
+            let chunk = bytecode::read(&input)?;
+            let source = hvk_tool::decompiler::decompile(&chunk, &chunk_path)?;
+            write_output(&files, source.as_bytes())?;
         }
     }
     Ok(())

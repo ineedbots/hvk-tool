@@ -52,7 +52,12 @@ game dump pass byte-identical disassembly/assembly roundtrips; see assembly.md.
 The native decompiler's normalized instruction, control-flow and register
 def/use analysis is implemented. Across 369 chunks (4,836 functions, 471,034
 instruction words), the native analysis matches the pinned C# oracle.
-Lua reconstruction is still pending; decompile continues to fail explicitly.
+An initial straight-line decompiler now emits Lua only after verifying an exact
+native recompilation. It covers calls/methods, locals, varargs, expressions and
+table constructors. Closures and control-flow recovery remain unimplemented;
+scoreboard is not yet decompilable. Current native game-source coverage is 1/369,
+distinct from the complete analysis parity. The AST/writer supports the remaining
+structured forms for the next recovery layers.
 See decompiler.md for the M4 port status and bytecode-roundtrip acceptance test.
 The C# oracle is development-only.
 Assembly supports symbolic R/K/U/P operands, automatic alignment via

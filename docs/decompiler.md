@@ -1,8 +1,55 @@
 # Native T6 decompiler port
 
-The first implemented layer is bytecode analysis. Lua reconstruction and the
-Lua writer are still pending; the CLI `decompile` command continues to report
-that source decompilation is not implemented. No C# engine is invoked at runtime.
+Bytecode analysis, a source AST, a Lua writer and initial straight-line source
+reconstruction are implemented. The CLI `decompile` command emits source only
+after the native compiler reproduces every original byte. Unsupported constructs
+or mismatches fail before writing output. No C# engine is invoked at runtime.
+
+```powershell
+hvk-tool decompile compiled.lua --chunk-path ui/example.lua -o recovered.lua
+```
+
+The original logical chunk path remains required and must reproduce the main
+function hash. A hash alone cannot uniquely recover the original path.
+
+## Source reconstruction coverage
+
+Pending register values are folded into expressions or promoted to local
+declarations. Implemented cases include literals, globals, field/index reads and
+stores, arithmetic/unary/concat expressions, calls/methods, tail calls, varargs,
+fixed multiple-result local groups and table constructors with record/list
+items. List batches, open trailing call items and constant pools beyond 255 are
+covered by exact native roundtrip tests. The current recovery heuristics are
+partial; successful output always passes the complete bytecode comparison.
+
+The AST uses stable local identities so later closure and name-hash recovery can
+share names between functions. The writer supports functions and structured
+control-flow statements in preparation for their recovery. It preserves Lua
+precedence, associativity, single-result parentheses, byte strings and float32
+literals. Non-ASCII bytes use decimal escapes to avoid UTF-8 re-encoding changes.
+NaN constants are rejected because they lack an exact supported literal.
+
+Tests cover 33 generated source-recovery cases, all 256 byte values, 5,000
+deterministic float32 patterns plus boundary values, expression grouping and
+structured AST emission. Source recovery and writer work/output/depth are
+bounded. The CLI test confirms failed exact verification cannot replace an
+existing output even with `--force`.
+
+Current game-source coverage is **1 of 369 chunks**: the empty script
+`patch_zm/ui_mp/t6/zombie/ffotdzm.lua`.
+The other 368 fail explicitly at unported constructs: 316 at CLOSURE, 29 at EQ,
+22 at TEST and one at FORPREP. Scoreboard source recovery is still unfinished.
+This source coverage is separate from the complete analysis parity below.
+
+Measure coverage without invoking any external compiler or decompiler:
+
+```powershell
+cargo run --release --locked --example decompiler_corpus -- `
+  D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw `
+  artifacts/native-decompiler-corpus.tsv
+```
+
+## Instruction and register analysis
 
 `decompiler::analyze` creates a separate normalized view of a checked chunk.
 It retains raw words/opcodes while folding RK-B, R1 and call/table variants
@@ -53,10 +100,10 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are the decompiler AST and Lua writer, pending temporary/local recovery,
-table and call reconstruction, closures and name-hash constraints, followed by
-the control-flow structuring in `FunctionDecompiler.Control.cs`. Reconstruction
-must preserve evaluation order, grouping, multiple results and register layout.
+Next are closure/upvalue recovery and function name-hash constraints, followed
+by control-flow structuring in `FunctionDecompiler.Control.cs` and broader local,
+scope and multiple-assignment recovery. Reconstruction must preserve evaluation
+order, grouping, multiple results and register layout.
 
 The acceptance test is original bytecode -> native Lua decompilation -> native
 compilation with the original logical chunk path -> identical original bytes.
