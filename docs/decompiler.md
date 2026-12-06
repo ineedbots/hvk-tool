@@ -45,6 +45,12 @@ Consecutive result moves from a fixed-result call recover multiple assignment
 to existing locals. Speculative Boolean parsing restores locals, pending values,
 tables, declarations and closure/hash metadata on failure; work is never refunded.
 The parser distinguishes nested condition locals from temporary operands.
+Short-circuit recovery supports existing-local destinations, self references
+such as `x = a and x`, and folded constant operands such as `a and true or b`.
+Pending operand locals below a value's destination are declared before parsing
+the value. Boolean value leaves can jump over their false/true labels.
+Loop headers stop statement-condition scanning; closing backward loop jumps
+remain inside an `if` body instead of being mistaken for an else escape.
 Branches share outer variable identities while keeping their local declarations
 separate; structured nesting is bounded. The writer preserves Lua
 precedence, associativity, single-result parentheses, byte strings and float32
@@ -58,12 +64,12 @@ structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **329 of 369 chunks**, including scoreboard and the
-previously supported empty script. These 329 original targets are pinned by SHA-256 in
+Current game-source coverage is **355 of 369 chunks**, including scoreboard and the
+previously supported empty script. These 355 original targets are pinned by SHA-256 in
 `tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
-All 329 recovered sources also reproduce their original targets when compiled
+All 355 recovered sources also reproduce their original targets when compiled
 with the C reference compiler, independently of native recompilation.
-The other 40 stop at unsupported control flow, Boolean value materialization or
+The other 14 stop at unsupported control flow, Boolean value materialization or
 register/local recovery. No corpus failure reached an approximate-source success.
 The private 37,947-byte scoreboard target also passes native decompile/compile
 and independent C compilation, with SHA-256
@@ -79,7 +85,7 @@ cargo run --release --locked --example decompiler_corpus -- `
   artifacts/native-decompiler-corpus.tsv
 ```
 
-Require the 329 pinned game-source roundtrips in the regression test:
+Require the 355 pinned game-source roundtrips in the regression test:
 
 ```powershell
 $env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
@@ -137,7 +143,7 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are remaining Boolean value cases (including folded constant operands),
+Next are remaining Boolean value cases,
 more general threaded branch/loop conditions in `FunctionDecompiler.Control.cs`, and local,
 scope and multiple-assignment recovery. Reconstruction must preserve evaluation
 order, grouping, multiple results and register layout.

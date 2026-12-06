@@ -146,6 +146,7 @@ fn recover_function(
         loop_exit: None,
         iterator_call: None,
         value_mode: false,
+        value_target: None,
     };
     for register in 0..p.parameters as u16 {
         let var = e.new_variable(format!("f{id}_arg{register}"), register, false)?;
@@ -185,6 +186,7 @@ struct Engine<'a, 'c> {
     loop_exit: Option<usize>,
     iterator_call: Option<(u16, Expr)>,
     value_mode: bool,
+    value_target: Option<u16>,
 }
 
 #[derive(Clone)]
@@ -197,6 +199,7 @@ struct RecoveryState {
     declarations: Vec<(VariableId, usize)>,
     iterator_call: Option<(u16, Expr)>,
     value_mode: bool,
+    value_target: Option<u16>,
 }
 
 #[derive(Clone)]
@@ -230,6 +233,7 @@ impl Engine<'_, '_> {
             declarations: self.declarations.clone(),
             iterator_call: self.iterator_call.clone(),
             value_mode: self.value_mode,
+            value_target: self.value_target,
         })
     }
 
@@ -244,6 +248,7 @@ impl Engine<'_, '_> {
         self.declarations = state.declarations;
         self.iterator_call = state.iterator_call;
         self.value_mode = state.value_mode;
+        self.value_target = state.value_target;
     }
 
     fn reduce_conditions(
@@ -361,11 +366,12 @@ impl Engine<'_, '_> {
                 pc += 1;
                 continue;
             }
-            let value_end = if self.analysis.code[pc].is_test() {
-                self.try_value(pc, end)?
-            } else {
-                None
-            };
+            let value_end =
+                if self.analysis.code[pc].is_test() || self.analysis.code[pc].op == Op::Jump {
+                    self.try_value(pc, end)?
+                } else {
+                    None
+                };
             let next = if let Some(after) = value_end {
                 Ok(after)
             } else if self.analysis.code[pc].op == Op::Jump && self.generic_target(pc).is_some() {
@@ -410,6 +416,7 @@ impl Engine<'_, '_> {
             loop_exit: self.loop_exit,
             iterator_call: None,
             value_mode: false,
+            value_target: None,
         };
         child.block(start, end, depth + 1)?;
         child.promote_all()?;
@@ -434,6 +441,7 @@ impl Engine<'_, '_> {
             loop_exit: Some(back + 1),
             iterator_call: None,
             value_mode: false,
+            value_target: None,
         };
         if repeat {
             let mut tests = vec![back - 1];
@@ -650,6 +658,7 @@ impl Engine<'_, '_> {
             loop_exit: Some(target + 1),
             iterator_call: None,
             value_mode: false,
+            value_target: None,
         };
         // The loop variable's CLOSE is emitted by the for scope itself.
         // Inner captured locals still go through ordinary scope recovery.
@@ -749,6 +758,7 @@ impl Engine<'_, '_> {
             loop_exit: Some(target + 2),
             iterator_call: None,
             value_mode: false,
+            value_target: None,
         };
         let body_end = if self.analysis.code[target - 1].op == Op::Close
             && self.analysis.code[target - 1].a == i.a + 3
@@ -831,6 +841,7 @@ impl Engine<'_, '_> {
         if false_start > pc + 2
             && self.analysis.code[false_start - 1].op == Op::Jump
             && !self.is_loop_exit(false_start - 1)?
+            && self.jump_target(false_start - 1)? >= false_start
         {
             after = self.jump_target(false_start - 1)?;
             if after > end && self.jump_chain_contains(end, after)? {
@@ -857,11 +868,31 @@ impl Engine<'_, '_> {
     }
 
     fn try_value(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
-        let mut final_pc = self.jump_target(pc + 1)?;
+        let first = self.analysis.code[pc];
+        let jp = if first.op == Op::Jump { pc } else { pc + 1 };
+        let mut final_pc = self.jump_target(jp)?;
+        if first.op == Op::TestSet
+            && final_pc == pc + 2
+            && let Some(&id) = self.locals.get(usize::from(first.a))
+        {
+            self.prepare(pc, None)?;
+            let operand = self.take(first.b)?.expression;
+            let expression = Expr::Binary(
+                if first.c == 0 {
+                    Binary::And
+                } else {
+                    Binary::Or
+                },
+                Box::new(operand),
+                Box::new(Expr::Local(id)),
+            );
+            self.push(first.a, expression, pc + 1, pc, false, false)?;
+            return Ok(Some(pc + 2));
+        }
         if final_pc <= pc + 1 || final_pc > end {
             return Ok(None);
         }
-        let mut q = pc + 2;
+        let mut q = jp + 1;
         while q < final_pc {
             self.charge(1)?;
             let i = self.analysis.code[q];
@@ -907,16 +938,40 @@ impl Engine<'_, '_> {
             }
             (*writes.first().unwrap(), final_pc)
         };
-        let first = self.analysis.code[pc];
         if (first.op == Op::TestSet && first.a != register)
-            || (usize::from(register) < self.locals.len() && !labels)
+            || (usize::from(register) < self.locals.len()
+                && !labels
+                && first.op != Op::TestSet
+                && !self.analysis.code[pc..leaf_end]
+                    .iter()
+                    .any(|i| i.op == Op::TestSet && i.a == register))
         {
             return Ok(None);
         }
+        if labels || first.op == Op::TestSet {
+            let mut below: BTreeSet<_> = self.pending.range(..register).map(|(&r, _)| r).collect();
+            let mut top = None;
+            for q in pc..leaf_end {
+                self.charge(1)?;
+                for &r in &self.analysis.reads[q] {
+                    if below.contains(&r) {
+                        top = Some(top.map_or(r, |old: u16| old.max(r)));
+                    }
+                }
+                for r in &self.analysis.writes[q] {
+                    below.remove(r);
+                }
+            }
+            if let Some(top) = top {
+                self.promote(top)?;
+            }
+        }
         let initial = self.save()?;
         self.value_mode = true;
+        self.value_target = Some(register);
         let result = self.value_region(pc, final_pc, leaf_end, register, labels);
         self.value_mode = initial.value_mode;
+        self.value_target = initial.value_target;
         match result {
             Ok(expression) if self.statements.len() == initial.statements.len() => {
                 self.push(register, expression, final_pc - 1, pc, false, false)?;
@@ -964,6 +1019,36 @@ impl Engine<'_, '_> {
                     break;
                 }
                 let i = self.analysis.code[q];
+                if i.op == Op::Jump && q == start {
+                    let target = self.jump_target(q)?;
+                    let jump = if labels && target == final_pc - 1 {
+                        VALUE_TRUE
+                    } else if labels && target == final_pc - 2 {
+                        VALUE_FALSE
+                    } else if target > q && target < leaf_end {
+                        target
+                    } else {
+                        return Err(Error::new("constant jump outside value labels"));
+                    };
+                    nodes.push(ConditionNode {
+                        start,
+                        fall: q + 1,
+                        jump,
+                        fall_expr: Expr::Bool(false),
+                        jump_expr: Expr::Bool(true),
+                        value: None,
+                    });
+                    start = q + 1;
+                    break;
+                }
+                if i.op == Op::Jump
+                    && labels
+                    && q + 1 == leaf_end
+                    && self.jump_target(q)? == final_pc
+                {
+                    q = leaf_end;
+                    continue;
+                }
                 if i.is_test() {
                     let mut fall_expr = if i.op == Op::TestSet {
                         self.prepare(q, None)?;
@@ -1067,6 +1152,13 @@ impl Engine<'_, '_> {
         let mut states = vec![];
         let mut start = pc;
         while start < end {
+            if start != pc
+                && self.analysis.predecessors[start]
+                    .iter()
+                    .any(|&q| q >= start)
+            {
+                break;
+            }
             let Some(test) = self.condition_test(start, end)? else {
                 break;
             };
@@ -1472,7 +1564,9 @@ impl Engine<'_, '_> {
         for r in tables {
             self.close_table(r, true)?;
         }
-        if let Some(&id) = self.locals.get(usize::from(register)) {
+        if let Some(&id) = self.locals.get(usize::from(register))
+            && self.value_target != Some(register)
+        {
             return self.assign(Expr::Local(id), expression);
         }
         if let Some((&top, _)) = self.pending.last_key_value()

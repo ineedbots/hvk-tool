@@ -60,7 +60,7 @@ and numeric/generic for loops, while/repeat loops, mixed Boolean conditions,
 short-circuit values and comparison-result materialization are implemented.
 Scoreboard now decompiles and recompiles into its exact 37,947 original bytes,
 verified with both native and C compilers. Current native
-game-source coverage is 329/369, pinned by target SHA-256 in a regression manifest,
+game-source coverage is 355/369, pinned by target SHA-256 in a regression manifest,
 distinct from the complete analysis parity. The AST/writer supports the remaining
 structured forms for the next recovery layers.
 See decompiler.md for the M4 port status and bytecode-roundtrip acceptance test.

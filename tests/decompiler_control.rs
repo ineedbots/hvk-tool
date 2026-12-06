@@ -46,6 +46,8 @@ fn mixed_boolean_conditions_recompile_exactly() {
         "if a==b then local x=f() if x~='remote' then obj:f() obj:g() end end",
         "if a then if b then f() end else g() end",
         "if a then if b then f() else g() end else h() end",
+        "if a then while b do f() end end g()",
+        "if a then for k,v in pairs(t) do f(k,v) end end g()",
     ] {
         roundtrip(source);
     }
@@ -63,6 +65,15 @@ fn short_circuit_values_recompile_exactly() {
         "return a==b or c<d",
         "f(a and b or c)",
         "x=a and b or c",
+        "local x=1 x=a and b or c return x",
+        "return function(x) x=a or b return x end",
+        "return function(x) x=a and x return x end",
+        "return function(x) x=a or x return x end",
+        "return a and true or b",
+        "return a and false or b",
+        "return false and a or b",
+        "return a or true",
+        "return a and false",
     ] {
         roundtrip(source);
     }
