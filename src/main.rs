@@ -31,7 +31,7 @@ enum Command {
     Disassemble(Files),
     /// Assemble lossless .hvka text into a stripped T6 PC chunk.
     Assemble(Files),
-    /// Reserved CLI contract; native compiler port is not implemented yet.
+    /// Compile empty chunks or literal-only returns (other syntax not yet supported).
     Compile {
         #[command(flatten)]
         files: Files,
@@ -118,8 +118,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let chunk = assembly::assemble(text)?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
-        Command::Compile { .. } => {
-            return Err("native Lua compiler is not implemented yet (milestone M3)".into());
+        Command::Compile { files, chunk_path } => {
+            let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
+            let chunk = hvk_tool::compiler::codegen::compile(&input, &chunk_path)?;
+            write_output(&files, &bytecode::write(&chunk)?)?;
         }
         Command::Decompile { .. } => {
             return Err("native Lua decompiler is not implemented yet (milestone M4)".into());

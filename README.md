@@ -3,9 +3,10 @@
 Native Rust CLI for T6 PC HavokScript on Windows and Linux.
 
 Working now: checked bytecode reader/writer, exact T6 function hashes, and
-experimental lossless disassembly/assembly. The native Lua compiler and
-decompiler ports are **not implemented yet**. Their reserved CLI entries fail
-explicitly without producing output. Runtime never falls back to C or C#.
+experimental lossless disassembly/assembly. Native compilation currently supports
+only empty chunks and returns of numeric/string literals. Other expressions and
+statements fail explicitly. Native decompilation is not implemented yet.
+Runtime never falls back to C or C#.
 
 ## Build and use
 
@@ -15,6 +16,7 @@ Install Rust through rustup; the repository pins the toolchain.
 cargo build --release --locked
 cargo run -- disassemble input.luac -o output.hvka
 cargo run -- assemble output.hvka -o restored.luac
+cargo run -- compile simple.lua --chunk-path ui/test.lua -o simple.luac
 ~~~
 
 Only stripped T6 PC format 13 is supported. Host architecture does not affect

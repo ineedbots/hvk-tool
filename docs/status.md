@@ -20,12 +20,12 @@ Started 2026-12-06. The project is in M0–M2, not a complete implementation.
 - M1: further malformed-input coverage and opcode-specific validation.
 - M2: semantic operand validation, payload identification, symbolic
   register/constant/prototype notation, quoted bytes and automatic alignment.
-- M3: native Lua lexer/parser/compiler port. Compile currently fails explicitly.
+- M3: complete native compiler; initial empty/literal-return compilation works.
 - M4: native dedicated T6 decompiler port. Decompile currently fails explicitly.
 - M5: corpus expansion, fuzzing, standalone release packaging.
 
-Rust source roundtrip is not implemented. Exactness demonstrated in Rust is
-currently binary serialization and assembly roundtrip.
+Full Rust source roundtrip is not implemented. Exactness demonstrated includes
+binary/assembly roundtrips and the limited compilation case described below.
 
 M3 has started with a byte-oriented lexer module: Lua/T6 keywords, identifiers,
 operators, numeral spellings, quoted strings and long strings/comments, including
@@ -59,6 +59,15 @@ Analysis remains separate from the compile command. Register assignment,
 hidden loop control locals, precise source spans and complete VM limit checks
 must be incorporated during code generation; the initial 200-active-local
 check counts explicit bindings only.
+
+First native compiler slice: empty chunks and returns of numeric/string
+literals, including grouped literals, now work through the compile CLI.
+Register high-water tracking, constant interning and relative jump patching
+are implemented. A return of 0.7, .5, 1e-2 and 0x151 matches the reference C
+chunk byte for byte, including source hash and container. The optional
+HVK_LITERAL_REFERENCE test checks this complete binary, using logical path
+artifacts/literals/input.lua. Scoreboard native compilation is still unsupported.
+Existing development release binaries predate this change; use cargo run/build.
 
 Follow-up: the library now exposes bytecode::compare::first_difference, reporting
 the first mismatched serialized field, nested function path, instruction word,
