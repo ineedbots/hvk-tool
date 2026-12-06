@@ -50,6 +50,16 @@ tested. Scope legality (including break/vararg context), complete prefix-express
 restrictions, source encoding support and code generation remain pending.
 Parsing success is not evidence of native bytecode compilation.
 
+Initial scope analysis now assigns stable local binding IDs, resolves global
+versus local uses, and records closure captures through intermediate functions.
+Local initializer visibility, recursive local functions, block shadowing,
+repeat-condition visibility and function-local break/vararg contexts are tested.
+The supplied scoreboard validates and produces 28 function-analysis records.
+Analysis remains separate from the compile command. Register assignment,
+hidden loop control locals, precise source spans and complete VM limit checks
+must be incorporated during code generation; the initial 200-active-local
+check counts explicit bindings only.
+
 Follow-up: the library now exposes bytecode::compare::first_difference, reporting
 the first mismatched serialized field, nested function path, instruction word,
 constant or hash. Ten Windows tests pass with the private fixture required;

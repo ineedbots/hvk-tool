@@ -1,0 +1,266 @@
+//! Lexical binding analysis. Binding IDs remain stable across shadowing.
+use super::parser::{Block, Expr, Statement};
+use crate::{Error, Result};
+
+pub type BindingId = usize;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    pub id: BindingId,
+    pub name: Vec<u8>,
+    pub function: usize,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameUse {
+    pub name: Vec<u8>,
+    pub binding: Option<BindingId>,
+}
+#[derive(Debug, Default)]
+pub struct Function {
+    pub parent: Option<usize>,
+    pub locals: Vec<BindingId>,
+    pub captures: Vec<BindingId>,
+    pub uses: Vec<NameUse>,
+}
+#[derive(Debug, Default)]
+pub struct Analysis {
+    pub bindings: Vec<Binding>,
+    pub functions: Vec<Function>,
+}
+struct Frame {
+    id: usize,
+    scopes: Vec<Vec<BindingId>>,
+    loops: usize,
+    vararg: bool,
+}
+struct Analyzer {
+    result: Analysis,
+    frames: Vec<Frame>,
+    depth: usize,
+}
+
+pub fn analyze(block: &Block) -> Result<Analysis> {
+    let mut a = Analyzer {
+        result: Analysis::default(),
+        frames: Vec::new(),
+        depth: 0,
+    };
+    a.function(&[], true, block)?;
+    Ok(a.result)
+}
+impl Analyzer {
+    fn frame(&mut self) -> &mut Frame {
+        self.frames.last_mut().unwrap()
+    }
+    fn declare(&mut self, name: &[u8]) -> Result<()> {
+        let f = self.frames.last().unwrap();
+        if f.scopes.iter().map(Vec::len).sum::<usize>() >= 200 {
+            return Err(Error::new("more than 200 active local variables"));
+        }
+        let function = f.id;
+        let id = self.result.bindings.len();
+        self.result.bindings.push(Binding {
+            id,
+            name: name.to_vec(),
+            function,
+        });
+        self.result.functions[function].locals.push(id);
+        self.frame().scopes.last_mut().unwrap().push(id);
+        Ok(())
+    }
+    fn name(&mut self, name: &[u8]) {
+        let mut resolved = None;
+        for (frame_index, f) in self.frames.iter().enumerate().rev() {
+            for scope in f.scopes.iter().rev() {
+                if let Some(&binding) = scope
+                    .iter()
+                    .rev()
+                    .find(|&&id| self.result.bindings[id].name == name)
+                {
+                    resolved = Some((frame_index, binding));
+                    break;
+                }
+            }
+            if resolved.is_some() {
+                break;
+            }
+        }
+        let current = self.frames.last().unwrap().id;
+        self.result.functions[current].uses.push(NameUse {
+            name: name.to_vec(),
+            binding: resolved.map(|(_, id)| id),
+        });
+        if let Some((owner, binding)) = resolved {
+            for frame in &self.frames[owner + 1..] {
+                let captures = &mut self.result.functions[frame.id].captures;
+                if !captures.contains(&binding) {
+                    captures.push(binding);
+                }
+            }
+        }
+    }
+    fn function(&mut self, params: &[Vec<u8>], vararg: bool, body: &Block) -> Result<()> {
+        if self.frames.len() >= 128 {
+            return Err(Error::new("function nesting limit exceeded"));
+        }
+        let id = self.result.functions.len();
+        self.result.functions.push(Function {
+            parent: self.frames.last().map(|f| f.id),
+            ..Function::default()
+        });
+        self.frames.push(Frame {
+            id,
+            scopes: vec![vec![]],
+            loops: 0,
+            vararg,
+        });
+        for p in params {
+            self.declare(p)?;
+        }
+        self.block(body, false)?;
+        self.frames.pop();
+        Ok(())
+    }
+    fn expr(&mut self, e: &Expr) -> Result<()> {
+        if self.depth >= 256 {
+            return Err(Error::new("expression nesting limit exceeded"));
+        }
+        self.depth += 1;
+        let result = (|| {
+            match e {
+                Expr::Name(n) => self.name(n),
+                Expr::Vararg if !self.frames.last().unwrap().vararg => {
+                    return Err(Error::new("cannot use ... outside a vararg function"));
+                }
+                Expr::Group(e) | Expr::Unary(_, e) => self.expr(e)?,
+                Expr::Binary(_, a, b) | Expr::Index(a, b) => {
+                    self.expr(a)?;
+                    self.expr(b)?;
+                }
+                Expr::Call { function, args, .. } => {
+                    self.expr(function)?;
+                    for a in args {
+                        self.expr(a)?;
+                    }
+                }
+                Expr::Table(fields) => {
+                    for (key, value) in fields {
+                        if let Some(k) = key {
+                            self.expr(k)?;
+                        }
+                        self.expr(value)?;
+                    }
+                }
+                Expr::Function {
+                    params,
+                    vararg,
+                    body,
+                } => self.function(params, *vararg, body)?,
+                _ => {}
+            }
+            Ok(())
+        })();
+        self.depth -= 1;
+        result
+    }
+    fn expressions(&mut self, values: &[Expr]) -> Result<()> {
+        for e in values {
+            self.expr(e)?;
+        }
+        Ok(())
+    }
+    fn block(&mut self, body: &Block, scoped: bool) -> Result<()> {
+        if self.depth >= 256 {
+            return Err(Error::new("block nesting limit exceeded"));
+        }
+        self.depth += 1;
+        if scoped {
+            self.frame().scopes.push(vec![]);
+        }
+        for s in body {
+            self.statement(s)?;
+        }
+        if scoped {
+            self.frame().scopes.pop();
+        }
+        self.depth -= 1;
+        Ok(())
+    }
+    fn loop_block(&mut self, body: &Block) -> Result<()> {
+        self.frame().loops += 1;
+        self.block(body, true)?;
+        self.frame().loops -= 1;
+        Ok(())
+    }
+    fn statement(&mut self, s: &Statement) -> Result<()> {
+        match s {
+            Statement::Local(names, values) => {
+                self.expressions(values)?;
+                for n in names {
+                    self.declare(n)?;
+                }
+            }
+            Statement::LocalFunction(name, f) => {
+                self.declare(name)?;
+                self.expr(f)?;
+            }
+            Statement::Assign(targets, values) => {
+                self.expressions(targets)?;
+                self.expressions(values)?;
+            }
+            Statement::Function(target, value) => {
+                self.expr(target)?;
+                self.expr(value)?;
+            }
+            Statement::Call(e) => self.expr(e)?,
+            Statement::Return(values) => self.expressions(values)?,
+            Statement::Break => {
+                if self.frames.last().unwrap().loops == 0 {
+                    return Err(Error::new("break outside a loop"));
+                }
+            }
+            Statement::Do(body) => self.block(body, true)?,
+            Statement::While(condition, body) => {
+                self.expr(condition)?;
+                self.loop_block(body)?;
+            }
+            Statement::Repeat(body, condition) => {
+                self.frame().loops += 1;
+                self.frame().scopes.push(vec![]);
+                self.block(body, false)?;
+                self.expr(condition)?;
+                self.frame().scopes.pop();
+                self.frame().loops -= 1;
+            }
+            Statement::If(branches, otherwise) => {
+                for (condition, body) in branches {
+                    self.expr(condition)?;
+                    self.block(body, true)?;
+                }
+                if let Some(body) = otherwise {
+                    self.block(body, true)?;
+                }
+            }
+            Statement::NumericFor(name, start, end, step, body) => {
+                self.expr(start)?;
+                self.expr(end)?;
+                if let Some(e) = step {
+                    self.expr(e)?;
+                }
+                self.frame().scopes.push(vec![]);
+                self.declare(name)?;
+                self.loop_block(body)?;
+                self.frame().scopes.pop();
+            }
+            Statement::GenericFor(names, values, body) => {
+                self.expressions(values)?;
+                self.frame().scopes.push(vec![]);
+                for n in names {
+                    self.declare(n)?;
+                }
+                self.loop_block(body)?;
+                self.frame().scopes.pop();
+            }
+        }
+        Ok(())
+    }
+}
