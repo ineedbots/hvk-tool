@@ -33,6 +33,14 @@ newline normalization and decimal byte escapes. Numeric conversion, BOM/source
 encoding handling, parser and code generation remain unfinished. This module
 is not yet connected to the compile command. Two lexer tests pass; clippy passes.
 
+Literal conversion now handles decimal binary64-to-binary32 rounding, basic
+hexadecimal numbers, and explicitly enabled hi/hl integer suffixes. PC
+lightuserdata width is checked independently of host size. Hex float syntax
+and hexadecimal numbers longer than 13 significant digits remain unsupported.
+Decimal constants 0.7, .5, 1e-2 and 0x151 were compared against a freshly
+C-compiled chunk. Set HVK_LITERAL_REFERENCE to that chunk's path to run the
+optional differential test. It expects exactly those four return constants.
+
 Follow-up: the library now exposes bytecode::compare::first_difference, reporting
 the first mismatched serialized field, nested function path, instruction word,
 constant or hash. Ten Windows tests pass with the private fixture required;

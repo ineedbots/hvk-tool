@@ -1,2 +1,3 @@
 //! Native compiler port in progress. Tokenization precedes syntax/code generation.
 pub mod lexer;
+pub mod literal;
