@@ -17,6 +17,7 @@ pub struct Program {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
+    pub id: usize,
     pub parameters: Vec<VariableId>,
     pub vararg: bool,
     pub body: Block,

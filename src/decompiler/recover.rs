@@ -1,13 +1,14 @@
 //! Initial straight-line pending-value/local recovery from FunctionDecompiler.cs/Exec.cs.
-//! Control-flow and closure reconstruction remain explicit unsupported cases.
+//! Closure/upvalue recovery shares stable variable identities across functions.
 use super::{
     analysis::Function as Analysis,
     ast::*,
     instruction::{Instruction, Op},
+    names::{self, Constraint},
 };
 use crate::{
     Error, Result,
-    bytecode::{Constant, MAX_DEPTH, Prototype},
+    bytecode::{Constant, MAX_DEPTH, MAX_ITEMS, Prototype},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,28 +46,106 @@ impl Value {
     }
 }
 
-pub(super) fn recover(p: &Prototype, analysis: &Analysis) -> Result<Program> {
+pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Result<Program> {
     if p.parameters != 0 || p.upvalues != 0 {
         return Err(Error::new(
             "main chunk has parameters or upvalues; exact source recovery is unsupported",
         ));
     }
+    let mut context = Context {
+        variables: vec![],
+        globals: BTreeSet::new(),
+        constraints: BTreeMap::new(),
+        hashes: BTreeMap::new(),
+        next_function: 0,
+        identity: identity.into(),
+        anon_hash: crate::hash::function_hash(identity, None),
+        work: super::analysis::MAX_WORK,
+        used_names: BTreeSet::new(),
+    };
+    collect_globals(p, &mut context.globals)?;
+    context.used_names = context.globals.clone();
+    let main = recover_function(p, analysis, vec![], &mut context)?;
+    names::solve(
+        &mut context.variables,
+        identity,
+        &context.constraints,
+        &context.globals,
+        &mut context.work,
+    )?;
+    Ok(Program {
+        variables: context.variables,
+        main,
+    })
+}
+
+struct Context {
+    variables: Vec<Variable>,
+    globals: BTreeSet<String>,
+    constraints: BTreeMap<VariableId, Vec<Constraint>>,
+    hashes: BTreeMap<usize, u32>,
+    next_function: usize,
+    identity: String,
+    anon_hash: u32,
+    work: usize,
+    used_names: BTreeSet<String>,
+}
+
+fn collect_globals(p: &Prototype, globals: &mut BTreeSet<String>) -> Result<()> {
+    for &raw in &p.code {
+        let i = Instruction::decode(raw)?;
+        if matches!(i.op, Op::GetGlobal | Op::SetGlobal) {
+            let Some(Constant::String(Some(bytes))) = p.constants.get(i.bx as usize) else {
+                return Err(Error::new("global name is not a string"));
+            };
+            let bytes = &bytes[..bytes.len() - 1];
+            if !super::writer::is_identifier(bytes) {
+                return Err(Error::new("global name is not a Lua identifier"));
+            }
+            globals.insert(String::from_utf8(bytes.to_vec()).unwrap());
+        }
+    }
+    for child in &p.children {
+        collect_globals(child, globals)?;
+    }
+    Ok(())
+}
+
+fn recover_function(
+    p: &Prototype,
+    analysis: &Analysis,
+    upvalues: Vec<VariableId>,
+    context: &mut Context,
+) -> Result<Function> {
+    if !matches!(p.vararg, 0 | 2) {
+        return Err(Error::new(
+            "unsupported vararg flags for exact source recovery",
+        ));
+    }
+    let hash = p.hash.ok_or_else(|| {
+        Error::new("function without a name hash cannot be reproduced by the source compiler")
+    })?;
+    let id = context.next_function;
+    context.next_function += 1;
+    context.hashes.insert(id, hash);
     let mut e = Engine {
         prototype: p,
         analysis,
-        variables: vec![],
+        context,
+        function_id: id,
+        local_start: p.parameters as usize,
+        upvalues,
         locals: vec![],
         pending: BTreeMap::new(),
         statements: vec![],
-        globals: BTreeSet::new(),
         tables: BTreeMap::new(),
-        work: super::analysis::MAX_WORK,
+        declarations: vec![],
     };
-    for i in &analysis.code {
-        if matches!(i.op, Op::GetGlobal | Op::SetGlobal) {
-            e.globals.insert(e.name(i.bx)?);
-        }
+    for register in 0..p.parameters as u16 {
+        let var = e.new_variable(format!("f{id}_arg{register}"), register, false)?;
+        e.locals.push(var);
     }
+    let parameters = e.locals.clone();
     let Some(last) = analysis.code.last() else {
         return Err(Error::new("cannot reconstruct an empty instruction stream"));
     };
@@ -79,33 +158,34 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis) -> Result<Program> {
     while pc + 1 < analysis.code.len() {
         pc = e
             .exec(pc)
-            .map_err(|err| Error::new(format!("main instruction {pc}: {err}")))?;
+            .map_err(|err| Error::new(format!("{} instruction {pc}: {err}", analysis.path)))?;
     }
     e.promote_all()?;
-    Ok(Program {
-        variables: e.variables,
-        main: Function {
-            parameters: vec![],
-            vararg: p.vararg & 2 != 0,
-            body: e.statements,
-        },
+    Ok(Function {
+        id,
+        parameters,
+        vararg: p.vararg & 2 != 0,
+        body: e.statements,
     })
 }
 
-struct Engine<'a> {
+struct Engine<'a, 'c> {
     prototype: &'a Prototype,
     analysis: &'a Analysis,
-    variables: Vec<Variable>,
+    context: &'c mut Context,
+    function_id: usize,
+    local_start: usize,
+    upvalues: Vec<VariableId>,
     locals: Vec<VariableId>,
     pending: BTreeMap<u16, Pending>,
     statements: Block,
-    globals: BTreeSet<String>,
     tables: BTreeMap<u16, TableInfo>,
-    work: usize,
+    declarations: Vec<(VariableId, usize)>,
 }
-impl Engine<'_> {
+impl Engine<'_, '_> {
     fn charge(&mut self, n: usize) -> Result<()> {
-        self.work = self
+        self.context.work = self
+            .context
             .work
             .checked_sub(n)
             .ok_or_else(|| Error::new("source recovery work limit exceeded"))?;
@@ -140,18 +220,124 @@ impl Engine<'_> {
         }
         Ok(String::from_utf8(bytes).unwrap())
     }
-    fn local(&mut self, register: u16) -> VariableId {
-        let mut name = format!("f0_local{register}");
-        while self.globals.contains(&name) {
+    fn is_named(&self, function: &Function) -> bool {
+        self.context.hashes[&function.id] != self.context.anon_hash
+    }
+    fn constraint(&mut self, variable: VariableId, suffix: String, target: u32) {
+        self.context
+            .constraints
+            .entry(variable)
+            .or_default()
+            .push(Constraint { suffix, target });
+    }
+    fn assign(&mut self, target: Expr, value: Expr) -> Result<()> {
+        if let Expr::Function(function) = &value
+            && self.is_named(function)
+        {
+            let hash = self.context.hashes[&function.id];
+            let mut parts = vec![];
+            let mut head = &target;
+            while let Expr::Index(object, key) = head {
+                let Expr::String(key) = key.as_ref() else {
+                    return Err(Error::new("named function has a non-name target"));
+                };
+                if !super::writer::is_identifier(key) {
+                    return Err(Error::new(
+                        "named function target is not an identifier path",
+                    ));
+                }
+                parts.push(String::from_utf8(key.clone()).unwrap());
+                head = object;
+            }
+            parts.reverse();
+            let (variable, name, fixed) = match head {
+                Expr::Global(name) => (None, name.clone(), true),
+                Expr::Local(id) | Expr::Upvalue(id) => {
+                    let v = &self.context.variables[*id];
+                    (Some(*id), v.name.clone(), v.fixed)
+                }
+                _ => {
+                    return Err(Error::new(
+                        "named function has no source function-statement target",
+                    ));
+                }
+            };
+            let dotted = if parts.is_empty() {
+                String::new()
+            } else {
+                format!(".{}", parts.join("."))
+            };
+            let mut method = false;
+            if fixed {
+                if names::named_hash(&self.context.identity, &format!("{name}{dotted}")) != hash {
+                    let mut method_parts = parts.clone();
+                    let Some(last) = method_parts.pop() else {
+                        return Err(Error::new("function hash does not match its fixed target"));
+                    };
+                    let suffix = format!(
+                        "{}:{last}",
+                        if method_parts.is_empty() {
+                            String::new()
+                        } else {
+                            format!(".{}", method_parts.join("."))
+                        }
+                    );
+                    if function.parameters.is_empty()
+                        || names::named_hash(&self.context.identity, &format!("{name}{suffix}"))
+                            != hash
+                    {
+                        return Err(Error::new("function hash does not match its fixed target"));
+                    }
+                    method = true;
+                    let param = &mut self.context.variables[function.parameters[0]];
+                    param.name = "self".into();
+                    param.fixed = true;
+                }
+            } else {
+                self.constraint(variable.unwrap(), dotted, hash);
+            }
+            return self.statement(Statement::Function {
+                target,
+                method,
+                function: function.clone(),
+            });
+        }
+        self.statement(Statement::Assign {
+            targets: vec![target],
+            values: vec![value],
+        })
+    }
+    fn local(&mut self, register: u16) -> Result<VariableId> {
+        if usize::from(register) < self.local_start {
+            return Err(Error::new("local declaration overlaps function parameters"));
+        }
+        self.new_variable(
+            format!(
+                "f{}_local{}",
+                self.function_id,
+                usize::from(register) - self.local_start
+            ),
+            register,
+            false,
+        )
+    }
+    fn new_variable(&mut self, mut name: String, register: u16, fixed: bool) -> Result<VariableId> {
+        self.charge(1)?;
+        if self.context.variables.len() >= MAX_ITEMS {
+            return Err(Error::new("decompiler variable budget exceeded"));
+        }
+        while self.context.used_names.contains(&name) {
+            self.charge(1)?;
             name.push('_');
         }
-        let id = self.variables.len();
-        self.variables.push(Variable {
+        self.context.used_names.insert(name.clone());
+        let id = self.context.variables.len();
+        self.context.variables.push(Variable {
             name,
             register,
-            fixed: false,
+            fixed,
         });
-        id
+        Ok(id)
     }
     fn insert(&mut self, index: usize, statement: Statement) {
         let index = index.min(self.statements.len());
@@ -159,6 +345,11 @@ impl Engine<'_> {
         for pending in self.pending.values_mut() {
             if pending.statement >= index {
                 pending.statement += 1;
+            }
+        }
+        for (_, at) in &mut self.declarations {
+            if *at >= index {
+                *at += 1;
             }
         }
     }
@@ -180,20 +371,30 @@ impl Engine<'_> {
                     "local register gap or overlapping pending value",
                 ));
             }
-            let id = self.local(register);
+            let id = self.local(register)?;
             self.locals.push(id);
-            let values = if p.expression == Expr::Nil {
-                vec![]
+            let statement = if let Expr::Function(function) = &p.expression
+                && self.is_named(function)
+            {
+                self.constraint(id, "".into(), self.context.hashes[&function.id]);
+                Statement::LocalFunction {
+                    variable: id,
+                    function: function.clone(),
+                }
             } else {
-                vec![p.expression]
-            };
-            self.insert(
-                p.statement,
+                let values = if p.expression == Expr::Nil {
+                    vec![]
+                } else {
+                    vec![p.expression]
+                };
                 Statement::Local {
                     variables: vec![id],
                     values,
-                },
-            );
+                }
+            };
+            let at = p.statement.min(self.statements.len());
+            self.insert(at, statement);
+            self.declarations.push((id, at));
         }
         Ok(())
     }
@@ -244,20 +445,14 @@ impl Engine<'_> {
             self.close_table(r, true)?;
         }
         if let Some(&id) = self.locals.get(usize::from(register)) {
-            return self.statement(Statement::Assign {
-                targets: vec![Expr::Local(id)],
-                values: vec![expression],
-            });
+            return self.assign(Expr::Local(id), expression);
         }
         if let Some((&top, _)) = self.pending.last_key_value()
             && top >= register
         {
             self.promote(top)?;
             if let Some(&id) = self.locals.get(usize::from(register)) {
-                return self.statement(Statement::Assign {
-                    targets: vec![Expr::Local(id)],
-                    values: vec![expression],
-                });
+                return self.assign(Expr::Local(id), expression);
             }
         }
         self.pending.insert(
@@ -396,6 +591,22 @@ impl Engine<'_> {
                 }
             }
             GetGlobal => self.push(i.a, Expr::Global(self.name(i.bx)?), pc, pc, false, false)?,
+            GetUpvalue => {
+                let id = *self
+                    .upvalues
+                    .get(i.b as usize)
+                    .ok_or_else(|| Error::new("unknown upvalue"))?;
+                self.push(i.a, Expr::Upvalue(id), pc, pc, false, false)?;
+            }
+            SetUpvalue => {
+                self.prepare(pc, None)?;
+                let value = self.take(i.a)?.expression;
+                let id = *self
+                    .upvalues
+                    .get(i.b as usize)
+                    .ok_or_else(|| Error::new("unknown upvalue"))?;
+                self.assign(Expr::Upvalue(id), value)?;
+            }
             GetField | GetTable => {
                 self.prepare(pc, Some(i.a))?;
                 let key = if i.op == GetField {
@@ -420,10 +631,7 @@ impl Engine<'_> {
             SetGlobal => {
                 self.prepare(pc, None)?;
                 let v = self.take(i.a)?;
-                self.statement(Statement::Assign {
-                    targets: vec![Expr::Global(self.name(i.bx)?)],
-                    values: vec![v.expression],
-                })?;
+                self.assign(Expr::Global(self.name(i.bx)?), v.expression)?;
             }
             SetField | SetTable => {
                 self.prepare(pc, None)?;
@@ -463,10 +671,7 @@ impl Engine<'_> {
                     self.rk(i.b)?.expression
                 };
                 let obj = self.take(i.a)?.expression;
-                self.statement(Statement::Assign {
-                    targets: vec![Expr::Index(Box::new(obj), Box::new(key))],
-                    values: vec![v.expression],
-                })?;
+                self.assign(Expr::Index(Box::new(obj), Box::new(key)), v.expression)?;
             }
             Add | Sub | Mul | Div | Mod | Pow => {
                 self.prepare(pc, Some(i.a))?;
@@ -554,6 +759,29 @@ impl Engine<'_> {
                 );
             }
             Call | TailCall => return self.call(pc, i.op == TailCall),
+            Closure => return self.closure(pc),
+            Close => {
+                self.promote_all()?;
+                let base = usize::from(i.a);
+                if base < self.local_start || base > self.locals.len() {
+                    return Err(Error::new(
+                        "CLOSE falls outside active non-parameter locals",
+                    ));
+                }
+                let index = self
+                    .declarations
+                    .iter()
+                    .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
+                    .map(|(_, at)| *at)
+                    .min()
+                    .ok_or_else(|| Error::new("CLOSE has no matching local declaration"))?;
+                let body = self.statements.split_off(index);
+                self.statements.push(Statement::Do(body));
+                self.declarations.retain(|(id, at)| {
+                    usize::from(self.context.variables[*id].register) < base && *at < index
+                });
+                self.locals.truncate(base);
+            }
             NewTable => {
                 self.push(i.a, Expr::Table(vec![]), pc, pc, false, false)?;
                 if self.pending.contains_key(&i.a) {
@@ -650,14 +878,17 @@ impl Engine<'_> {
         }
         let mut variables = vec![];
         for r in base..base + count {
-            let id = self.local(r);
+            let id = self.local(r)?;
             self.locals.push(id);
             variables.push(id);
         }
         self.statements.push(Statement::Local {
-            variables,
+            variables: variables.clone(),
             values: vec![expression],
         });
+        for id in variables {
+            self.declarations.push((id, self.statements.len() - 1));
+        }
         Ok(())
     }
 
@@ -750,6 +981,78 @@ impl Engine<'_> {
                 1 => self.statement(Statement::Call(call))?,
                 2 => self.push(i.a, call, pc, p.start, true, false)?,
                 n => self.group(i.a, n - 1, call)?,
+            }
+        }
+        Ok(next)
+    }
+    fn closure(&mut self, pc: usize) -> Result<usize> {
+        let i = self.analysis.code[pc];
+        let index = i.bx as usize;
+        let child = &self.prototype.children[index];
+        let analysis = &self.analysis.children[index];
+        let next = self.analysis.next(pc);
+        let data = &self.analysis.code[pc + 1..next];
+        if data.len() != child.upvalues as usize {
+            return Err(Error::new(
+                "closure capture payload count differs from child upvalues",
+            ));
+        }
+        let self_capture = data.iter().any(|d| d.a == 1 && d.bx == u32::from(i.a))
+            && usize::from(i.a) >= self.locals.len()
+            && !self.pending.contains_key(&i.a);
+        for capture in data {
+            if capture.a == 1 && self.pending.contains_key(&(capture.bx as u16)) {
+                self.promote(capture.bx as u16)?;
+            }
+        }
+        let self_variable = if self_capture {
+            self.promote_all()?;
+            if usize::from(i.a) != self.locals.len() {
+                return Err(Error::new("recursive local function has a register gap"));
+            }
+            let id = self.local(i.a)?;
+            self.locals.push(id);
+            Some(id)
+        } else {
+            None
+        };
+        let mut upvalues = vec![];
+        for capture in data {
+            let id = if capture.a == 1 {
+                self.locals.get(capture.bx as usize)
+            } else {
+                self.upvalues.get(capture.bx as usize)
+            }
+            .copied()
+            .ok_or_else(|| Error::new("capture of an unknown local or upvalue"))?;
+            upvalues.push(id);
+        }
+        let function = recover_function(child, analysis, upvalues, self.context)?;
+        if let Some(id) = self_variable {
+            // A short original name can collide with the anonymous hash. The
+            // self capture still requires local-function syntax and its hash.
+            self.constraint(id, String::new(), self.context.hashes[&function.id]);
+            let at = self.statements.len();
+            self.declarations.push((id, at));
+            self.statements.push(Statement::LocalFunction {
+                variable: id,
+                function,
+            });
+        } else {
+            let named = self.is_named(&function);
+            self.push(i.a, Expr::Function(function), pc, pc, false, false)?;
+            let store = self
+                .analysis
+                .code
+                .get(next)
+                .is_some_and(|next| match next.op {
+                    Op::SetGlobal | Op::SetUpvalue => next.a == i.a,
+                    Op::SetField | Op::SetTable => next.c == i.a,
+                    Op::Move => next.b == i.a && usize::from(next.a) < self.locals.len(),
+                    _ => false,
+                });
+            if named && !store && self.pending.contains_key(&i.a) {
+                self.promote(i.a)?;
             }
         }
         Ok(next)

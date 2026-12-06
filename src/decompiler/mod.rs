@@ -3,6 +3,7 @@
 pub mod analysis;
 pub mod ast;
 pub mod instruction;
+mod names;
 mod recover;
 pub mod writer;
 
@@ -28,7 +29,7 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
         ));
     }
     let analysis = analyze(chunk)?;
-    let program = recover::recover(&chunk.main, &analysis)?;
+    let program = recover::recover(&chunk.main, &analysis, &identity)?;
     let source = writer::write(&program)?;
     let actual = crate::compiler::codegen::compile(source.as_bytes(), chunk_path)?;
     if crate::bytecode::write(&actual)? != crate::bytecode::write(chunk)? {

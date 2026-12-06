@@ -17,6 +17,7 @@ fn program(body: Block) -> Program {
     Program {
         variables: vec![],
         main: Function {
+            id: 0,
             parameters: vec![],
             vararg: true,
             body,
@@ -171,6 +172,7 @@ fn writer_preserves_all_byte_values_and_float32_literals() {
 fn writer_handles_functions_methods_tables_and_control_statements() {
     let one = Expr::Number(1f32.to_bits());
     let f = Function {
+        id: 1,
         parameters: vec![0, 1],
         vararg: true,
         body: vec![Statement::Return(vec![

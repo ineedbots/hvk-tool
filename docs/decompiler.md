@@ -1,7 +1,7 @@
 # Native T6 decompiler port
 
-Bytecode analysis, a source AST, a Lua writer and initial straight-line source
-reconstruction are implemented. The CLI `decompile` command emits source only
+Bytecode analysis, a source AST, a Lua writer, straight-line source recovery and
+closure/upvalue reconstruction are implemented. The CLI `decompile` command emits source only
 after the native compiler reproduces every original byte. Unsupported constructs
 or mismatches fail before writing output. No C# engine is invoked at runtime.
 
@@ -22,23 +22,34 @@ items. List batches, open trailing call items and constant pools beyond 255 are
 covered by exact native roundtrip tests. The current recovery heuristics are
 partial; successful output always passes the complete bytecode comparison.
 
-The AST uses stable local identities so later closure and name-hash recovery can
-share names between functions. The writer supports functions and structured
-control-flow statements in preparation for their recovery. It preserves Lua
+Functions share stable local identities for captures of parameters, enclosing
+locals and upvalues. Recovery handles nested/anonymous functions, recursive local
+functions, global/field function declarations, methods, captured-variable writes
+and captured-local scopes with register reuse. Function-name constraints are
+solved together after reconstruction. Generated names are valid aliases chosen
+to reproduce hashes; they are not claimed original local names. Fixed global
+targets and method `self` names remain fixed. Name hashing respects the compiler's
+511-byte truncation, and conflicting constraints or exhausted search fail explicitly.
+
+The writer supports functions and structured control-flow statements in
+preparation for control-flow recovery. It preserves Lua
 precedence, associativity, single-result parentheses, byte strings and float32
 literals. Non-ASCII bytes use decimal escapes to avoid UTF-8 re-encoding changes.
 NaN constants are rejected because they lack an exact supported literal.
 
-Tests cover 33 generated source-recovery cases, all 256 byte values, 5,000
+Tests cover 33 core source-recovery cases plus nested/recursive closure, scope,
+method and long-name cases under both chunk-path parities; all 256 byte values; 5,000
 deterministic float32 patterns plus boundary values, expression grouping and
 structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **1 of 369 chunks**: the empty script
-`patch_zm/ui_mp/t6/zombie/ffotdzm.lua`.
-The other 368 fail explicitly at unported constructs: 316 at CLOSURE, 29 at EQ,
-22 at TEST and one at FORPREP. Scoreboard source recovery is still unfinished.
+Current game-source coverage is **23 of 369 chunks**, including the previously
+supported empty script. These 23 original targets are pinned by SHA-256 in
+`tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
+The other 346 currently stop at unported control flow: 196 at EQ, 103 at TEST,
+20 at FORPREP, 13 at LT, 11 at JMP and three at LE. No corpus failure reached
+an approximate-source success. Scoreboard source recovery is still unfinished.
 This source coverage is separate from the complete analysis parity below.
 
 Measure coverage without invoking any external compiler or decompiler:
@@ -47,6 +58,13 @@ Measure coverage without invoking any external compiler or decompiler:
 cargo run --release --locked --example decompiler_corpus -- `
   D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw `
   artifacts/native-decompiler-corpus.tsv
+```
+
+Require the 23 pinned game-source roundtrips in the regression test:
+
+```powershell
+$env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
+cargo test --release --locked --test decompiler_closures -- --nocapture
 ```
 
 ## Instruction and register analysis
@@ -100,8 +118,7 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are closure/upvalue recovery and function name-hash constraints, followed
-by control-flow structuring in `FunctionDecompiler.Control.cs` and broader local,
+Next are control-flow structuring in `FunctionDecompiler.Control.cs` and broader local,
 scope and multiple-assignment recovery. Reconstruction must preserve evaluation
 order, grouping, multiple results and register layout.
 
