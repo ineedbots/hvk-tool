@@ -1,4 +1,4 @@
-//! Pending-value/local recovery and forward conditional structuring.
+//! Pending-value/local recovery, forward conditionals and for-loop structuring.
 //! Closure/upvalue recovery shares stable variable identities across functions.
 use super::{
     analysis::Function as Analysis,
@@ -140,6 +140,8 @@ fn recover_function(
         statements: vec![],
         tables: BTreeMap::new(),
         declarations: vec![],
+        loop_exit: None,
+        iterator_call: None,
     };
     for register in 0..p.parameters as u16 {
         let var = e.new_variable(format!("f{id}_arg{register}"), register, false)?;
@@ -176,6 +178,8 @@ struct Engine<'a, 'c> {
     statements: Block,
     tables: BTreeMap<u16, TableInfo>,
     declarations: Vec<(VariableId, usize)>,
+    loop_exit: Option<usize>,
+    iterator_call: Option<(u16, Expr)>,
 }
 impl Engine<'_, '_> {
     fn block(&mut self, mut pc: usize, end: usize, depth: usize) -> Result<()> {
@@ -183,7 +187,31 @@ impl Engine<'_, '_> {
             return Err(Error::new("control-flow nesting limit exceeded"));
         }
         while pc < end {
-            let next = if matches!(
+            // A break closes captured locals through the enclosing loop scope.
+            if self.analysis.code[pc].op == Op::Close
+                && self
+                    .loop_exit
+                    .is_some_and(|exit| self.jump_target(pc + 1).ok() == Some(exit))
+            {
+                self.charge(1)?;
+                self.promote_all()?;
+                pc += 1;
+                continue;
+            }
+            let next = if self.analysis.code[pc].op == Op::Jump && self.generic_target(pc).is_some()
+            {
+                self.generic_for(pc, end, depth)
+            } else if self.analysis.code[pc].op == Op::ForPrep {
+                self.numeric_for(pc, end, depth)
+            } else if self.analysis.code[pc].op == Op::Jump
+                && self
+                    .loop_exit
+                    .is_some_and(|exit| self.jump_target(pc).ok() == Some(exit))
+            {
+                self.promote_all()?;
+                self.statements.push(Statement::Break);
+                Ok(pc + 1)
+            } else if matches!(
                 self.analysis.code[pc].op,
                 Op::Test | Op::Eq | Op::Lt | Op::Le
             ) {
@@ -214,6 +242,8 @@ impl Engine<'_, '_> {
             statements: vec![],
             tables: BTreeMap::new(),
             declarations: vec![],
+            loop_exit: self.loop_exit,
+            iterator_call: None,
         };
         child.block(start, end, depth + 1)?;
         child.promote_all()?;
@@ -231,6 +261,174 @@ impl Engine<'_, '_> {
         }
         usize::try_from(pc as i64 + 1 + i64::from(i.sbx))
             .map_err(|_| Error::new("negative jump target"))
+    }
+
+    fn numeric_for(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
+        self.charge(1)?;
+        let i = self.analysis.code[pc];
+        let target = usize::try_from(pc as i64 + 1 + i64::from(i.sbx))
+            .map_err(|_| Error::new("negative FORPREP target"))?;
+        let closing = self
+            .analysis
+            .code
+            .get(target)
+            .ok_or_else(|| Error::new("FORPREP target outside function"))?;
+        if target <= pc
+            || target >= end
+            || closing.op != Op::ForLoop
+            || closing.a != i.a
+            || target as i64 + 1 + i64::from(closing.sbx) != pc as i64 + 1
+        {
+            return Err(Error::new("FORPREP has no matching FORLOOP in block"));
+        }
+        let tables: Vec<_> = self.tables.keys().copied().collect();
+        for r in tables {
+            self.close_table(r, true)?;
+        }
+        if i.a > 0 {
+            self.promote(i.a - 1)?;
+        }
+        let step = self.take(i.a + 2)?.expression;
+        let limit = self.take(i.a + 1)?.expression;
+        let initial = self.take(i.a)?.expression;
+        self.promote_all()?;
+        if self.locals.len() != usize::from(i.a) {
+            return Err(Error::new("numeric for base does not follow active locals"));
+        }
+        let mut locals = self.locals.clone();
+        for r in i.a..i.a + 4 {
+            let id = self.new_variable(format!("f{}_for{r}", self.function_id), r, false)?;
+            locals.push(id);
+        }
+        let variable = locals[usize::from(i.a) + 3];
+        let mut child = Engine {
+            prototype: self.prototype,
+            analysis: self.analysis,
+            context: self.context,
+            function_id: self.function_id,
+            local_start: self.local_start,
+            upvalues: self.upvalues.clone(),
+            locals,
+            pending: BTreeMap::new(),
+            statements: vec![],
+            tables: BTreeMap::new(),
+            declarations: vec![],
+            loop_exit: Some(target + 1),
+            iterator_call: None,
+        };
+        // The loop variable's CLOSE is emitted by the for scope itself.
+        // Inner captured locals still go through ordinary scope recovery.
+        let body_end = if self.analysis.code[target - 1].op == Op::Close
+            && self.analysis.code[target - 1].a == i.a + 3
+        {
+            target - 1
+        } else {
+            target
+        };
+        child.block(pc + 1, body_end, depth + 1)?;
+        child.promote_all()?;
+        let body = child.statements;
+        let step = if step == Expr::Number(1f32.to_bits()) {
+            None
+        } else {
+            Some(step)
+        };
+        self.statements.push(Statement::NumericFor {
+            variable,
+            initial,
+            limit,
+            step,
+            body,
+        });
+        Ok(target + 1)
+    }
+
+    fn generic_target(&self, pc: usize) -> Option<usize> {
+        let target = self.jump_target(pc).ok()?;
+        (target > pc
+            && self.analysis.code.get(target)?.op == Op::TForLoop
+            && self.jump_target(target + 1).ok()? == pc + 1)
+            .then_some(target)
+    }
+
+    fn generic_for(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
+        self.charge(1)?;
+        let target = self
+            .generic_target(pc)
+            .ok_or_else(|| Error::new("invalid iterator loop"))?;
+        if target + 2 > end {
+            return Err(Error::new("iterator loop leaves block"));
+        }
+        let i = self.analysis.code[target];
+        if i.c == 0 {
+            return Err(Error::new("iterator loop has no variables"));
+        }
+        let tables: Vec<_> = self.tables.keys().copied().collect();
+        for r in tables {
+            self.close_table(r, true)?;
+        }
+        if i.a > 0 {
+            self.promote(i.a - 1)?;
+        }
+        let mut values = vec![];
+        let last = if let Some((base, call)) = self.iterator_call.take() {
+            if base < i.a || base > i.a + 2 {
+                return Err(Error::new("iterator call register mismatch"));
+            }
+            values.push(call);
+            base
+        } else {
+            i.a + 3
+        };
+        for r in (i.a..last).rev() {
+            let value = self.take(r)?;
+            values.push(if r == i.a + 2 {
+                value.truncated()
+            } else {
+                value.expression
+            });
+        }
+        values.reverse();
+        self.promote_all()?;
+        if self.locals.len() != usize::from(i.a) {
+            return Err(Error::new("iterator base does not follow active locals"));
+        }
+        let mut locals = self.locals.clone();
+        for r in i.a..i.a + 3 + i.c {
+            let id = self.new_variable(format!("f{}_for{r}", self.function_id), r, false)?;
+            locals.push(id);
+        }
+        let variables = locals[usize::from(i.a) + 3..].to_vec();
+        let mut child = Engine {
+            prototype: self.prototype,
+            analysis: self.analysis,
+            context: self.context,
+            function_id: self.function_id,
+            local_start: self.local_start,
+            upvalues: self.upvalues.clone(),
+            locals,
+            pending: BTreeMap::new(),
+            statements: vec![],
+            tables: BTreeMap::new(),
+            declarations: vec![],
+            loop_exit: Some(target + 2),
+            iterator_call: None,
+        };
+        let body_end = if self.analysis.code[target - 1].op == Op::Close
+            && self.analysis.code[target - 1].a == i.a + 3
+        {
+            target - 1
+        } else {
+            target
+        };
+        child.block(pc + 1, body_end, depth + 1)?;
+        child.promote_all()?;
+        self.statements.push(Statement::GenericFor {
+            variables,
+            values,
+            body: child.statements,
+        });
+        Ok(target + 2)
     }
 
     fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
@@ -314,7 +512,10 @@ impl Engine<'_, '_> {
         let mut then_end = false_start;
         let mut after = false_start;
         let mut has_else = false;
-        if false_start > pc + 2 && self.analysis.code[false_start - 1].op == Op::Jump {
+        if false_start > pc + 2
+            && self.analysis.code[false_start - 1].op == Op::Jump
+            && self.jump_target(false_start - 1).ok() != self.loop_exit
+        {
             after = self.jump_target(false_start - 1)?;
             if after < false_start || after > end {
                 return Err(Error::new("conditional escape leaves block"));
@@ -1129,6 +1330,13 @@ impl Engine<'_, '_> {
                 next = self.analysis.next(next);
             }
         } else {
+            if let Some(target) = self.generic_target(next)
+                && i.c >= 2
+                && i.a + i.c - 1 == self.analysis.code[target].a + 3
+            {
+                self.iterator_call = Some((i.a, call));
+                return Ok(next);
+            }
             match i.c {
                 0 => self.push(i.a, call, pc, p.start, false, true)?,
                 1 => self.statement(Statement::Call(call))?,
