@@ -1,4 +1,4 @@
-//! Pending-value/local recovery, forward conditionals and for-loop structuring.
+//! Pending-value/local recovery, conditionals and loop structuring.
 //! Closure/upvalue recovery shares stable variable identities across functions.
 use super::{
     analysis::Function as Analysis,
@@ -187,12 +187,20 @@ impl Engine<'_, '_> {
             return Err(Error::new("control-flow nesting limit exceeded"));
         }
         while pc < end {
+            self.charge(self.analysis.predecessors[pc].len() + 1)?;
+            let back = self.analysis.predecessors[pc]
+                .iter()
+                .copied()
+                .filter(|&q| q >= pc && q < end && self.jump_target(q).ok() == Some(pc))
+                .max();
+            if let Some(back) = back {
+                pc = self.backward_loop(pc, back, depth).map_err(|err| {
+                    Error::new(format!("{} instruction {pc}: {err}", self.analysis.path))
+                })?;
+                continue;
+            }
             // A break closes captured locals through the enclosing loop scope.
-            if self.analysis.code[pc].op == Op::Close
-                && self
-                    .loop_exit
-                    .is_some_and(|exit| self.jump_target(pc + 1).ok() == Some(exit))
-            {
+            if self.analysis.code[pc].op == Op::Close && self.is_loop_exit(pc + 1)? {
                 self.charge(1)?;
                 self.promote_all()?;
                 pc += 1;
@@ -203,11 +211,7 @@ impl Engine<'_, '_> {
                 self.generic_for(pc, end, depth)
             } else if self.analysis.code[pc].op == Op::ForPrep {
                 self.numeric_for(pc, end, depth)
-            } else if self.analysis.code[pc].op == Op::Jump
-                && self
-                    .loop_exit
-                    .is_some_and(|exit| self.jump_target(pc).ok() == Some(exit))
-            {
+            } else if self.analysis.code[pc].op == Op::Jump && self.is_loop_exit(pc)? {
                 self.promote_all()?;
                 self.statements.push(Statement::Break);
                 Ok(pc + 1)
@@ -248,6 +252,172 @@ impl Engine<'_, '_> {
         child.block(start, end, depth + 1)?;
         child.promote_all()?;
         Ok(child.statements)
+    }
+
+    fn backward_loop(&mut self, header: usize, back: usize, depth: usize) -> Result<usize> {
+        self.promote_all()?;
+        let repeat = back > header && self.analysis.code[back - 1].is_test();
+        let mut child = Engine {
+            prototype: self.prototype,
+            analysis: self.analysis,
+            context: self.context,
+            function_id: self.function_id,
+            local_start: self.local_start,
+            upvalues: self.upvalues.clone(),
+            locals: self.locals.clone(),
+            pending: BTreeMap::new(),
+            statements: vec![],
+            tables: BTreeMap::new(),
+            declarations: vec![],
+            loop_exit: Some(back + 1),
+            iterator_call: None,
+        };
+        if repeat {
+            let mut tests = vec![back - 1];
+            for candidate in header..back - 1 {
+                child.charge(1)?;
+                if !child.analysis.code[candidate].is_test()
+                    || child.jump_target(candidate + 1).ok() != Some(header)
+                {
+                    continue;
+                }
+                let mut chain = vec![candidate];
+                let mut cursor = candidate + 2;
+                while cursor < back {
+                    let Some(test) = child.condition_test(cursor, back)? else {
+                        break;
+                    };
+                    if child.jump_target(test + 1).ok() != Some(header) {
+                        break;
+                    }
+                    chain.push(test);
+                    cursor = test + 2;
+                }
+                if cursor == back + 1 {
+                    tests = chain;
+                    break;
+                }
+            }
+            let mut cursor = header;
+            let mut condition = None;
+            for test in tests {
+                child.block(cursor, test, depth + 1)?;
+                let right = child.condition_expr(test)?;
+                let combined = if let Some(left) = condition {
+                    Expr::Binary(Binary::And, Box::new(left), Box::new(right))
+                } else {
+                    right
+                };
+                expression_depth(&combined, 0)?;
+                condition = Some(combined);
+                cursor = test + 2;
+            }
+            child.promote_all()?;
+            self.statements.push(Statement::Repeat {
+                body: child.statements,
+                condition: condition.unwrap(),
+            });
+        } else {
+            // A while condition consists of expression producers followed by
+            // a test whose false exit skips the closing backward jump.
+            let test = child.condition_test(header, back)?.unwrap_or(back);
+            let has_condition = test < back
+                && child.analysis.code[test].is_test()
+                && if let Ok(target) = child.jump_target(test + 1) {
+                    child.jump_chain_contains(back + 1, target)?
+                } else {
+                    false
+                };
+            let (mut condition, mut body_start) = if has_condition {
+                child.block(header, test, depth + 1)?;
+                let condition = child.condition_expr(test)?;
+                if !child.statements.is_empty() || !child.pending.is_empty() {
+                    return Err(Error::new("while condition requires statement recovery"));
+                }
+                (condition, test + 2)
+            } else {
+                (Expr::Bool(true), header)
+            };
+            if has_condition {
+                while let Some(test) = child.condition_test(body_start, back)? {
+                    let target = child.jump_target(test + 1)?;
+                    if !child.jump_chain_contains(back + 1, target)? {
+                        break;
+                    }
+                    child.block(body_start, test, depth + 1)?;
+                    let right = child.condition_expr(test)?;
+                    if !child.statements.is_empty() || !child.pending.is_empty() {
+                        return Err(Error::new("while conjunction requires statement recovery"));
+                    }
+                    condition = Expr::Binary(Binary::And, Box::new(condition), Box::new(right));
+                    expression_depth(&condition, 0)?;
+                    body_start = test + 2;
+                }
+            }
+            child.block(body_start, back, depth + 1)?;
+            child.promote_all()?;
+            self.statements.push(Statement::While {
+                condition,
+                body: child.statements,
+            });
+        }
+        Ok(back + 1)
+    }
+
+    fn condition_test(&mut self, start: usize, end: usize) -> Result<Option<usize>> {
+        let mut test = start;
+        while test < end && !self.analysis.code[test].is_test() {
+            self.charge(1)?;
+            let i = self.analysis.code[test];
+            if matches!(
+                i.op,
+                Op::Jump
+                    | Op::Return
+                    | Op::TailCall
+                    | Op::Close
+                    | Op::ForPrep
+                    | Op::ForLoop
+                    | Op::TForLoop
+                    | Op::SetGlobal
+                    | Op::SetUpvalue
+                    | Op::SetField
+                    | Op::SetTable
+                    | Op::SetList
+            ) || (i.op == Op::Call && i.c == 1)
+            {
+                return Ok(None);
+            }
+            test = self.analysis.next(test);
+        }
+        Ok((test < end).then_some(test))
+    }
+
+    fn jump_chain_contains(&mut self, mut start: usize, target: usize) -> Result<bool> {
+        let mut visited = BTreeSet::new();
+        while visited.insert(start) {
+            self.charge(1)?;
+            if start == target {
+                return Ok(true);
+            }
+            if start > 0 && self.analysis.code[start - 1].is_test() {
+                break;
+            }
+            match self.jump_target(start) {
+                Ok(next) => start = next,
+                Err(_) => break,
+            }
+        }
+        Ok(false)
+    }
+
+    fn is_loop_exit(&mut self, pc: usize) -> Result<bool> {
+        if let Some(exit) = self.loop_exit
+            && let Ok(target) = self.jump_target(pc)
+        {
+            self.jump_chain_contains(exit, target)
+        } else {
+            Ok(false)
+        }
     }
 
     fn jump_target(&self, pc: usize) -> Result<usize> {
@@ -466,55 +636,14 @@ impl Engine<'_, '_> {
                 self.promote(r)?;
             }
         }
-        let i = self.analysis.code[pc];
-        let condition = if i.op == Op::Test {
-            let value = self.take(i.a)?.expression;
-            if i.c == 0 {
-                value
-            } else {
-                Expr::Unary(Unary::Not, Box::new(value))
-            }
-        } else {
-            let right = self.rk(i.c)?;
-            let left = self.rk(i.b)?;
-            let swap = i.op != Op::Eq
-                && ((i.b >= 256 && i.c < 256)
-                    || (left.pending.is_some()
-                        && right.pending.is_some()
-                        && left.start(pc) > right.start(pc)));
-            let op = match (i.op, i.a != 0) {
-                (Op::Eq, false) => Binary::Eq,
-                (Op::Eq, true) => Binary::Ne,
-                (Op::Lt, false) => {
-                    if swap {
-                        Binary::Gt
-                    } else {
-                        Binary::Lt
-                    }
-                }
-                (Op::Le, false) => {
-                    if swap {
-                        Binary::Ge
-                    } else {
-                        Binary::Le
-                    }
-                }
-                _ => return Err(Error::new("inverted ordered comparison is not implemented")),
-            };
-            let (left, right) = if swap {
-                (right.expression, left.expression)
-            } else {
-                (left.expression, right.expression)
-            };
-            Expr::Binary(op, Box::new(left), Box::new(right))
-        };
+        let condition = self.condition_expr(pc)?;
         self.promote_all()?;
         let mut then_end = false_start;
         let mut after = false_start;
         let mut has_else = false;
         if false_start > pc + 2
             && self.analysis.code[false_start - 1].op == Op::Jump
-            && self.jump_target(false_start - 1).ok() != self.loop_exit
+            && !self.is_loop_exit(false_start - 1)?
         {
             after = self.jump_target(false_start - 1)?;
             if after < false_start || after > end {
@@ -535,6 +664,57 @@ impl Engine<'_, '_> {
             else_body,
         });
         Ok(after)
+    }
+
+    fn condition_expr(&mut self, pc: usize) -> Result<Expr> {
+        self.prepare(pc, None)?;
+        let i = self.analysis.code[pc];
+        Ok(if i.op == Op::Test {
+            let value = self.take(i.a)?.expression;
+            if i.c == 0 {
+                value
+            } else {
+                Expr::Unary(Unary::Not, Box::new(value))
+            }
+        } else {
+            let right = self.rk(i.c)?;
+            let left = self.rk(i.b)?;
+            let swap = i.op != Op::Eq
+                && ((i.b >= 256 && i.c < 256)
+                    || (left.pending.is_some()
+                        && right.pending.is_some()
+                        && left.start(pc) > right.start(pc)));
+            let op = match (i.op, i.a != 0) {
+                (Op::Eq, false) => Binary::Eq,
+                (Op::Eq, true) => Binary::Ne,
+                (Op::Lt, _) => {
+                    if swap {
+                        Binary::Gt
+                    } else {
+                        Binary::Lt
+                    }
+                }
+                (Op::Le, _) => {
+                    if swap {
+                        Binary::Ge
+                    } else {
+                        Binary::Le
+                    }
+                }
+                _ => return Err(Error::new("unsupported condition opcode")),
+            };
+            let (left, right) = if swap {
+                (right.expression, left.expression)
+            } else {
+                (left.expression, right.expression)
+            };
+            let comparison = Expr::Binary(op, Box::new(left), Box::new(right));
+            if i.op != Op::Eq && i.a != 0 {
+                Expr::Unary(Unary::Not, Box::new(comparison))
+            } else {
+                comparison
+            }
+        })
     }
 
     fn charge(&mut self, n: usize) -> Result<()> {

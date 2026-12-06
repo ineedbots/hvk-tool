@@ -1,7 +1,7 @@
 # Native T6 decompiler port
 
 Bytecode analysis, a source AST, a Lua writer, straight-line source recovery and
-closure/upvalue reconstruction, forward conditionals and for loops are implemented.
+closure/upvalue reconstruction, conditionals and loop recovery are implemented.
 The CLI `decompile` command emits source only
 after the native compiler reproduces every original byte. Unsupported constructs
 or mismatches fail before writing output. No C# engine is invoked at runtime.
@@ -36,6 +36,9 @@ Recovery supports forward if/else, nested conditionals, comparisons and some
 conjunctions, numeric for loops and generic iterator loops. Loop recovery supports
 custom numeric steps, iterator call result adjustment, nested loops, breaks and
 captured loop variables. Matching loop endpoints and register bases are checked.
+Backward jumps now recover while/repeat loops, including nested loops, empty or
+infinite loops, captured locals, conjunction conditions and threaded break exits.
+Jump-chain traversal, condition expressions and structured nesting are bounded.
 Branches share outer variable identities while keeping their local declarations
 separate; structured nesting is bounded. The writer preserves Lua
 precedence, associativity, single-result parentheses, byte strings and float32
@@ -49,12 +52,12 @@ structured AST emission. Source recovery and writer work/output/depth are
 bounded. The CLI test confirms failed exact verification cannot replace an
 existing output even with `--force`.
 
-Current game-source coverage is **160 of 369 chunks**, including the previously
-supported empty script. These 160 original targets are pinned by SHA-256 in
+Current game-source coverage is **164 of 369 chunks**, including the previously
+supported empty script. These 164 original targets are pinned by SHA-256 in
 `tests/fixtures/decompiler-corpus/manifest.tsv`; their game bytes stay outside Git.
-All 160 recovered sources also reproduce their original targets when compiled
+All 164 recovered sources also reproduce their original targets when compiled
 with the C reference compiler, independently of native recompilation.
-The other 209 stop at unsupported control flow, Boolean value materialization or
+The other 205 stop at unsupported control flow, Boolean value materialization or
 register/local recovery. No corpus failure reached an approximate-source success.
 Scoreboard source recovery is still unfinished.
 This source coverage is separate from the complete analysis parity below.
@@ -67,7 +70,7 @@ cargo run --release --locked --example decompiler_corpus -- `
   artifacts/native-decompiler-corpus.tsv
 ```
 
-Require the 160 pinned game-source roundtrips in the regression test:
+Require the 164 pinned game-source roundtrips in the regression test:
 
 ```powershell
 $env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
@@ -125,7 +128,8 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
-Next are while/repeat loops and general Boolean condition/value recovery in
+Next are broader Boolean condition/value recovery, including disjunctions and
+comparison-result materialization, in
 `FunctionDecompiler.Control.cs` and broader local,
 scope and multiple-assignment recovery. Reconstruction must preserve evaluation
 order, grouping, multiple results and register layout.

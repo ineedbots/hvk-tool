@@ -12,6 +12,50 @@ fn roundtrip(source: &str) {
 }
 
 #[test]
+fn while_and_repeat_loops_recompile_exactly() {
+    for source in [
+        "while x do f() end",
+        "while not x do f() end",
+        "while f() do g() end",
+        "while x<10 do x=x+1 end",
+        "while true do f() end",
+        "while true do if x then break end f() end",
+        "while x do if y then break end f() end",
+        "while x do while y do f() end end",
+        "local x=0 while x<10 do x=x+1 end return x",
+        "while x do local y=1 f=function() return y end end",
+        "while x do for i=1,10 do f(i) end end",
+        "repeat f() until x",
+        "repeat f() until not x",
+        "repeat x=x+1 until x>10",
+        "repeat local x=f() g(x) until x",
+        "repeat if x then break end f() until y",
+        "repeat repeat f() until x until y",
+        "repeat f() until false",
+        "repeat f() until f()",
+        "repeat local x=f() until x",
+        "while not (x<y) do f() end",
+        "repeat f() until not (x<=y)",
+        "while x do local y=f() g=function() return y end if z then break end end",
+        "repeat local x=f() g=function() return x end until x",
+        "while true do end",
+        "while x do end",
+        "repeat until x",
+        "repeat until false",
+        "while x do while y do if z then break end f() end end",
+        "while x and y do f() end",
+        "while f() and g() do h() end",
+        "while x<10 and y~=0 do x=x+1 end",
+        "repeat f() until x and y",
+        "repeat f() until g() and h()",
+        "repeat x=x+1 until x>1 and y~=0",
+        "return a and b",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
 fn malformed_numeric_loop_links_fail_without_panicking() {
     let mut target = codegen::compile(b"for i=1,10 do f(i) end", "test.lua").unwrap();
     let closing = target
