@@ -53,6 +53,7 @@ fn scoreboard_cli_roundtrip_and_output_protection() {
     let exe = env!("CARGO_BIN_EXE_hvk-tool");
     let status = Command::new(exe)
         .arg("disassemble")
+        .arg("--editable")
         .arg(&input)
         .arg("-o")
         .arg(&asm)
@@ -61,6 +62,7 @@ fn scoreboard_cli_roundtrip_and_output_protection() {
     assert!(status.success());
     let status = Command::new(exe)
         .arg("assemble")
+        .arg("--check")
         .arg(&asm)
         .arg("-o")
         .arg(&output)

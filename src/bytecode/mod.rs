@@ -2,6 +2,7 @@
 mod codec;
 pub mod compare;
 pub mod opcode;
+pub(crate) use codec::write_with_auto_padding;
 pub use codec::{read, write};
 
 pub const HEADER: [u8; 14] = [0x1b, b'L', b'u', b'a', 0x51, 13, 1, 4, 4, 4, 4, 0, 0, 0];

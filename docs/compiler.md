@@ -45,6 +45,10 @@ serialized hashes rather than recomputing them.
 
 ## Validation
 
+The [T6 LUI corpus comparison](t6-lui-corpus.md) reproduces all 369 available
+fastfile/path pairs from the supplied game dump byte for byte. Its reusable
+comparison runner reports missing targets separately from mismatches.
+
 The scoreboard source -> Rust compiler -> binary test compares all original
 bytes. Its hash is fixed in the fixture manifest. Reference differential tests
 also compare parsed fields and then complete bytes, reporting the first nested

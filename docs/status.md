@@ -46,10 +46,16 @@ T6 chunks has not been independently reproduced with the native compiler.
 ## Other commands
 
 Native binary read/write and experimental .hvka assembly/disassembly work.
+Disassembly now includes function identities, instruction positions/raw words,
+escaped strings and operand annotations. All 369 compiled chunks in the supplied
+game dump pass byte-identical disassembly/assembly roundtrips; see assembly.md.
 The native decompiler is still unimplemented; decompile fails explicitly.
 It is the next major engine port (M4). The C# oracle is development-only.
-Assembly semantic validation, nicer symbolic operands, quoted string syntax
-and automatic alignment after edits remain useful follow-up improvements.
+Assembly supports symbolic R/K/U/P operands, automatic alignment via
+`.padding auto`, and optional reference/register/jump/capture validation with
+`assemble --check`. `disassemble --editable` emits the editable form. Raw output
+continues to preserve explicit padding and physical operands. Quoted string
+syntax and broader VM semantic validation remain follow-up improvements.
 
 ## Constraints and follow-up
 

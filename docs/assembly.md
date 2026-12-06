@@ -4,6 +4,72 @@ Deterministic UTF-8 with LF, one directive/instruction per line. Comments begin
 with #. The format is lossless for the supported stripped profile but remains
 experimental.
 
+## Editing workflow
+
+```powershell
+hvk-tool disassemble compiled.lua --editable -o script.hvka
+# Edit instructions/constants in script.hvka.
+hvk-tool assemble script.hvka --check -o edited.lua
+```
+
+`--editable` emits symbolic operands and `.padding auto` throughout the function
+tree. `--check` validates known references, register spans, jump targets and
+closure captures before writing output. Diagnostics identify the function and
+instruction position. These checks do not prove full VM execution safety or
+validate the semantics of undocumented intrinsic instructions.
+
+Symbolic operands are zero-based indices: `R0` is a register, `K0` a constant,
+`U0` an upvalue, and `P0` a child prototype in the current function. Examples:
+
+```text
+LOADK R0 K0
+ADD R1 K1 R0
+GETUPVAL R2 U0 0
+CLOSURE R3 P0
+```
+
+Symbols are accepted only where the opcode supports that operand kind, and their
+references are always bounds checked, even without `--check`. For RK operands,
+`K` automatically sets the constant bit in C or selects the B-constant opcode
+variant. `R` in B selects the register variant. RK indices are limited to 255;
+load larger constant indices into a register with LOADK first. Literal counts,
+flags and payload fields remain numeric. Numeric operands retain their original
+physical-field interpretation and never change the selected opcode variant.
+
+`.padding auto` calculates absolute four-byte code alignment when serializing,
+including changes caused by parent constants, type names and preceding siblings.
+It fills padding with underscore bytes, matching the configured compiler.
+Explicit `.padding HEX` or `.padding -` preserves exact original padding and
+continues to reject incorrect lengths. Default disassembly retains explicit
+padding; editable output intentionally normalizes nonstandard padding bytes.
+
+## Lossless representation
+
+Disassembly includes comments with stable function paths (`main`, `main.0`,
+`main.0.1`), zero-based instruction positions, raw hexadecimal words, decoded
+register/constant references and escaped string previews. Calls annotate fixed
+or open argument/result counts. DATA words remain explicit, with capture hints;
+unknown opcodes remain `.word`. Comments do not change the assembly grammar or
+serialized output. Missing references are annotated rather than silently fixed.
+String previews are capped at 120 bytes; their full hex data remains authoritative.
+
+```powershell
+hvk-tool disassemble scoreboard_target.luac -o scoreboard.hvka
+hvk-tool assemble scoreboard.hvka -o scoreboard_rebuilt.luac
+```
+
+The input extension is unrestricted: game-dump compiled files ending in `.lua`
+work too. Output replacement requires `--force`. The disassembler cannot recover
+original source names or paths from serialized hashes.
+
+All 369 compiled scripts in the supplied zombie-mode dump passed byte-identical
+disassembly/assembly roundtrips. Repeat the external corpus check with:
+
+```powershell
+$env:HVK_DUMP_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
+cargo test --release --locked --test disassembler -- --nocapture
+```
+
 ~~~text
 .hvk 1 t6-pc
 .type 4 535452494e4700
@@ -24,7 +90,7 @@ two padding bytes reflect its absolute code position with that type entry.
 Without type entries this prototype requires one padding byte.
 
 .prototype takes upvalues, parameters, vararg byte and max stack.
-.padding takes hex bytes or - for empty. .code contains opcode mnemonics.
+.padding takes hex bytes, - for empty, or auto. .code contains opcode mnemonics.
 ABC operands are physical A/B/C: B is 0..255, C is 0..511, with BK in the
 explicit mnemonic. ABx operands are A/Bx. AsBx operands are A and signed
 decimal offset or @label, relative to the following instruction. Labels are
@@ -40,9 +106,11 @@ introduces nested .prototype sections; .end closes the current function.
 Counts are inferred. No sidecar or original bytecode is needed.
 
 Validation covers grammar, labels, bit ranges and serialized layout.
-Opcode-specific register/constant/prototype checks, payload recognition and
-automatic alignment for edited layouts remain follow-up work. Structural
-edits must currently supply the correct explicit .padding.
+Optional `--check` adds opcode-specific register, constant, upvalue and child
+prototype bounds, fixed register spans, string field/global names, jump bounds,
+jumps into DATA, and closure capture DATA references. Raw assembly without this
+flag retains opaque encodings. Changing instructions does not regenerate
+function hashes or infer required DATA payloads; keep those consistent yourself.
 
 Input is bounded to 64 MiB and 1,000,000 lines; lines accept at most eight
 tokens before comments. Binary model budgets are applied before output.

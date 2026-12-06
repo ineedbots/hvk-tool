@@ -157,6 +157,8 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
 struct Writer {
     bytes: Vec<u8>,
     items_left: usize,
+    auto_padding: std::collections::HashSet<usize>,
+    prototypes: usize,
 }
 impl Writer {
     fn charge(&mut self, n: usize) -> Result<()> {
@@ -199,6 +201,8 @@ impl Writer {
         self.put(bytes)
     }
     fn prototype(&mut self, p: &Prototype, depth: usize) -> Result<()> {
+        let auto_padding = self.auto_padding.contains(&self.prototypes);
+        self.prototypes += 1;
         if depth >= MAX_DEPTH {
             return Err(Error::new("prototype nesting limit exceeded"));
         }
@@ -212,13 +216,17 @@ impl Writer {
         self.count(p.code.len())?;
         self.charge(p.code.len())?;
         let padding = (4 - self.bytes.len() % 4) % 4;
-        if p.code_padding.len() != padding {
+        if !auto_padding && p.code_padding.len() != padding {
             return Err(Error::new(format!(
                 "code padding requires {padding} bytes, got {}; layout changed",
                 p.code_padding.len()
             )));
         }
-        self.put(&p.code_padding)?;
+        if auto_padding {
+            self.put(&vec![b'_'; padding])?;
+        } else {
+            self.put(&p.code_padding)?;
+        }
         for &word in &p.code {
             self.u32(word)?;
         }
@@ -266,9 +274,18 @@ impl Writer {
 }
 
 pub fn write(chunk: &Chunk) -> Result<Vec<u8>> {
+    write_with_auto_padding(chunk, &Default::default())
+}
+
+pub(crate) fn write_with_auto_padding(
+    chunk: &Chunk,
+    auto_padding: &std::collections::HashSet<usize>,
+) -> Result<Vec<u8>> {
     let mut w = Writer {
         bytes: Vec::new(),
         items_left: MAX_ITEMS,
+        auto_padding: auto_padding.clone(),
+        prototypes: 0,
     };
     w.put(&HEADER)?;
     w.count(chunk.types.len())?;

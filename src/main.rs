@@ -28,9 +28,21 @@ struct Files {
 #[derive(Subcommand)]
 enum Command {
     /// Disassemble a stripped T6 PC chunk into lossless assembly.
-    Disassemble(Files),
+    Disassemble {
+        #[command(flatten)]
+        files: Files,
+        /// Emit checked symbolic operands and automatic padding for editing.
+        #[arg(long)]
+        editable: bool,
+    },
     /// Assemble lossless .hvka text into a stripped T6 PC chunk.
-    Assemble(Files),
+    Assemble {
+        #[command(flatten)]
+        files: Files,
+        /// Check operand references, register ranges, jumps and closure captures.
+        #[arg(long)]
+        check: bool,
+    },
     /// Compile Lua source into stripped T6 PC bytecode.
     Compile {
         #[command(flatten)]
@@ -109,16 +121,24 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
-        Command::Disassemble(files) => {
+        Command::Disassemble { files, editable } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read(&input)?;
-            let text = assembly::disassemble(&chunk)?;
+            let text = if editable {
+                assembly::disassemble_editable(&chunk)?
+            } else {
+                assembly::disassemble(&chunk)?
+            };
             write_output(&files, text.as_bytes())?;
         }
-        Command::Assemble(files) => {
+        Command::Assemble { files, check } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let text = std::str::from_utf8(&input)?;
-            let chunk = assembly::assemble(text)?;
+            let chunk = if check {
+                assembly::assemble_checked(text)?
+            } else {
+                assembly::assemble(text)?
+            };
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
         Command::Compile {

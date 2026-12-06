@@ -28,7 +28,7 @@ fn unhex(s: &str) -> Result<Vec<u8>> {
         .collect()
 }
 
-fn num(s: &str) -> Result<u32> {
+pub(crate) fn num(s: &str) -> Result<u32> {
     let n = if let Some(s) = s.strip_prefix("0x") {
         u32::from_str_radix(s, 16)
     } else {
@@ -43,39 +43,91 @@ fn byte(s: &str) -> Result<u8> {
 }
 
 pub fn disassemble(chunk: &Chunk) -> Result<String> {
+    disassemble_impl(chunk, false)
+}
+
+/// Emit checked symbolic operands and automatic padding for editing.
+/// Unlike raw disassembly, automatic padding normalizes padding bytes to `_`.
+pub fn disassemble_editable(chunk: &Chunk) -> Result<String> {
     bytecode::write(chunk)?;
-    let mut text = String::from(
-        ".hvk 1 t6-pc\n# Constants and operands preserve serialized bits; B is the physical 8-bit field.\n",
-    );
+    crate::assembly_operands::validate(&chunk.main, "main")?;
+    disassemble_impl(chunk, true)
+}
+
+fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
+    bytecode::write(chunk)?;
+    let mut text = String::from(".hvk 1 t6-pc\n");
+    text.push_str(if editable {
+        "# Editable operands: R register, K constant, U upvalue, P child prototype; automatic padding.\n"
+    } else {
+        "# Constants and operands preserve serialized bits; B is the physical 8-bit field.\n"
+    });
     for t in &chunk.types {
         writeln!(text, ".type {} {}", t.id, hex(&t.name)).unwrap();
     }
-    print_proto(&chunk.main, &mut text);
+    print_proto(&chunk.main, &mut text, "main", editable);
     Ok(text)
 }
 
-fn print_proto(p: &Prototype, text: &mut String) {
+fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) {
+    writeln!(
+        text,
+        "# Function {path}: {} instructions, {} constants, {} children",
+        p.code.len(),
+        p.constants.len(),
+        p.children.len()
+    )
+    .unwrap();
     writeln!(
         text,
         ".prototype {} {} {} {}",
         p.upvalues, p.parameters, p.vararg, p.max_stack
     )
     .unwrap();
-    writeln!(text, ".padding {}", hex(&p.code_padding)).unwrap();
+    writeln!(
+        text,
+        ".padding {}",
+        if editable {
+            "auto".into()
+        } else {
+            hex(&p.code_padding)
+        }
+    )
+    .unwrap();
     writeln!(text, ".code").unwrap();
     for (pc, &raw) in p.code.iter().enumerate() {
         let i = Instruction(raw);
+        writeln!(
+            text,
+            "# pc={pc:04} raw=0x{raw:08x} {}",
+            crate::assembly_annotations::instruction(p, i, path)
+        )
+        .unwrap();
         write!(text, "L{pc}: ").unwrap();
         if let Some(name) = NAMES.get(i.opcode() as usize) {
+            let operand = |field, value| {
+                if editable {
+                    crate::assembly_operands::symbolic(i.opcode(), field, value)
+                } else {
+                    value.to_string()
+                }
+            };
+            let a = operand(0, u32::from(i.a()));
             match mode(i.opcode()) {
-                Mode::Abc => writeln!(text, "{name} {} {} {}", i.a(), i.b(), i.c()).unwrap(),
-                Mode::Abx => writeln!(text, "{name} {} {}", i.a(), i.bx()).unwrap(),
+                Mode::Abc => writeln!(
+                    text,
+                    "{name} {a} {} {}",
+                    operand(1, u32::from(i.b())),
+                    operand(2, u32::from(i.c()))
+                )
+                .unwrap(),
+                Mode::Abx => writeln!(text, "{name} {a} {}", operand(1, i.bx())).unwrap(),
                 Mode::Asbx => {
                     let target = pc as i64 + 1 + i64::from(i.sbx());
                     if target >= 0 && target <= p.code.len() as i64 {
-                        writeln!(text, "{name} {} @L{target}", i.a()).unwrap();
+                        writeln!(text, "{name} {a} @L{target}").unwrap();
                     } else {
-                        writeln!(text, "{name} {} {}", i.a(), i.sbx()).unwrap();
+                        writeln!(text, "{name} {a} {}", i.sbx()).unwrap();
                     }
                 }
             }
@@ -95,7 +147,13 @@ fn print_proto(p: &Prototype, text: &mut String) {
                 writeln!(text, "number 0x{x:08x} # {}", f32::from_bits(*x)).unwrap()
             }
             Constant::String(None) => writeln!(text, "null-string").unwrap(),
-            Constant::String(Some(x)) => writeln!(text, "string {}", hex(x)).unwrap(),
+            Constant::String(Some(x)) => writeln!(
+                text,
+                "string {} # {}",
+                hex(x),
+                crate::assembly_annotations::constant(c)
+            )
+            .unwrap(),
             Constant::Ui64(x) => writeln!(text, "ui64 0x{x:016x}").unwrap(),
         }
     }
@@ -104,8 +162,8 @@ fn print_proto(p: &Prototype, text: &mut String) {
         None => writeln!(text, ".hash none").unwrap(),
     }
     writeln!(text, ".children").unwrap();
-    for child in &p.children {
-        print_proto(child, text);
+    for (index, child) in p.children.iter().enumerate() {
+        print_proto(child, text, &format!("{path}.{index}"), editable);
     }
     writeln!(text, ".end").unwrap();
 }
@@ -113,6 +171,8 @@ fn print_proto(p: &Prototype, text: &mut String) {
 struct Parser<'a> {
     lines: Vec<(usize, Vec<&'a str>)>,
     pos: usize,
+    auto_padding: std::collections::HashSet<usize>,
+    prototypes: usize,
 }
 impl<'a> Parser<'a> {
     fn peek(&self) -> &str {
@@ -150,18 +210,27 @@ impl<'a> Parser<'a> {
         if depth >= MAX_DEPTH {
             return Err(self.error("prototype nesting limit exceeded"));
         }
+        let id = self.prototypes;
+        self.prototypes += 1;
+        let mut symbolic_refs = Vec::new();
         let t = self.expect(".prototype", 5)?;
         let upvalues = num(t[1])?;
         let parameters = num(t[2])?;
         let vararg = byte(t[3])?;
         let max_stack = num(t[4])?;
         let t = self.expect(".padding", 2)?;
-        let code_padding = unhex(t[1])?;
+        let code_padding = if t[1] == "auto" {
+            self.auto_padding.insert(id);
+            Vec::new()
+        } else {
+            unhex(t[1])?
+        };
         self.expect(".code", 1)?;
         let mut code = Vec::new();
         let mut labels = HashMap::new();
         let mut fixups = Vec::new();
         while self.peek() != ".constants" {
+            let source_line = self.lines.get(self.pos).map_or(1, |line| line.0);
             let mut t = self.line()?;
             if let Some(label) = t[0].strip_suffix(':') {
                 if label.is_empty() || labels.insert(label.to_owned(), code.len()).is_some() {
@@ -176,22 +245,44 @@ impl<'a> Parser<'a> {
                 code.push(num(t[1])?);
                 continue;
             }
-            let op = NAMES
+            let mut op = NAMES
                 .iter()
                 .position(|&n| n == t[0])
                 .ok_or_else(|| self.error("unknown opcode"))? as u8;
+            if t.len() >= 3 {
+                op = crate::assembly_operands::select_b(op, t[2]);
+            }
+            let mut refs = Vec::new();
+            let mut operand = |field: usize| {
+                crate::assembly_operands::operand(op, field, t[field + 1], &mut refs)
+                    .map_err(|e| Error::new(format!("assembly line {source_line}: {e}")))
+            };
             let word = match mode(op) {
                 Mode::Abc if t.len() == 4 => {
-                    let c: u16 = num(t[3])?
+                    let a = operand(0)?
+                        .try_into()
+                        .map_err(|_| self.error("A operand exceeds 8 bits"))?;
+                    let b = operand(1)?
+                        .try_into()
+                        .map_err(|_| self.error("B operand exceeds 8 bits"))?;
+                    let c: u16 = operand(2)?
                         .try_into()
                         .map_err(|_| self.error("C operand out of range"))?;
-                    Instruction::abc(op, byte(t[1])?, byte(t[2])?, c)?
+                    Instruction::abc(op, a, b, c)?
                 }
-                Mode::Abx if t.len() == 3 => Instruction::abx(op, byte(t[1])?, num(t[2])?)?,
+                Mode::Abx if t.len() == 3 => {
+                    let a = operand(0)?
+                        .try_into()
+                        .map_err(|_| self.error("A operand exceeds 8 bits"))?;
+                    Instruction::abx(op, a, operand(1)?)?
+                }
                 Mode::Asbx if t.len() == 3 => {
+                    let a = operand(0)?
+                        .try_into()
+                        .map_err(|_| self.error("A operand exceeds 8 bits"))?;
                     if let Some(label) = t[2].strip_prefix('@') {
                         fixups.push((code.len(), label.to_owned()));
-                        Instruction::abx(op, byte(t[1])?, 0xffff)?
+                        Instruction::abx(op, a, 0xffff)?
                     } else {
                         let offset: i32 = t[2]
                             .parse()
@@ -200,11 +291,14 @@ impl<'a> Parser<'a> {
                         if !(0..=0x1ffff).contains(&bx) {
                             return Err(self.error("jump offset out of range"));
                         }
-                        Instruction::abx(op, byte(t[1])?, bx as u32)?
+                        Instruction::abx(op, a, bx as u32)?
                     }
                 }
                 _ => return Err(self.error("wrong number of instruction operands")),
             };
+            for (role, index) in refs {
+                symbolic_refs.push((code.len(), role, index, source_line));
+            }
             code.push(word.0);
         }
         for (pc, label) in fixups {
@@ -252,7 +346,7 @@ impl<'a> Parser<'a> {
             children.push(self.prototype(depth + 1)?);
         }
         self.expect(".end", 1)?;
-        Ok(Prototype {
+        let prototype = Prototype {
             upvalues,
             parameters,
             vararg,
@@ -262,7 +356,15 @@ impl<'a> Parser<'a> {
             constants,
             hash,
             children,
-        })
+        };
+        for (pc, role, index, source_line) in symbolic_refs {
+            crate::assembly_operands::reference(&prototype, role, index).map_err(|e| {
+                Error::new(format!(
+                    "assembly line {source_line}, instruction {pc}: {e}"
+                ))
+            })?;
+        }
+        Ok(prototype)
     }
 }
 
@@ -292,7 +394,12 @@ pub fn assemble(text: &str) -> Result<Chunk> {
             lines.push((n + 1, tokens));
         }
     }
-    let mut p = Parser { lines, pos: 0 };
+    let mut p = Parser {
+        lines,
+        pos: 0,
+        auto_padding: Default::default(),
+        prototypes: 0,
+    };
     let t = p.expect(".hvk", 3)?;
     if t[1..] != ["1", "t6-pc"] {
         return Err(p.error("unsupported assembly version or target"));
@@ -310,6 +417,14 @@ pub fn assemble(text: &str) -> Result<Chunk> {
         return Err(p.error("unexpected trailing assembly"));
     }
     let chunk = Chunk { types, main };
-    bytecode::write(&chunk)?;
+    let bytes = bytecode::write_with_auto_padding(&chunk, &p.auto_padding)?;
+    bytecode::read(&bytes)
+}
+
+/// Check known operand references, register spans, jump targets and captures.
+/// Raw lossless assembly remains available through `assemble`.
+pub fn assemble_checked(text: &str) -> Result<Chunk> {
+    let chunk = assemble(text)?;
+    crate::assembly_operands::validate(&chunk.main, "main")?;
     Ok(chunk)
 }

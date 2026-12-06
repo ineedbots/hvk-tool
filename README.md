@@ -7,6 +7,9 @@ disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation remains
 unimplemented. Runtime never falls back to C or C#.
 
+All 369 available original game chunks also compile exactly and pass raw and
+editable assembly roundtrips. See the [corpus report](docs/t6-lui-corpus.md).
+
 ## Build and use
 
 Install Rust through rustup; the repository pins the toolchain.
@@ -15,11 +18,15 @@ Install Rust through rustup; the repository pins the toolchain.
 cargo build --release --locked
 cargo run -- disassemble input.luac -o output.hvka
 cargo run -- assemble output.hvka -o restored.luac
+cargo run -- disassemble input.luac --editable -o editable.hvka
+cargo run -- assemble editable.hvka --check -o edited.luac
 cargo run -- compile simple.lua --chunk-path ui/test.lua -o simple.luac
 ~~~
 
 Only stripped T6 PC format 13 is supported. Host architecture does not affect
 the bytecode profile. Existing output requires --force.
+Editable output uses R/K/U/P operands and automatic code alignment; default
+disassembly preserves explicit padding bytes. See [assembly](docs/assembly.md).
 
 ## Verify
 
