@@ -18,6 +18,9 @@ fn field<T: std::fmt::Debug + PartialEq>(path: String, a: &T, b: &T) -> Option<D
 
 /// Return the first difference in serialized field order.
 pub fn first_difference(expected: &Chunk, actual: &Chunk) -> Option<Difference> {
+    if let Some(d) = field("target".into(), &expected.target, &actual.target) {
+        return Some(d);
+    }
     field(
         "types.length".into(),
         &expected.types.len(),

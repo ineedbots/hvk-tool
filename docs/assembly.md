@@ -114,3 +114,12 @@ function hashes or infer required DATA payloads; keep those consistent yourself.
 
 Input is bounded to 64 MiB and 1,000,000 lines; lines accept at most eight
 tokens before comments. Binary model budgets are applied before output.
+
+## Platform profiles
+
+The first directive is `.hvk 1 t6-pc` or `.hvk 1 t6-xbox360`.
+Disassembly preserves the input profile. Assembly uses that profile for scalar
+byte order; numeric instruction operands and hexadecimal constant bit patterns
+have identical meanings on both platforms. Pass `--target t6-xbox360` to the
+CLI for Xbox 360 operations. An input/assembly profile that disagrees with the
+selected target is rejected before publishing output.

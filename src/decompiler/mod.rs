@@ -31,7 +31,12 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     let analysis = analyze(chunk)?;
     let program = recover::recover(&chunk.main, &analysis, &identity)?;
     let source = writer::write(&program)?;
-    let actual = crate::compiler::codegen::compile(source.as_bytes(), chunk_path)?;
+    let actual = crate::compiler::codegen::compile_for_target(
+        source.as_bytes(),
+        chunk_path,
+        false,
+        chunk.target,
+    )?;
     if crate::bytecode::write(&actual)? != crate::bytecode::write(chunk)? {
         return Err(crate::Error::new(format!(
             "reconstructed source is not byte-identical: {:?}",

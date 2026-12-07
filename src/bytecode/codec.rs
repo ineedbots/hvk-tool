@@ -2,6 +2,7 @@ use super::*;
 use crate::{Error, Result};
 
 struct Reader<'a> {
+    target: Target,
     bytes: &'a [u8],
     pos: usize,
     items_left: usize,
@@ -29,7 +30,11 @@ impl<'a> Reader<'a> {
         Ok(self.take(1)?[0])
     }
     fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        let bytes = self.take(4)?.try_into().unwrap();
+        Ok(match self.target {
+            Target::Pc => u32::from_le_bytes(bytes),
+            Target::Xbox360 => u32::from_be_bytes(bytes),
+        })
     }
     fn count(&mut self, minimum_width: usize) -> Result<usize> {
         let at = self.pos;
@@ -86,7 +91,13 @@ impl<'a> Reader<'a> {
                 2 => Constant::LightUserData(self.u32()?),
                 3 => Constant::Number(self.u32()?),
                 4 => Constant::String(self.string()?),
-                11 => Constant::Ui64(u64::from_le_bytes(self.take(8)?.try_into().unwrap())),
+                11 => {
+                    let bytes = self.take(8)?.try_into().unwrap();
+                    Constant::Ui64(match self.target {
+                        Target::Pc => u64::from_le_bytes(bytes),
+                        Target::Xbox360 => u64::from_be_bytes(bytes),
+                    })
+                }
                 tag => return Err(Error::at(at, format!("unsupported constant tag {tag}"))),
             };
             constants.push(value);
@@ -127,16 +138,19 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
         return Err(Error::new("chunk exceeds 64 MiB limit"));
     }
     let mut r = Reader {
+        target: Target::Pc,
         bytes,
         pos: 0,
         items_left: MAX_ITEMS,
     };
-    if r.take(HEADER.len())? != HEADER {
-        return Err(Error::at(
-            0,
-            "unsupported header; expected stripped T6 PC profile (format 13, little endian, 32-bit fields, float32)",
-        ));
-    }
+    let header = r.take(HEADER.len())?;
+    r.target = if header == Target::Pc.header() {
+        Target::Pc
+    } else if header == Target::Xbox360.header() {
+        Target::Xbox360
+    } else {
+        return Err(Error::at(0, "unsupported T6 header"));
+    };
     let n = r.count(9)?;
     r.charge(n)?;
     let mut types = Vec::new();
@@ -151,10 +165,15 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
     if r.pos != bytes.len() {
         return Err(Error::at(r.pos, "unexplained trailing data"));
     }
-    Ok(Chunk { types, main })
+    Ok(Chunk {
+        target: r.target,
+        types,
+        main,
+    })
 }
 
 struct Writer {
+    target: Target,
     bytes: Vec<u8>,
     items_left: usize,
     auto_padding: std::collections::HashSet<usize>,
@@ -179,7 +198,10 @@ impl Writer {
         self.put(&[x])
     }
     fn u32(&mut self, x: u32) -> Result<()> {
-        self.put(&x.to_le_bytes())
+        self.put(&match self.target {
+            Target::Pc => x.to_le_bytes(),
+            Target::Xbox360 => x.to_be_bytes(),
+        })
     }
     fn count(&mut self, n: usize) -> Result<()> {
         if n > i32::MAX as usize {
@@ -253,7 +275,10 @@ impl Writer {
                 }
                 Constant::Ui64(x) => {
                     self.byte(11)?;
-                    self.put(&x.to_le_bytes())?;
+                    self.put(&match self.target {
+                        Target::Pc => x.to_le_bytes(),
+                        Target::Xbox360 => x.to_be_bytes(),
+                    })?;
                 }
             }
         }
@@ -282,12 +307,13 @@ pub(crate) fn write_with_auto_padding(
     auto_padding: &std::collections::HashSet<usize>,
 ) -> Result<Vec<u8>> {
     let mut w = Writer {
+        target: chunk.target,
         bytes: Vec::new(),
         items_left: MAX_ITEMS,
         auto_padding: auto_padding.clone(),
         prototypes: 0,
     };
-    w.put(&HEADER)?;
+    w.put(&chunk.target.header())?;
     w.count(chunk.types.len())?;
     w.charge(chunk.types.len())?;
     for t in &chunk.types {

@@ -88,8 +88,8 @@ syntax and broader VM semantic validation remain follow-up improvements.
 
 ## Constraints and follow-up
 
-Only the configured T6 PC profile is supported. Structures, T7 extensions,
-other games, console profiles and non-stripped debug/profiling output are not
+The T6 PC and Xbox 360 stripped profiles are supported (see [Xbox 360](xbox360.md)). Structures, T7 extensions,
+other games, other console profiles and non-stripped debug/profiling output are not
 implemented. Logical chunk identities currently require ASCII and an explicit
 --chunk-path; the tool does not infer unique paths from hashes. Exactness
 depends on using the correct original logical path.

@@ -37,7 +37,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .replace('\\', "/");
         let result = bytecode::read(&bytes).and_then(|chunk| {
             let source = decompiler::decompile(&chunk, &logical)?;
-            let rebuilt = compiler::codegen::compile(source.as_bytes(), &logical)?;
+            let rebuilt = compiler::codegen::compile_for_target(
+                source.as_bytes(),
+                &logical,
+                false,
+                chunk.target,
+            )?;
             if bytecode::write(&rebuilt)? != bytes {
                 return Err(hvk_tool::Error::new(
                     "recompiled output differs from the original file bytes",

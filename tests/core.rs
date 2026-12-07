@@ -103,6 +103,7 @@ fn nested_alignment_and_type_table() {
     let mut child = bytecode::read(&golden()).unwrap().main;
     child.code_padding = vec![0x11, 0x22, 0x33];
     let chunk = Chunk {
+        target: Default::default(),
         types: vec![TypeEntry {
             id: 4,
             name: b"STRING\0".to_vec(),

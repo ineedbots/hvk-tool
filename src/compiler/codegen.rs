@@ -112,7 +112,11 @@ pub fn compile_with_options(
     let types = canonical_types();
     let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
     layout(&mut main, &mut position);
-    Ok(Chunk { types, main })
+    Ok(Chunk {
+        target: crate::bytecode::Target::Pc,
+        types,
+        main,
+    })
 }
 fn layout(p: &mut Prototype, position: &mut usize) {
     *position += 17;
@@ -161,4 +165,17 @@ fn canonical_types() -> Vec<TypeEntry> {
         }
     })
     .collect()
+}
+
+/// Compile for a T6 platform. PC and Xbox 360 share code generation and float32
+/// constants; the selected profile controls serialized scalar byte order.
+pub fn compile_for_target(
+    source: &[u8],
+    chunk_path: &str,
+    integer_literals: bool,
+    target: crate::bytecode::Target,
+) -> Result<Chunk> {
+    let mut chunk = compile_with_options(source, chunk_path, integer_literals)?;
+    chunk.target = target;
+    Ok(chunk)
 }

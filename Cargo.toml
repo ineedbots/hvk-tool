@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-description = "Native Rust tools for T6 PC HavokScript"
+description = "Native Rust tools for T6 PC and Xbox 360 HavokScript"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

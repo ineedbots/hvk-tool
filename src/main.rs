@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
     version,
-    about = "Native Rust T6 PC HavokScript tools (compiler/decompiler ports in progress)"
+    about = "Native Rust T6 HavokScript tools (compiler/decompiler ports in progress)"
 )]
 struct Cli {
-    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc"], global = true)]
+    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc", "t6-xbox360"], global = true)]
     target: String,
     #[command(subcommand)]
     command: Command,
@@ -27,7 +27,7 @@ struct Files {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Disassemble a stripped T6 PC chunk into lossless assembly.
+    /// Disassemble a stripped T6 chunk into lossless assembly.
     Disassemble {
         #[command(flatten)]
         files: Files,
@@ -35,7 +35,7 @@ enum Command {
         #[arg(long)]
         editable: bool,
     },
-    /// Assemble lossless .hvka text into a stripped T6 PC chunk.
+    /// Assemble lossless .hvka text into a stripped T6 chunk.
     Assemble {
         #[command(flatten)]
         files: Files,
@@ -43,7 +43,7 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Compile Lua source into stripped T6 PC bytecode.
+    /// Compile Lua source into stripped T6 bytecode.
     Compile {
         #[command(flatten)]
         files: Files,
@@ -53,7 +53,7 @@ enum Command {
         #[arg(long)]
         integer_literals: bool,
     },
-    /// Decompile supported T6 PC bytecode; require an exact recompilation match.
+    /// Decompile supported T6 bytecode; require an exact recompilation match.
     Decompile {
         #[command(flatten)]
         files: Files,
@@ -120,10 +120,14 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
 }
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    let target = bytecode::Target::parse(&cli.target)?;
     match cli.command {
         Command::Disassemble { files, editable } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read(&input)?;
+            if chunk.target != target {
+                return Err("input target differs from --target".into());
+            }
             let text = if editable {
                 assembly::disassemble_editable(&chunk)?
             } else {
@@ -139,6 +143,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 assembly::assemble(text)?
             };
+            if chunk.target != target {
+                return Err("assembly target differs from --target".into());
+            }
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
         Command::Compile {
@@ -147,16 +154,20 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             integer_literals,
         } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
-            let chunk = hvk_tool::compiler::codegen::compile_with_options(
+            let chunk = hvk_tool::compiler::codegen::compile_for_target(
                 &input,
                 &chunk_path,
                 integer_literals,
+                target,
             )?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
         Command::Decompile { files, chunk_path } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read(&input)?;
+            if chunk.target != target {
+                return Err("input target differs from --target".into());
+            }
             let source = hvk_tool::decompiler::decompile(&chunk, &chunk_path)?;
             write_output(&files, source.as_bytes())?;
         }

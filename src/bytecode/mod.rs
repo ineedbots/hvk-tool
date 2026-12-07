@@ -1,4 +1,4 @@
-//! Stripped, little-endian T6 PC format 13; see docs/bytecode.md.
+//! Stripped T6 PC and Xbox 360 format 13; see docs/bytecode.md.
 mod codec;
 pub mod compare;
 pub mod opcode;
@@ -46,6 +46,37 @@ pub struct Prototype {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
+    pub target: Target,
     pub types: Vec<TypeEntry>,
     pub main: Prototype,
+}
+
+/// T6 serialized platform profile. Instruction words use the same logical fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Target {
+    #[default]
+    Pc,
+    Xbox360,
+}
+impl Target {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pc => "t6-pc",
+            Self::Xbox360 => "t6-xbox360",
+        }
+    }
+    pub fn header(self) -> [u8; 14] {
+        let mut header = HEADER;
+        if self == Self::Xbox360 {
+            header[6] = 0;
+        }
+        header
+    }
+    pub fn parse(name: &str) -> crate::Result<Self> {
+        match name {
+            "t6-pc" => Ok(Self::Pc),
+            "t6-xbox360" => Ok(Self::Xbox360),
+            _ => Err(crate::Error::new("unsupported T6 target")),
+        }
+    }
 }

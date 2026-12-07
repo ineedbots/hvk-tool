@@ -56,7 +56,7 @@ pub fn disassemble_editable(chunk: &Chunk) -> Result<String> {
 
 fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
     bytecode::write(chunk)?;
-    let mut text = String::from(".hvk 1 t6-pc\n");
+    let mut text = format!(".hvk 1 {}\n", chunk.target.name());
     text.push_str(if editable {
         "# Editable operands: R register, K constant, U upvalue, P child prototype; automatic padding.\n"
     } else {
@@ -401,9 +401,10 @@ pub fn assemble(text: &str) -> Result<Chunk> {
         prototypes: 0,
     };
     let t = p.expect(".hvk", 3)?;
-    if t[1..] != ["1", "t6-pc"] {
+    if t[1] != "1" {
         return Err(p.error("unsupported assembly version or target"));
     }
+    let target = bytecode::Target::parse(t[2])?;
     let mut types = Vec::new();
     while p.peek() == ".type" {
         let t = p.expect(".type", 3)?;
@@ -416,7 +417,11 @@ pub fn assemble(text: &str) -> Result<Chunk> {
     if p.pos != p.lines.len() {
         return Err(p.error("unexpected trailing assembly"));
     }
-    let chunk = Chunk { types, main };
+    let chunk = Chunk {
+        target,
+        types,
+        main,
+    };
     let bytes = bytecode::write_with_auto_padding(&chunk, &p.auto_padding)?;
     bytecode::read(&bytes)
 }

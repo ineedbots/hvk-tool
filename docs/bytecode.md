@@ -1,7 +1,7 @@
-# T6 PC stripped binary profile
+# T6 stripped binary profiles
 
 Derived from pinned hksc ldump.c/lundump.c and dedicated C# HksChunk.cs.
-All multi-byte fields are little endian. Header:
+PC uses little-endian multi-byte fields. Header:
 
 ~~~text
 1B 4C 75 61 51 0D 01 04 04 04 04 00 00 00
@@ -9,8 +9,12 @@ All multi-byte fields are little endian. Header:
 
 Fields: signature, Lua version, format 13, endian flag, integer/size/word/number
 widths, integral-number flag, compatibility bits and shared-state flag.
-Only this stripped PC profile is accepted. Other flags/layouts need their own
-support and tests.
+Xbox 360 (Xenon) uses the same layout with byte 6 set to `00`, and all
+multi-byte scalar fields in big-endian order, including instruction words,
+counts, lengths, hashes, float32 bits and UI64 values. Strings and padding
+remain byte sequences. The codec detects and preserves `Chunk.target`;
+unknown headers are rejected. Both profiles use 32-bit fields and float32.
+Other flags/layouts need their own support and tests.
 
 After the header: u32 type count, then ordered entries containing u32 ID,
 u32 byte length and type-name bytes including trailing NUL. The main prototype
