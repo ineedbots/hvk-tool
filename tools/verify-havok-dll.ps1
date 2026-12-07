@@ -15,8 +15,10 @@ if (Test-Path -LiteralPath $ReportDirectory) { throw 'ReportDirectory must be ne
 $report = New-Item -ItemType Directory -Path $ReportDirectory
 $harness = Join-Path $repo 'artifacts/windows/havok-dll-compiler.exe'
 $native = Join-Path $repo 'artifacts/windows/hvk-tool.exe'
-& rustc --edition 2024 -D warnings -C opt-level=2 -C target-feature=+crt-static (Join-Path $PSScriptRoot 'havok-dll-compiler.rs') -o $harness
+& cargo build --manifest-path (Join-Path $repo 'Cargo.toml') --config (Join-Path $repo '.cargo/config.toml') --package hvk-dev-tools --bin havok-dll-compiler --release --locked --target x86_64-pc-windows-msvc --target-dir (Join-Path $repo 'target')
 if ($LASTEXITCODE -ne 0) { throw 'Harness build failed.' }
+New-Item -ItemType Directory -Force -Path (Split-Path $harness -Parent) | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo 'target/x86_64-pc-windows-msvc/release/havok-dll-compiler.exe') -Destination $harness
 $before = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
 $rows = [System.Collections.Generic.List[object]]::new()
 function Record($kind, $name, $status, $expected, $actual, $detail) {

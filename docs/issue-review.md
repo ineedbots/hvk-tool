@@ -20,7 +20,7 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [8](https://github.com/ineedbots/hvk-tool/issues/8) | Deferred opcode/target consolidation to a separate mechanical refactor with the corpus gate. |
 | [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Added a first-use-preserving constant fingerprint index with collision equality checks and incremental expression-depth metadata; see [compiler performance](compiler-performance.md) for benchmarks and compatibility checks. |
 | [10](https://github.com/ineedbots/hvk-tool/issues/10) | Deferred recovery-module and console-test restructuring to a separate behavior-preserving change. |
-| [11](https://github.com/ineedbots/hvk-tool/issues/11) | Example walkers skip symlinks using entry file types. Moving the Windows DLL helper tools under Cargo remains pending. |
+| [11](https://github.com/ineedbots/hvk-tool/issues/11) | Example walkers skip symlinks using entry file types. The unpublished `hvk-dev-tools` Cargo workspace member now owns the Windows DLL harness and patch module; CI formats and lints the workspace on Windows and Linux. The verification script builds through Cargo. The snapshot helper remains checked through its existing integration-test module. |
 | [12](https://github.com/ineedbots/hvk-tool/issues/12) | Replaced personal input paths with placeholders; labeled local-only artifact evidence in release-bundled docs. |
 | [13](https://github.com/ineedbots/hvk-tool/issues/13) | Updated CLI description, platform status and module descriptions; marked the original plan historical and completed recovery work accordingly. |
 | [14](https://github.com/ineedbots/hvk-tool/issues/14) | Documented address-width-sensitive light constants, text budgets, v1 grammar versioning, reserved words, depth limits, target matching and exit codes. |
@@ -109,3 +109,18 @@ logs without `-isolated` reused shared outputs and are not valid baseline
 comparisons. The final Linux runs use separate target volumes and working
 directories. Small-table end-to-end timings remain mixed and are reported
 alongside the large-pool/parser improvements.
+
+## Cargo development tools follow-up
+
+Issue #11's remaining tooling work is implemented in the unpublished
+`hvk-dev-tools` workspace package. The main package remains the default workspace
+member. CI and release lint jobs now check the entire workspace, and DLL
+verification builds the harness through Cargo with the repository's static-CRT
+configuration even when invoked from another directory.
+
+Local checks passed: workspace formatting and Clippy on Windows, workspace
+Clippy and the unsupported-platform launcher on static Linux, the Windows x64
+release harness build and usage-error path, and PowerShell syntax parsing.
+No compiler, codec or decompiler runtime code changed. Oracle compilation was
+not rerun because the previously supplied DLL path is no longer available;
+building and linting the harness do not require the proprietary DLL.

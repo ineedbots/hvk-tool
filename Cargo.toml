@@ -1,3 +1,8 @@
+[workspace]
+members = [".", "tools"]
+default-members = ["."]
+resolver = "3"
+
 [package]
 name = "hvk-tool"
 version = "1.0.0"

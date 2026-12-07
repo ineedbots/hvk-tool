@@ -1,4 +1,4 @@
-//! Standalone Windows x64 development oracle; not linked into hvk-tool.
+//! Windows x64 development oracle; not linked into hvk-tool.
 use std::os::windows::ffi::OsStrExt;
 use std::{
     env,
@@ -252,7 +252,7 @@ fn run() -> Result<(), String> {
     }
     Ok(())
 }
-fn main() {
+pub fn main() {
     if let Err(error) = run() {
         eprintln!("{error}");
         std::process::exit(1);

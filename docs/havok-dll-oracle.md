@@ -4,7 +4,7 @@
 > by Git and are not included in release archives; regenerate them using the
 > documented tools and your own reference inputs.
 
-`tools/havok-dll-compiler.rs` is a standalone Windows x64 development executable
+`tools/havok-dll-compiler.rs` implements a Windows x64 development executable
 that loads a user-supplied HavokScript DLL. It compiles source without executing
 the resulting Lua function. It is separate from the portable hvk-tool runtime.
 No proprietary DLL, PDB, or disassembled code is distributed with the project.
@@ -17,9 +17,20 @@ round trips, see [compiler-coverage.md](compiler-coverage.md).
 Run from the repository root using the installed Windows x64 Rust toolchain:
 
 ```powershell
-rustc --edition 2024 -C opt-level=2 -C target-feature=+crt-static tools/havok-dll-compiler.rs -o artifacts/windows/havok-dll-compiler.exe
+cargo build --locked --release -p hvk-dev-tools --target x86_64-pc-windows-msvc
+New-Item -ItemType Directory -Force artifacts/windows | Out-Null
+Copy-Item target/x86_64-pc-windows-msvc/release/havok-dll-compiler.exe artifacts/windows/havok-dll-compiler.exe
 artifacts/windows/havok-dll-compiler.exe 'C:/path/to/HavokScript_Release.dll' input.lua output.luac ui/test.lua
 ```
+
+The unpublished `hvk-dev-tools` workspace member owns the harness and its patch
+module. `cargo fmt --all --check` and
+`cargo clippy --workspace --all-targets --locked -- -D warnings` check these
+alongside the main package. Windows CI checks the actual DLL implementation;
+other platforms build a launcher that reports the Windows x64 requirement.
+The snapshot helper is already compiled through the main package's
+`decompiler_analysis` integration test. Default Cargo builds and release
+archives continue to contain only `hvk-tool`.
 
 The four positional arguments are the DLL path, source file, new output file,
 and logical chunk path. The harness prefixes the chunk path with `@` for the
