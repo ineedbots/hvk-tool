@@ -13,7 +13,7 @@ def sha(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=['t6-xbox360', 't6-ps4', 't6-ps3'], default='t6-xbox360')
+    parser.add_argument('--target', choices=['t6-xbox360', 't6-ps4', 't6-ps3', 't6-wiiu'], default='t6-xbox360')
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--native', type=Path, required=True)
     parser.add_argument('--c-compiler', type=Path, required=True)
@@ -26,6 +26,7 @@ def main():
         't6-ps4': ('ps4', 324, 'orbis'),
         't6-xbox360': ('xbox360', 1033, 'xenon'),
         't6-ps3': ('ps3', 1033, 'ps3'),
+        't6-wiiu': ('wiiu', 1129, 'wiiu'),
     }[args.target]
     manifest = Path(__file__).resolve().parents[1] / f'tests/fixtures/{fixture}/manifest.tsv'
     rows = [line.split('\t') for line in manifest.read_text().splitlines()[1:]]

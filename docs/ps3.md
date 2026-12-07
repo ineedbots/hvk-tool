@@ -15,13 +15,13 @@ Xbox 360 collections, 1,010 files are identical and 23 differ.
 
 ## Platform identity
 
-The header cannot distinguish PS3 from Xbox 360. `bytecode::read` retains its
+The header cannot distinguish PS3, Wii U and Xbox 360. `bytecode::read` retains its
 existing behavior of labeling the shared big-endian format `Target::Xbox360`.
 Call `bytecode::read_for_target(bytes, Target::Ps3)` when PS3 identity is known;
 it validates the selected header and preserves that target in the chunk.
 The CLI uses its explicit target for binary input. `.hvk 1 t6-ps3` retains the
 identity through assembly parsing, including automatic padding normalization.
-An Xbox 360 binary is also structurally compatible with this profile; selecting
+Xbox 360 and Wii U binaries are also structurally compatible with this profile; selecting
 a platform is not evidence of which console originally supplied the bytes.
 
 ```powershell

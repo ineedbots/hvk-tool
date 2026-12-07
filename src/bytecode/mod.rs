@@ -1,4 +1,4 @@
-//! Stripped T6 PC, Xbox 360, PS3 and PS4 format 13; see docs/bytecode.md.
+//! Stripped T6 PC, Xbox 360, PS3, Wii U and PS4 format 13; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -91,6 +91,8 @@ pub enum Target {
     Ps4,
     /// T6 PS3: big endian, 32-bit size/address fields, float32.
     Ps3,
+    /// T6 Wii U: big endian, 32-bit size/address fields, float32.
+    WiiU,
 }
 impl Target {
     /// Return the canonical target name used by the CLI and `.hvka` directives.
@@ -100,12 +102,13 @@ impl Target {
             Self::Xbox360 => "t6-xbox360",
             Self::Ps4 => "t6-ps4",
             Self::Ps3 => "t6-ps3",
+            Self::WiiU => "t6-wiiu",
         }
     }
     /// Return the exact supported 14-byte stripped format 13 header.
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
-        if matches!(self, Self::Xbox360 | Self::Ps3) {
+        if matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU) {
             header[6] = 0;
         }
         if self == Self::Ps4 {
@@ -117,7 +120,7 @@ impl Target {
     pub fn size_width(self) -> usize {
         if self == Self::Ps4 { 8 } else { 4 }
     }
-    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, `t6-ps3`, or `t6-ps4`.
+    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, `t6-ps3`, `t6-wiiu`, or `t6-ps4`.
     /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
         match name {
@@ -125,6 +128,7 @@ impl Target {
             "t6-xbox360" => Ok(Self::Xbox360),
             "t6-ps4" => Ok(Self::Ps4),
             "t6-ps3" => Ok(Self::Ps3),
+            "t6-wiiu" => Ok(Self::WiiU),
             _ => Err(crate::Error::new("unsupported T6 target")),
         }
     }

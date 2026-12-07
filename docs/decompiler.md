@@ -17,6 +17,8 @@ these checks with `--target t6-ps4`; see
 [PS4 verification](ps4.md). The exact gate compares bytes using the input
 platform profile. PS3 is selected with `--target t6-ps3`; all 1,033 supplied
 chunks pass exact recovery and C recompilation. See [PS3 verification](ps3.md).
+Wii U uses `--target t6-wiiu`; all 1,129 supplied chunks pass the same checks.
+See [Wii U verification](wiiu.md).
 
 The original logical chunk path remains required and must reproduce the main
 function hash. A hash alone cannot uniquely recover the original path.
