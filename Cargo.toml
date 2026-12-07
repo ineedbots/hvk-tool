@@ -1,10 +1,10 @@
 [package]
 name = "hvk-tool"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-description = "Native Rust tools for T6 PC x86/x64, Xbox 360, PS3, Wii U and PS4 HavokScript"
+description = "Native Rust tools for T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 HavokScript"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

@@ -22,6 +22,23 @@ All 309 [generated stress inputs](docs/compiler-coverage.md) and all 144 C golde
 chunks also pass exact decompiler round trips. See [decompiler status](docs/decompiler.md)
 for independent compiler checks and the limits of this measured corpus.
 
+## Releases
+
+Pushing a version tag such as `v1.0.0` runs the release workflow. The tag must
+match the package version in `Cargo.toml` and `Cargo.lock`. Both Windows x64
+(static CRT) and Linux x64 (static musl) must pass formatting, Clippy, public
+fixture tests and executable version checks before publication.
+
+The GitHub release includes a Windows `.zip`, Linux `.tar.gz`, and `SHA256SUMS`.
+Archives include the executable, README, documentation and license notices. Private game
+fixtures and reference compilers are excluded. Public CI does not repeat the
+private corpus checks documented above.
+
+To release a new version, update the package and lockfile versions, commit,
+then create an annotated `v<version>` tag on that commit and push the commit
+and tag. The workflow uses the repository's `GITHUB_TOKEN` to publish after
+both builds succeed.
+
 ## Build and use
 
 Install Rust through rustup; the repository pins the toolchain.
