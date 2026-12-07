@@ -1,4 +1,4 @@
-//! Stripped T6 PC x86/x64, Xbox 360, PS3, Wii U and PS4 format 13; see docs/bytecode.md.
+//! Stripped T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 format 13; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -32,7 +32,7 @@ pub enum Constant {
     Nil,
     /// Preserve the serialized byte, rather than normalizing nonzero to true.
     Boolean(u8),
-    /// Address-sized integer: u32 on PC/Xbox 360 and u64 on PS4/PC64.
+    /// Address-sized integer: u32 on PC/Xbox 360 and u64 on PS4/PC64/PS5.
     /// Writing an out-of-range value to a 32-bit target fails.
     LightUserData(u64),
     /// IEEE-754 float32 bits; no host float conversion on the I/O path.
@@ -95,6 +95,8 @@ pub enum Target {
     WiiU,
     /// T6 PC x64: little endian, 64-bit size/address fields, float32.
     Pc64,
+    /// T6 PS5: little endian, 64-bit size/address fields, float32.
+    Ps5,
 }
 impl Target {
     /// Return the canonical target name used by the CLI and `.hvka` directives.
@@ -102,6 +104,7 @@ impl Target {
         match self {
             Self::Pc => "t6-pc",
             Self::Pc64 => "t6-pc64",
+            Self::Ps5 => "t6-ps5",
             Self::Xbox360 => "t6-xbox360",
             Self::Ps4 => "t6-ps4",
             Self::Ps3 => "t6-ps3",
@@ -121,7 +124,7 @@ impl Target {
     }
     /// Return the serialized size_t/address width in bytes, not instruction width.
     pub fn size_width(self) -> usize {
-        if matches!(self, Self::Ps4 | Self::Pc64) {
+        if matches!(self, Self::Ps4 | Self::Pc64 | Self::Ps5) {
             8
         } else {
             4
@@ -133,6 +136,7 @@ impl Target {
         match name {
             "t6-pc" => Ok(Self::Pc),
             "t6-pc64" => Ok(Self::Pc64),
+            "t6-ps5" => Ok(Self::Ps5),
             "t6-xbox360" => Ok(Self::Xbox360),
             "t6-ps4" => Ok(Self::Ps4),
             "t6-ps3" => Ok(Self::Ps3),

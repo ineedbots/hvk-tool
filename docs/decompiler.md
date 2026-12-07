@@ -240,3 +240,6 @@ compilation with the original logical chunk path -> identical original bytes.
 Scoreboard and all 1,170 supplied PC game targets now satisfy this test. Analysis
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.
+
+PS5 uses `--target t6-ps5` with the same exact recompilation gate.
+See [PS5 verification](ps5.md).

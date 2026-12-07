@@ -1,6 +1,6 @@
 # hvk-tool
 
-Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, and PS4 (Orbis) HavokScript on Windows and Linux.
+Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, PS4 (Orbis), and PS5 HavokScript on Windows and Linux.
 
 Native compilation, checked bytecode I/O and experimental lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
@@ -37,9 +37,9 @@ cargo run -- decompile simple.luac --chunk-path ui/test.lua -o recovered.lua
 ~~~
 
 Stripped T6 format 13 is supported for PC x86/x64 (little endian), Xbox 360,
-PS3 and Wii U (PowerPC, big endian), and PS4 (x64, little endian). PC64 and PS4
+PS3 and Wii U (PowerPC, big endian), and PS4/PS5 (x64, little endian). PC64, PS4 and PS5
 use 64-bit size/address fields and 32-bit instructions/numbers. Select `--target t6-xbox360`,
-`--target t6-ps3`, `--target t6-wiiu`, `--target t6-ps4`, or `--target t6-pc64`;
+`--target t6-ps3`, `--target t6-wiiu`, `--target t6-ps4`, `--target t6-pc64`, or `--target t6-ps5`;
 `t6-pc` (x86) remains the default.
 Host architecture does not affect the bytecode profile. Existing output requires --force.
 Editable output uses R/K/U/P operands and automatic code alignment; default
@@ -84,6 +84,9 @@ Microsoft Store chunks pass exact binary, raw/editable assembly and native
 source recovery/recompilation checks, plus independent C Windows x64 compilation.
 It shares its wire format with PS4, while retaining a separate target identity.
 See [PC64 verification](docs/pc64.md).
+
+PS5 uses `--target t6-ps5` for all four commands. See [PS5 verification](docs/ps5.md)
+for the supplied 1,034-chunk corpus and the shared PS4/PC64 wire layout.
 
 ## Verify
 
