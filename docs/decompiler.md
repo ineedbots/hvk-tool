@@ -10,6 +10,15 @@ The CLI `decompile` command emits source only
 after the native compiler reproduces every original byte. Unsupported constructs
 or mismatches fail before writing output. No C# engine is invoked at runtime.
 
+Recovery lives under `src/decompiler/recover/`: the parent module owns shared
+state and entry points, with focused modules for blocks/conditionals, loops,
+Boolean values, pending expressions/locals, tables, calls/closures and snapshots.
+The instruction dispatcher applies shared scope/table preparation, delegates
+operation recovery, then handles parallel assignment when appropriate.
+Snapshots still clone recoverable state because speculation can rewrite existing
+expressions and constraints; rollback preserves work already consumed. This
+module split does not claim a reduction in snapshot allocation costs.
+
 ```powershell
 hvk-tool decompile compiled.lua --chunk-path ui/example.lua -o recovered.lua
 ```

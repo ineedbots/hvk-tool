@@ -19,7 +19,7 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [7](https://github.com/ineedbots/hvk-tool/issues/7) | Deferred allocator/scope/layout consolidation. Removing public APIs or the existing legality pass requires a dedicated change that preserves validation and codec alignment. |
 | [8](https://github.com/ineedbots/hvk-tool/issues/8) | Defined named physical opcodes and mnemonic names from one explicit numeric table; shared BK/call classification across assembly and analysis; replaced numeric opcode uses in compiler emission, specialization and operand validation. Canonical target names generate the CLI value enum and assembly parser, and the codec uses `Target::is_big_endian()`. Public tests pin all physical mappings, semantic IDs, RK-B bits and CLI target behavior. |
 | [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Added a first-use-preserving constant fingerprint index with collision equality checks and incremental expression-depth metadata; see [compiler performance](compiler-performance.md) for benchmarks and compatibility checks. |
-| [10](https://github.com/ineedbots/hvk-tool/issues/10) | Deferred recovery-module and console-test restructuring to a separate behavior-preserving change. |
+| [10](https://github.com/ineedbots/hvk-tool/issues/10) | Split recovery into focused control, loops, Boolean, values, tables, calls/closures, snapshots and dispatch modules. Extracted long dispatch arms while preserving preparation and constructor/assignment sequencing. All six platform suites share fixture, exact-recovery, corpus and CLI helpers, with unique temporary directories cleaned on unwind. Snapshot cloning remains explicit; no allocation improvement is claimed. |
 | [11](https://github.com/ineedbots/hvk-tool/issues/11) | Example walkers skip symlinks using entry file types. The unpublished `hvk-dev-tools` Cargo workspace member now owns the Windows DLL harness and patch module; CI formats and lints the workspace on Windows and Linux. The verification script builds through Cargo. The snapshot helper remains checked through its existing integration-test module. |
 | [12](https://github.com/ineedbots/hvk-tool/issues/12) | Replaced personal input paths with placeholders; labeled local-only artifact evidence in release-bundled docs. |
 | [13](https://github.com/ineedbots/hvk-tool/issues/13) | Updated CLI description, platform status and module descriptions; marked the original plan historical and completed recovery work accordingly. |
@@ -148,3 +148,42 @@ and assembly regressions, pinned compiler hashes, all 309 required stress cases
 and constrained-stack checks (`artifacts/issue8-arm64-tests.log`). Workspace
 Clippy passes on Windows and Linux; formatting, rustdoc and diff checks pass.
 This does not claim a full private corpus run or physical-device test on ARM64.
+
+## Recovery modules and shared platform tests
+
+Issue #10's recovery implementation now lives under `src/decompiler/recover/`,
+with an 86-line dispatcher and separate control, loops, Boolean, values, tables,
+calls/closures and snapshot modules. Constructor stores still bypass ordinary
+parallel-assignment recovery when absorbed into a constructor. Snapshot clones,
+error paths, preparation order and consumed-work accounting remain unchanged.
+No snapshot allocation improvement is claimed.
+
+All six non-PC platform suites keep their test names, hand-authored byte arrays,
+platform-specific boundary checks and pinned manifests. Shared helpers own
+fixture validation, exact source recovery, full corpus checks and CLI exercises.
+CLI checks additionally recompile recovered source and verify no-clobber output
+preservation. Temporary directories use exclusive creation with unique names
+and a Drop guard; regression checks cover uniqueness and nested-file cleanup
+during unwinding as well as normal cleanup.
+
+The full required Windows and static Linux suites pass with all 6,892 platform
+inputs, 144 golden fixtures and 309 stress cases. Logs:
+`artifacts/issue10-windows-tests.log` and `artifacts/issue10-linux-tests.log`.
+ARM64 Cortex-A53 emulation passes public platform fixtures/CLI tests, recovery
+regressions, all 309 required stress cases and constrained-stack checks
+(`artifacts/issue10-arm64-tests.log`); private platform corpora were not supplied
+to that ARM64 run. A local token comparison confirmed 49 pre-existing moved
+methods unchanged apart from visibility, module paths and formatting
+(`artifacts/issue10-move-audit.log`). Extracted dispatcher handlers are covered
+by the regressions and exact corpus gate. Workspace Clippy passes on Windows
+and Linux; formatting, rustdoc and diff checks pass. Pinned expectations remain
+unchanged.
+
+AddressSanitizer campaigns completed 95,548 bytecode, 46,577 assembly and 38,458
+source executions (180,583 total), without crashes, sanitizer reports, timeouts
+or round-trip assertion failures. Logs: `artifacts/issue10-fuzz-bytecode.log`,
+`artifacts/issue10-fuzz-assembly.log` and `artifacts/issue10-fuzz-source.log`.
+Each used a 120-second budget, 10-second per-input timeout, 2 GiB RSS limit and
+16 KiB input ceiling. Two initial launches failed during concurrent toolchain
+installation before executing tests; reruns passed after verifying the installed
+nightly toolchain. These bounded campaigns do not establish full coverage.
