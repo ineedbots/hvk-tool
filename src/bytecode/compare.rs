@@ -1,10 +1,14 @@
 //! Field-level diagnostics for differential compiler and decompiler tests.
 use super::{Chunk, Prototype};
 
+/// The first differing serialized field and its debug-formatted values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Difference {
+    /// Nested field location, such as `main.children[0].code[3]`.
     pub path: String,
+    /// Expected field value formatted for a diagnostic.
     pub expected: String,
+    /// Actual field value formatted for a diagnostic.
     pub actual: String,
 }
 

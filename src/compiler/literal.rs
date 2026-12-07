@@ -7,6 +7,11 @@ use crate::{Error, Result};
 pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
     parse_for_target(bytes, integer_literals, crate::bytecode::Target::Pc)
 }
+/// Parse a numeral token with the target address width for `hi` suffixes.
+/// Ordinary numbers narrow from binary64 to float32. Explicitly enabled `hi`
+/// values must fit the target; `hl` values must have four low zero bits.
+/// Rejects malformed tokens and disabled extensions. Unary minus is handled
+/// by expression parsing rather than this unsigned-token API.
 pub fn parse_for_target(
     bytes: &[u8],
     integer_literals: bool,

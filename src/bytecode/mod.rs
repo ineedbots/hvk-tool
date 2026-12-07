@@ -1,65 +1,97 @@
 //! Stripped T6 PC, Xbox 360 and PS4 format 13; see docs/bytecode.md.
 mod codec;
+/// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
+/// Raw instruction bit fields and opcode names.
 pub mod opcode;
 pub(crate) use codec::write_with_auto_padding;
 pub use codec::{read, write};
 
+/// Canonical PC header; use [`Target::header`] for another platform.
 pub const HEADER: [u8; 14] = [0x1b, b'L', b'u', b'a', 0x51, 13, 1, 4, 4, 4, 4, 0, 0, 0];
+/// Maximum supported binary or source size, in bytes (64 MiB).
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
+/// Exclusive upper bound on nested prototype depth during binary I/O.
 pub const MAX_DEPTH: usize = 128;
 /// Shared budget for type entries, instruction words, constants and child nodes.
 pub const MAX_ITEMS: usize = 1_000_000;
 
+/// An ordered serialized type-table entry, preserved without normalization.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeEntry {
+    /// Serialized type identifier.
     pub id: u32,
     /// Serialized bytes, including the terminating NUL.
     pub name: Vec<u8>,
 }
 
+/// A constant payload with exact serialized bits and byte strings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Constant {
+    /// Lua nil; has no payload.
     Nil,
     /// Preserve the serialized byte, rather than normalizing nonzero to true.
     Boolean(u8),
+    /// Address-sized integer: u32 on PC/Xbox 360 and u64 on PS4.
+    /// Writing an out-of-range value to a 32-bit target fails.
     LightUserData(u64),
     /// IEEE-754 float32 bits; no host float conversion on the I/O path.
     Number(u32),
     /// None is a zero-length serialized string; Some includes its trailing NUL.
     String(Option<Vec<u8>>),
+    /// Exact 64-bit integer payload, independent of target address width.
     Ui64(u64),
 }
 
+/// A function prototype and its nested functions in serialized order.
+/// Instruction words are logical u32 values; the codec handles target byte order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prototype {
+    /// Number of captured variables.
     pub upvalues: u32,
+    /// Number of fixed parameters.
     pub parameters: u32,
+    /// Raw vararg flags, preserved without normalization.
     pub vararg: u8,
+    /// Register count required by this function.
     pub max_stack: u32,
+    /// Exact bytes aligning code to a four-byte absolute file position.
+    /// Structural edits can invalidate this length; use editable assembly to recalculate it.
     pub code_padding: Vec<u8>,
+    /// Raw instruction words, including embedded DATA words.
     pub code: Vec<u32>,
+    /// Constant pool in its original index order.
     pub constants: Vec<Constant>,
+    /// Optional stripped function hash; absence differs from a zero hash.
     pub hash: Option<u32>,
+    /// Child prototypes referenced by closure instructions.
     pub children: Vec<Prototype>,
 }
 
+/// A complete stripped chunk, including its serialization platform.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
+    /// Platform profile used when writing this chunk.
     pub target: Target,
+    /// Ordered type table from the chunk header.
     pub types: Vec<TypeEntry>,
+    /// Top-level function prototype.
     pub main: Prototype,
 }
 
 /// T6 serialized platform profile. Instruction words use the same logical fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Target {
+    /// T6 PC: little endian, 32-bit size/address fields, float32 numbers.
     #[default]
     Pc,
+    /// T6 Xbox 360 (Xenon): big endian, 32-bit size/address fields, float32.
     Xbox360,
+    /// T6 PS4 (Orbis): little endian, 64-bit size/address fields, float32.
     Ps4,
 }
 impl Target {
+    /// Return the canonical target name used by the CLI and `.hvka` directives.
     pub fn name(self) -> &'static str {
         match self {
             Self::Pc => "t6-pc",
@@ -67,6 +99,7 @@ impl Target {
             Self::Ps4 => "t6-ps4",
         }
     }
+    /// Return the exact supported 14-byte stripped format 13 header.
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
         if self == Self::Xbox360 {
@@ -77,9 +110,12 @@ impl Target {
         }
         header
     }
+    /// Return the serialized size_t/address width in bytes, not instruction width.
     pub fn size_width(self) -> usize {
         if self == Self::Ps4 { 8 } else { 4 }
     }
+    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, or `t6-ps4`.
+    /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
         match name {
             "t6-pc" => Ok(Self::Pc),

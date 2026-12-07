@@ -21,43 +21,61 @@ impl Work {
     }
 }
 
+/// A basic block whose instruction bounds refer to raw code positions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     /// Inclusive first raw instruction position.
     pub start: usize,
     /// Exclusive raw end; embedded DATA belongs to the preceding operation.
     pub end: usize,
+    /// Indices of successor basic blocks.
     pub successors: Vec<usize>,
+    /// Indices of predecessor basic blocks.
     pub predecessors: Vec<usize>,
+    /// Whether control flow from the function entry reaches this block.
     pub reachable: bool,
 }
 
+/// Control-flow and register-use facts for one prototype and its children.
+/// Per-instruction vectors use raw positions, including embedded DATA words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
+    /// Diagnostic prototype path, such as `main.children[0]`.
     pub path: String,
+    /// Decoded instructions at their original raw code positions.
     pub code: Vec<Instruction>,
+    /// Registers read at each raw instruction position.
     pub reads: Vec<Vec<u16>>,
     /// Ordinary writes. TESTSET's edge-specific write is handled separately.
     pub writes: Vec<Vec<u16>>,
     /// Raw instruction positions; DATA entries have no execution edges.
     pub successors: Vec<Vec<usize>>,
+    /// Incoming execution edges for each raw instruction position.
     pub predecessors: Vec<Vec<usize>>,
+    /// Basic blocks in raw instruction order.
     pub blocks: Vec<Block>,
+    /// Basic-block index for each raw position, when assigned.
     pub block_at: Vec<Option<usize>>,
+    /// Whether each raw instruction position is reachable from entry.
     pub reachable: Vec<bool>,
     /// Most recent open call/vararg result base in instruction order.
     /// This mirrors the reference; it is not a general reaching-definitions fact.
     pub multret_base: Vec<Option<u16>>,
     /// Number of distinct reading instructions reached before the definition dies.
     pub uses: BTreeMap<(usize, u16), usize>,
+    /// Recursive analysis of child prototypes in serialized order.
     pub children: Vec<Function>,
 }
 
 impl Function {
+    /// Return reading-instruction count for the definition at `(pc, register)`.
+    /// Returns zero when that definition has no recorded uses.
     pub fn use_count(&self, pc: usize, register: u16) -> usize {
         self.uses.get(&(pc, register)).copied().unwrap_or(0)
     }
 
+    /// Find the next raw position after `pc`, skipping embedded DATA words.
+    /// For a valid instruction position, the code length marks end of the function.
     pub fn next(&self, pc: usize) -> usize {
         let mut next = pc + 1;
         while next < self.code.len() && self.code[next].op == Op::Data {
@@ -66,6 +84,8 @@ impl Function {
         next
     }
 
+    /// Resolve a relative jump/for-loop target within this function.
+    /// Returns `None` for out-of-range positions, non-jumps or invalid destinations.
     pub fn jump_target(&self, pc: usize) -> Option<usize> {
         let i = self.code.get(pc)?;
         if !matches!(i.op, Op::Jump | Op::ForPrep | Op::ForLoop) {

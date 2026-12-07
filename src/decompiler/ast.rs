@@ -1,28 +1,43 @@
 //! Source AST with stable local identities shared by nested functions.
+/// Index into the program-wide variable table, shared by nested functions.
 pub type VariableId = usize;
+/// Ordered statements in a lexical scope.
 pub type Block = Vec<Statement>;
 
+/// A recovered local identity and its chosen source name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variable {
+    /// Valid Lua identifier selected for this local.
     pub name: String,
+    /// Register associated with the recovered declaration.
     pub register: u16,
+    /// Whether renaming must preserve this spelling, for example implicit `self`.
     pub fixed: bool,
 }
 
+/// Recovered source and its shared variable identities.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program {
+    /// Shared variable table indexed by VariableId throughout the program.
     pub variables: Vec<Variable>,
+    /// Top-level recovered function.
     pub main: Function,
 }
 
+/// A recovered function body with parameter identities and vararg status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
+    /// Function identity used by recovery.
     pub id: usize,
+    /// Fixed parameters in declaration order.
     pub parameters: Vec<VariableId>,
+    /// Whether the function accepts variable arguments.
     pub vararg: bool,
+    /// Statements executed by this function.
     pub body: Block,
 }
 
+/// A source expression preserving grouping, float32 bits and variable identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Nil,
@@ -47,13 +62,18 @@ pub enum Expr {
     Unary(Unary, Box<Expr>),
 }
 
+/// One constructor item with its source ordering metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableItem {
+    /// Explicit record/index key, or None for a list item.
     pub key: Option<Expr>,
+    /// Expression producing this constructor item.
     pub value: Expr,
+    /// Constructor item ordering metadata retained by recovery.
     pub sequence: usize,
 }
 
+/// Lua binary operator with writer-specific binding powers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Binary {
     Add,
@@ -74,6 +94,7 @@ pub enum Binary {
 }
 
 impl Binary {
+    /// Return left/right binding powers used to preserve Lua associativity.
     pub fn priority(self) -> (u8, u8) {
         match self {
             Self::Add | Self::Sub => (6, 6),
@@ -85,6 +106,7 @@ impl Binary {
             Self::Or => (1, 1),
         }
     }
+    /// Return the Lua source spelling of this operator.
     pub fn text(self) -> &'static str {
         match self {
             Self::Add => "+",
@@ -106,6 +128,7 @@ impl Binary {
     }
 }
 
+/// Lua unary negation, logical-not or length operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unary {
     Neg,
@@ -113,6 +136,7 @@ pub enum Unary {
     Len,
 }
 
+/// A recovered source statement, including explicit lexical scopes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
     Local {

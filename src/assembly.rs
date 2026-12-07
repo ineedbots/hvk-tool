@@ -42,6 +42,8 @@ fn byte(s: &str) -> Result<u8> {
         .map_err(|_| Error::new("operand exceeds 8 bits"))
 }
 
+/// Render lossless raw `.hvka` text, including target, constant bits and padding.
+/// Returns an error if the chunk cannot be serialized structurally.
 pub fn disassemble(chunk: &Chunk) -> Result<String> {
     disassemble_impl(chunk, false)
 }
@@ -375,6 +377,11 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Parse raw or editable `.hvka` text into a platform-tagged chunk.
+///
+/// Raw fields preserve their bits; `.padding auto` regenerates alignment bytes.
+/// Rejects invalid directives, operand encodings, labels and resource limits.
+/// Use [`assemble_checked`] to additionally validate instruction references.
 pub fn assemble(text: &str) -> Result<Chunk> {
     if text.len() > MAX_BYTES {
         return Err(Error::new("assembly exceeds 64 MiB limit"));

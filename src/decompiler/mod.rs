@@ -9,8 +9,10 @@ pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
-/// Analyze a structurally and semantically checked stripped T6 PC chunk.
+/// Validate a stripped T6 chunk and build control-flow/register-use analysis.
 /// The raw chunk is never modified; all normalization lives in this view.
+/// Rejects serialization errors, invalid instruction references/control flow,
+/// unsupported opcodes and analysis resource-limit violations.
 pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
     crate::bytecode::write(chunk)?;
     crate::assembly_operands::validate(&chunk.main, "main")?;
@@ -20,6 +22,11 @@ pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
 
 /// Recover supported source and require a complete byte-for-byte native roundtrip.
 /// Unsupported constructs and mismatches return errors, never approximate Lua.
+/// `chunk_path` must be the original logical source path without `@`; a wrong
+/// main-function hash fails before recovery. Exactness uses the input target's
+/// byte order and field widths. Recovered names need not be the original names.
+/// Analysis/recovery limits and constants without an exact supported source
+/// representation also return errors. This function does not write files.
 pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     let identity = crate::hash::source_identity(chunk_path)?;
     let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));

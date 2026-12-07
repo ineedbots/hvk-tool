@@ -5,7 +5,9 @@ use super::{
 };
 use crate::{Error, Result, bytecode::Constant};
 
+/// Statements in source order within one lexical block.
 pub type Block = Vec<Statement>;
+/// Parsed Lua expression preserving grouping and numeral payloads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Nil,
@@ -30,6 +32,7 @@ pub enum Expr {
         body: Block,
     },
 }
+/// Parsed statement, before binding analysis and register allocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
     Local(Vec<Vec<u8>>, Vec<Expr>),
@@ -47,9 +50,14 @@ pub enum Statement {
     Function(Expr, Expr, bool),
 }
 
+/// Parse Lua using PC integer literal widths. Does not perform binding analysis.
+/// See [`parse_for_target`] for platform selection and failures.
 pub fn parse(source: &[u8], integer_literals: bool) -> Result<Block> {
     parse_for_target(source, integer_literals, crate::bytecode::Target::Pc)
 }
+/// Parse a bounded source buffer using the target integer literal width.
+/// Rejects lexical/syntax errors and size, token or nesting limit violations.
+/// The AST retains explicit parentheses and source order for exact code generation.
 pub fn parse_for_target(
     source: &[u8],
     integer_literals: bool,

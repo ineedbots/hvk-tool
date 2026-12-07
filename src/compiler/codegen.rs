@@ -10,6 +10,7 @@ use crate::{
     hash,
 };
 
+/// A stack-like temporary register allocator retaining the peak stack size.
 #[derive(Debug)]
 pub struct Registers {
     next: u8,
@@ -24,6 +25,8 @@ impl Default for Registers {
     }
 }
 impl Registers {
+    /// Reserve contiguous registers and return their first index.
+    /// Fails if the resulting register count reaches the compiler limit of 250.
     pub fn reserve(&mut self, count: u8) -> Result<u8> {
         let end = u16::from(self.next) + u16::from(count);
         if end >= 250 {
@@ -34,6 +37,8 @@ impl Registers {
         self.high_water = self.high_water.max(self.next);
         Ok(base)
     }
+    /// Release registers starting at `base`, preserving the recorded peak.
+    /// Fails if `base` exceeds the current allocation.
     pub fn release_to(&mut self, base: u8) -> Result<()> {
         if base > self.next {
             return Err(Error::new("cannot release unallocated registers"));
@@ -41,16 +46,21 @@ impl Registers {
         self.next = base;
         Ok(())
     }
+    /// Return the peak allocated register count, with a minimum of two.
     pub fn max_stack(&self) -> u8 {
         self.high_water
     }
 }
 
+/// First-use-ordered constant pool with compiler-compatible numeric equality.
 #[derive(Debug, Default)]
 pub struct Constants {
     values: Vec<Constant>,
 }
 impl Constants {
+    /// Return an existing index or append the constant.
+    /// Float32 positive/negative zero compare equal. NaN and an overflowing pool
+    /// are rejected; this differs from the bit-preserving raw bytecode codec.
     pub fn intern(&mut self, value: Constant) -> Result<u32> {
         if let Some(i) = self.values.iter().position(|old| match (old, &value) {
             (Constant::Number(a), Constant::Number(b)) => f32::from_bits(*a) == f32::from_bits(*b),
@@ -68,11 +78,16 @@ impl Constants {
         self.values.push(value);
         Ok(index)
     }
+    /// Borrow the pool in serialized index order.
     pub fn values(&self) -> &[Constant] {
         &self.values
     }
 }
 
+/// Patch JMP/FORPREP/FORLOOP to a raw instruction destination.
+/// The displacement is relative to `pc + 1`. Rejects an invalid instruction
+/// index, a non-jump opcode, or an offset outside -65535..=65535.
+/// The destination itself is not checked against the code slice length.
 pub fn patch_jump(code: &mut [u32], pc: usize, destination: usize) -> Result<()> {
     let word = *code
         .get(pc)
@@ -96,9 +111,14 @@ pub fn patch_jump(code: &mut [u32], pc: usize, destination: usize) -> Result<()>
     Ok(())
 }
 
+/// Compile Lua to a stripped PC chunk with integer literal extensions disabled.
+/// `chunk_path` is the original logical path, not the input file path.
+/// See [`compile_for_target`] for other platforms and error conditions.
 pub fn compile(source: &[u8], chunk_path: &str) -> Result<Chunk> {
     compile_with_options(source, chunk_path, false)
 }
+/// Compile for PC, optionally enabling HavokScript `hi`/`hl` integer literals.
+/// Equivalent to [`compile_for_target`] with [`crate::bytecode::Target::Pc`].
 pub fn compile_with_options(
     source: &[u8],
     chunk_path: &str,
@@ -163,6 +183,14 @@ fn canonical_types() -> Vec<TypeEntry> {
 
 /// Compile for a T6 platform with float32 numbers. The selected profile controls
 /// scalar byte order, size_t fields and the accepted lightuserdata width.
+///
+/// `chunk_path` must be a nonempty ASCII logical path without `@`; it controls
+/// function hashes. `integer_literals` explicitly enables `hi`/`hl` suffixes.
+/// The result has canonical types and padding but is not written to disk.
+///
+/// # Errors
+/// Returns an error for invalid identities, unsupported/invalid Lua, illegal
+/// bindings or control flow, register/constant overflow, and resource limits.
 pub fn compile_for_target(
     source: &[u8],
     chunk_path: &str,

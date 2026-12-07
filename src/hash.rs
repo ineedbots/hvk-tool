@@ -1,12 +1,17 @@
 //! T6 djb2 with signed-byte contributions and stride two.
 use crate::{Error, Result};
 
+/// Compute T6 wrapping djb2, taking every second byte as a signed contribution.
+/// Starts at 5381 and does not truncate or normalize the supplied bytes.
 pub fn cod_hash(bytes: &[u8]) -> u32 {
     bytes.iter().step_by(2).fold(5381u32, |h, &byte| {
         h.wrapping_mul(33).wrapping_add(byte as i8 as i32 as u32)
     })
 }
 
+/// Validate a logical chunk path, normalize backslashes, and prepend `@`.
+/// Rejects empty/non-ASCII paths, embedded NUL and an existing `@` prefix.
+/// Case is preserved; the path need not correspond to a file on disk.
 pub fn source_identity(path: &str) -> Result<String> {
     if !path.is_ascii() || path.is_empty() || path.starts_with('@') || path.contains('\0') {
         return Err(Error::new(
@@ -16,6 +21,9 @@ pub fn source_identity(path: &str) -> Result<String> {
     Ok(format!("@{}", path.replace('\\', "/")))
 }
 
+/// Hash the concatenation of an internal source identity and optional name.
+/// The source length controls which name bytes participate in the stride.
+/// This low-level helper does not truncate names or validate source identities.
 pub fn function_hash(source: &str, name: Option<&str>) -> u32 {
     // Concatenate before applying stride: source length controls name parity.
     let mut bytes = source.as_bytes().to_vec();

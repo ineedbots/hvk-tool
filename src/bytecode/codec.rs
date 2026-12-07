@@ -155,6 +155,13 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Decode a complete stripped chunk and detect its platform from the header.
+///
+/// # Errors
+/// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
+/// trailing data, malformed strings, and size/depth/item limit violations.
+/// This performs structural checks; use decompiler analysis or checked assembly
+/// for instruction operand and control-flow validation.
 pub fn read(bytes: &[u8]) -> Result<Chunk> {
     if bytes.len() > MAX_BYTES {
         return Err(Error::new("chunk exceeds 64 MiB limit"));
@@ -333,6 +340,12 @@ impl Writer {
     }
 }
 
+/// Serialize a chunk using its target profile while preserving raw payloads.
+///
+/// # Errors
+/// Rejects malformed strings/metadata, stale code-padding lengths, values too
+/// wide for the target, and size/depth/item limit violations. No automatic
+/// padding normalization or instruction semantic validation is performed.
 pub fn write(chunk: &Chunk) -> Result<Vec<u8>> {
     write_with_auto_padding(chunk, &Default::default())
 }

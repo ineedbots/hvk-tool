@@ -2,6 +2,7 @@
 //! Numeral spellings are retained for the separate target-specific literal parser.
 use crate::{Error, Result};
 
+/// Token payload, preserving source bytes for names, numerals and strings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Name(Vec<u8>),
@@ -11,14 +12,20 @@ pub enum Kind {
     Symbol(Vec<u8>),
     Eof,
 }
+/// A token and its source position; offsets are bytes and lines/columns are one-based.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
+    /// Token category and payload.
     pub kind: Kind,
+    /// Zero-based source byte offset.
     pub offset: usize,
+    /// One-based source line number.
     pub line: usize,
+    /// One-based byte column within the source line.
     pub column: usize,
 }
 
+/// A bounded byte-oriented lexer borrowing its source buffer.
 pub struct Lexer<'a> {
     source: &'a [u8],
     pos: usize,
@@ -27,6 +34,7 @@ pub struct Lexer<'a> {
     tokens: usize,
 }
 impl<'a> Lexer<'a> {
+    /// Start lexing, skipping a leading shebang line or UTF-8 BOM when present.
     pub fn new(source: &'a [u8]) -> Self {
         let pos = if source.first() == Some(&b'#') {
             source
@@ -160,6 +168,9 @@ impl<'a> Lexer<'a> {
             }
         }
     }
+    /// Read the next token, decoding Lua string escapes while retaining numeral text.
+    /// Returns EOF repeatedly at end of input; malformed tokens, unterminated
+    /// strings/comments and token-limit violations return errors.
     pub fn next_token(&mut self) -> Result<Token> {
         self.tokens += 1;
         if self.tokens > crate::bytecode::MAX_ITEMS {

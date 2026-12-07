@@ -1,4 +1,5 @@
-//! Native compiler for stripped T6 PC HavokScript.
+//! Native compiler for stripped T6 PC, Xbox 360 and PS4 HavokScript.
+//! Use [`crate::compiler::codegen::compile_for_target`] to select a serialization profile.
 pub mod codegen;
 mod engine;
 pub mod lexer;

@@ -5,6 +5,7 @@ use crate::{
     bytecode::{MAX_BYTES, MAX_DEPTH, MAX_ITEMS},
 };
 
+/// Check whether bytes form a non-keyword ASCII Lua identifier.
 pub fn is_identifier(bytes: &[u8]) -> bool {
     bytes
         .first()
@@ -46,6 +47,9 @@ fn append(out: &mut String, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Quote arbitrary bytes as a Lua string, using escapes to preserve every byte.
+/// The input has no implicit NUL terminator. Returns an error if escaped output
+/// exceeds the source size limit.
 pub fn string(bytes: &[u8]) -> Result<String> {
     let mut out = String::from("\"");
     for &b in bytes {
@@ -65,6 +69,9 @@ pub fn string(bytes: &[u8]) -> Result<String> {
     Ok(out)
 }
 
+/// Render float32 bits as Lua source that reparses to the same float32 value.
+/// Preserves signed zero and emits overflowing exponents for infinities.
+/// NaN payloads have no exact supported literal and return an error.
 pub fn number(bits: u32) -> Result<String> {
     let value = f32::from_bits(bits);
     if value.is_nan() {
@@ -89,6 +96,10 @@ pub fn number(bits: u32) -> Result<String> {
     Ok(f64::from(value).to_string())
 }
 
+/// Render a well-formed recovered AST with precedence and multivalue semantics.
+/// Variable IDs must refer to the program variable table. Rejects invalid local
+/// names and source size/nesting/work limits. This writer alone does not prove
+/// bytecode equivalence; use [`super::decompile`] for verified recovery.
 pub fn write(program: &Program) -> Result<String> {
     for v in &program.variables {
         if !is_identifier(v.name.as_bytes()) {

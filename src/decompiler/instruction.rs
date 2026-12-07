@@ -1,6 +1,8 @@
 //! Semantic opcode normalization from HksOp.cs. Raw instruction bits stay intact.
 use crate::{Error, Result, bytecode::opcode::Instruction as Raw};
 
+/// Semantic operation after normalizing physical opcode variants.
+/// Discriminants follow the reference operation IDs, not a dense opcode table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Op {
@@ -54,20 +56,30 @@ pub enum Op {
     Data = 76,
 }
 
+/// Decoded instruction retaining raw bits alongside normalized operand fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Instruction {
+    /// Original logical instruction word.
     pub raw: u32,
+    /// Physical opcode before variant normalization.
     pub raw_opcode: u8,
+    /// Normalized semantic operation.
     pub op: Op,
+    /// A register/flag field, widened for analysis.
     pub a: u16,
     /// RK B includes the constant bit carried by the raw opcode variant.
     pub b: u16,
+    /// Nine-bit C operand, including its RK flag where applicable.
     pub c: u16,
+    /// Combined unsigned 17-bit operand.
     pub bx: u32,
+    /// Relative jump displacement, biased from Bx by 65535.
     pub sbx: i32,
 }
 
 impl Instruction {
+    /// Decode and normalize a supported T6 instruction word.
+    /// Rejects unsupported opcodes; register/constant references need analysis.
     pub fn decode(raw: u32) -> Result<Self> {
         use Op::*;
         let i = Raw(raw);
@@ -143,12 +155,15 @@ impl Instruction {
         })
     }
 
+    /// Test bit 8 of an RK operand to distinguish constants from registers.
     pub fn is_constant(value: u16) -> bool {
         value & 256 != 0
     }
+    /// Extract the low eight bits of an RK operand; does not check its constant flag.
     pub fn constant_index(value: u16) -> usize {
         usize::from(value & 255)
     }
+    /// Return whether this operation is a conditional comparison or Boolean test.
     pub fn is_test(self) -> bool {
         matches!(self.op, Op::Eq | Op::Lt | Op::Le | Op::Test | Op::TestSet)
     }

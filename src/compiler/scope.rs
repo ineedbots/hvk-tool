@@ -2,28 +2,43 @@
 use super::parser::{Block, Expr, Statement};
 use crate::{Error, Result};
 
+/// Stable index into [`Analysis::bindings`], independent of name shadowing.
 pub type BindingId = usize;
+/// A local declaration owned by one function.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
+    /// Stable index of this declaration in the analysis binding table.
     pub id: BindingId,
+    /// Original local name as source bytes.
     pub name: Vec<u8>,
+    /// Index of the function owning this declaration.
     pub function: usize,
 }
+/// A name occurrence resolved to a local binding or an unbound global.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameUse {
     pub name: Vec<u8>,
+    /// Resolved local/captured identity, or None for a global name.
     pub binding: Option<BindingId>,
 }
+/// Local declarations, captures and name uses for one lexical function.
 #[derive(Debug, Default)]
 pub struct Function {
+    /// Enclosing function index, or None for the main function.
     pub parent: Option<usize>,
+    /// Local binding identities declared in this function.
     pub locals: Vec<BindingId>,
+    /// Bindings captured from enclosing functions.
     pub captures: Vec<BindingId>,
+    /// Name occurrences resolved in traversal order.
     pub uses: Vec<NameUse>,
 }
+/// Whole-source lexical analysis, with the main function at index zero.
 #[derive(Debug, Default)]
 pub struct Analysis {
+    /// All local declarations, indexed by stable binding identity.
     pub bindings: Vec<Binding>,
+    /// Functions in analysis traversal order, with the main function first.
     pub functions: Vec<Function>,
 }
 struct Frame {
@@ -38,6 +53,9 @@ struct Analyzer {
     depth: usize,
 }
 
+/// Resolve declarations and captures while checking lexical legality.
+/// Rejects invalid break/vararg uses, excessive active locals and nesting
+/// limits. Consumes no bytecode and does not allocate runtime registers.
 pub fn analyze(block: &Block) -> Result<Analysis> {
     let mut a = Analyzer {
         result: Analysis::default(),
