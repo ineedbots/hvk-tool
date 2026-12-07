@@ -1,6 +1,7 @@
 /target/
 /.references/
 /artifacts/
+/tools/__pycache__/
 # Game assets are local test inputs, not licensed with this project.
 /tests/fixtures/scoreboard/*.lua
 /tests/fixtures/scoreboard/*.luac

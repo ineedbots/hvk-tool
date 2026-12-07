@@ -39,6 +39,15 @@ through the Rust compiler. No C/C# engine is linked or invoked at runtime.
   compare actual bytes, with fixture identity checked independently.
 - Formatting and clippy checks pass on Windows; Windows and Linux tests pass.
 
+Development-only [DLL coverage and stress testing](compiler-coverage.md) now
+records basic-block/instruction coverage with IDA symbol mapping. The initial
+309 generated sources all match the patched DLL, native Rust compiler and C
+compiler byte for byte; 244 also pass decompiler round trips, with 65 unsupported
+recovery cases retained. All 1,170 original game chunks still round-trip exactly.
+The stress inputs add 99 compiler instruction addresses beyond the golden/game
+baseline in each DLL profile. These measurements cover tested configurations,
+not a proof of complete compiler or decompiler coverage.
+
 This is tested corpus coverage, not a proof that every possible source exactly
 matches every original compiler version. The upstream claim of 1,169 vanilla
 T6 chunks has not been independently reproduced with the native compiler.

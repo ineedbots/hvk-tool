@@ -39,6 +39,9 @@ disassembly preserves explicit padding bytes. See [assembly](docs/assembly.md).
 
 ## Verify
 
+Development-only [DLL coverage and stress testing](docs/compiler-coverage.md)
+measures the reference compiler separately from bytecode comparisons.
+
 ~~~text
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings

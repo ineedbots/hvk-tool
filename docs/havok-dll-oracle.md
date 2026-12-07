@@ -5,6 +5,9 @@ that loads a user-supplied HavokScript DLL. It compiles source without executing
 the resulting Lua function. It is separate from the portable hvk-tool runtime.
 No proprietary DLL, PDB, or disassembled code is distributed with the project.
 
+For instrumented compiler coverage, deterministic stress inputs and differential
+round trips, see [compiler-coverage.md](compiler-coverage.md).
+
 ## Build and invoke
 
 Run from the repository root using the installed Windows x64 Rust toolchain:
