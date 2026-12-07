@@ -36,7 +36,7 @@ fn all_constant_payloads_preserve_bits() {
     chunk.main.constants = vec![
         Constant::Nil,
         Constant::Boolean(0xff),
-        Constant::LightUserData(u32::MAX),
+        Constant::LightUserData(u64::from(u32::MAX)),
         Constant::Number(0x80000000),
         Constant::Number(0x7fc01234),
         Constant::Number(0x7f800000),

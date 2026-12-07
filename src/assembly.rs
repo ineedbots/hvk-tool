@@ -319,7 +319,14 @@ impl<'a> Parser<'a> {
             constants.push(match t.as_slice() {
                 ["nil"] => Constant::Nil,
                 ["boolean", x] => Constant::Boolean(byte(x)?),
-                ["light", x] => Constant::LightUserData(num(x)?),
+                ["light", x] => Constant::LightUserData(
+                    if let Some(x) = x.strip_prefix("0x") {
+                        u64::from_str_radix(x, 16)
+                    } else {
+                        x.parse()
+                    }
+                    .map_err(|_| self.error("invalid lightuserdata constant"))?,
+                ),
                 ["number", x] => Constant::Number(num(x)?),
                 ["null-string"] => Constant::String(None),
                 ["string", x] => Constant::String(Some(unhex(x)?)),

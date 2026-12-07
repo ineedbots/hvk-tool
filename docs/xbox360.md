@@ -40,7 +40,7 @@ serialization. The reusable development verifier records fixture, executable,
 script and recovered-source hashes, C output hashes, and per-case command logs:
 
 ```powershell
-python tools/verify-xbox360.py --root C:/path/to/XBOX_360_SHIP_2012_09_26 --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/xbox360-c-oracle --jobs 4
+python tools/verify-console.py --root C:/path/to/XBOX_360_SHIP_2012_09_26 --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/xbox360-c-oracle --jobs 4
 ```
 
 The output directory must be new. The local verification report is

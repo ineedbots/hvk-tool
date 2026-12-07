@@ -48,6 +48,13 @@ pub enum Statement {
 }
 
 pub fn parse(source: &[u8], integer_literals: bool) -> Result<Block> {
+    parse_for_target(source, integer_literals, crate::bytecode::Target::Pc)
+}
+pub fn parse_for_target(
+    source: &[u8],
+    integer_literals: bool,
+    target: crate::bytecode::Target,
+) -> Result<Block> {
     if source.len() > crate::bytecode::MAX_BYTES {
         return Err(Error::new("source size limit exceeded"));
     }
@@ -57,6 +64,7 @@ pub fn parse(source: &[u8], integer_literals: bool) -> Result<Block> {
         lexer,
         token,
         integer_literals,
+        target,
         depth: 0,
         previous_end_line: 1,
     };
@@ -70,6 +78,7 @@ struct Parser<'a> {
     lexer: Lexer<'a>,
     token: Token,
     integer_literals: bool,
+    target: crate::bytecode::Target,
     depth: usize,
     previous_end_line: usize,
 }
@@ -228,7 +237,11 @@ impl Parser<'_> {
             match kind {
                 Kind::Numeral(n) => {
                     self.advance()?;
-                    Expr::Number(literal::parse(&n, self.integer_literals)?)
+                    Expr::Number(literal::parse_for_target(
+                        &n,
+                        self.integer_literals,
+                        self.target,
+                    )?)
                 }
                 Kind::String(s) => {
                     self.advance()?;

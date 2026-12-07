@@ -1,6 +1,6 @@
 # hvk-tool
 
-Native Rust CLI for T6 PC and Xbox 360 (Xenon) HavokScript on Windows and Linux.
+Native Rust CLI for T6 PC, Xbox 360 (Xenon), and PS4 (Orbis) HavokScript on Windows and Linux.
 
 Native compilation, checked bytecode I/O and experimental lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
@@ -37,7 +37,9 @@ cargo run -- decompile simple.luac --chunk-path ui/test.lua -o recovered.lua
 ~~~
 
 Stripped T6 format 13 is supported for PC (x86, little endian) and Xbox 360
-(PowerPC, big endian). Select Xbox 360 with `--target t6-xbox360`; PC is the default. Host architecture does not affect
+(PowerPC, big endian). PS4 (x64, little endian) uses 64-bit size/address fields
+and 32-bit instructions/numbers. Select `--target t6-xbox360` or `--target t6-ps4`;
+PC is the default. Host architecture does not affect
 the bytecode profile. Existing output requires --force.
 Editable output uses R/K/U/P operands and automatic code alignment; default
 disassembly preserves explicit padding bytes. See [assembly](docs/assembly.md).
@@ -53,6 +55,17 @@ hvk-tool --target t6-xbox360 assemble script.hvka --check -o restored.lua
 
 All 1,033 supplied Xbox 360 chunks pass exact codec, assembly, and native
 source recovery/recompilation checks. See [Xbox 360 verification](docs/xbox360.md).
+
+PS4 uses the same commands with `--target t6-ps4`:
+
+~~~text
+hvk-tool --target t6-ps4 decompile compiled.lua --chunk-path ui/example.lua -o recovered.lua
+hvk-tool --target t6-ps4 compile recovered.lua --chunk-path ui/example.lua -o rebuilt.lua
+~~~
+
+All 324 supplied PS4 chunks pass exact binary, raw/editable assembly and native
+source recovery/recompilation checks, and independent C `orbis` compilation.
+See [PS4 verification](docs/ps4.md).
 
 ## Verify
 

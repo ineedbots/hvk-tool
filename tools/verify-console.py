@@ -1,4 +1,4 @@
-"""Independently compile native-recovered Xbox 360 sources with the C oracle."""
+"""Independently compile native-recovered console sources with the C oracle."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -13,6 +13,7 @@ def sha(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target', choices=['t6-xbox360', 't6-ps4'], default='t6-xbox360')
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--native', type=Path, required=True)
     parser.add_argument('--c-compiler', type=Path, required=True)
@@ -21,10 +22,11 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.jobs <= 32:
         parser.error('--jobs must be between 1 and 32')
-    manifest = Path(__file__).resolve().parents[1] / 'tests/fixtures/xbox360/manifest.tsv'
+    fixture, count, platform = ('ps4', 324, 'orbis') if args.target == 't6-ps4' else ('xbox360', 1033, 'xenon')
+    manifest = Path(__file__).resolve().parents[1] / f'tests/fixtures/{fixture}/manifest.tsv'
     rows = [line.split('\t') for line in manifest.read_text().splitlines()[1:]]
-    if len(rows) != 1033:
-        raise ValueError('expected 1033 pinned Xbox 360 inputs')
+    if len(rows) != count:
+        raise ValueError(f'expected {count} pinned {args.target} inputs')
     native, compiler = args.native.resolve(strict=True), args.c_compiler.resolve(strict=True)
     root = args.root.resolve(strict=True)
     output = args.output.resolve()
@@ -43,8 +45,8 @@ def main():
                 raise ValueError('target identity mismatch')
             source = case / 'input.lua'
             commands = [
-                [str(native), '--target', 't6-xbox360', 'decompile', str(target), '--chunk-path', logical, '-o', str(source)],
-                [str(compiler), '-a', '-c', '-mxenon', '--file-prefix-map=input.lua=' + logical, '-o', 'output.lua', 'input.lua'],
+                [str(native), '--target', args.target, 'decompile', str(target), '--chunk-path', logical, '-o', str(source)],
+                [str(compiler), '-a', '-c', '-m' + platform, '--file-prefix-map=input.lua=' + logical, '-o', 'output.lua', 'input.lua'],
             ]
             for number, command in enumerate(commands):
                 process = subprocess.run(command, cwd=case, capture_output=True, timeout=120)
@@ -64,9 +66,9 @@ def main():
         results = list(pool.map(verify, enumerate(rows)))
     if any(sha(path) != identities[key] for key, path in [('native', native), ('c_compiler', compiler), ('manifest', manifest), ('verifier', Path(__file__))]):
         raise RuntimeError('verification tool identity changed during run')
-    report = {'identities': identities, 'commands': ['hvk-tool --target t6-xbox360 decompile', 'hksc -a -c -mxenon --file-prefix-map=input.lua=<logical> -o output.lua input.lua'], 'count': len(results), 'exact': sum(row['status'] == 'exact' for row in results), 'cases': results}
+    report = {'identities': identities, 'target': args.target, 'commands': [f'hvk-tool --target {args.target} decompile', f'hksc -a -c -m{platform} --file-prefix-map=input.lua=<logical> -o output.lua input.lua'], 'count': len(results), 'exact': sum(row['status'] == 'exact' for row in results), 'cases': results}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
-    print(f"{report['exact']}/{report['count']} C compiler outputs match original Xbox 360 bytes")
+    print(f"{report['exact']}/{report['count']} C compiler outputs match {args.target} bytes")
     return int(report['exact'] != report['count'])
 
 

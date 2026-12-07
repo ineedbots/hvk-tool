@@ -12,8 +12,10 @@ hvk-tool decompile compiled.lua --chunk-path ui/example.lua -o recovered.lua
 
 Pass `--target t6-xbox360` for Xbox 360 bytecode. All 1,033 supplied Xbox 360
 chunks pass exact native recovery and independent C recompilation; see
-[Xbox 360 verification](xbox360.md). The exact gate compares bytes using the
-input platform profile.
+[Xbox 360 verification](xbox360.md). All 324 supplied PS4 chunks also pass
+these checks with `--target t6-ps4`; see
+[PS4 verification](ps4.md). The exact gate compares bytes using the input
+platform profile.
 
 The original logical chunk path remains required and must reproduce the main
 function hash. A hash alone cannot uniquely recover the original path.

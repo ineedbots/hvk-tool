@@ -13,8 +13,12 @@ Xbox 360 (Xenon) uses the same layout with byte 6 set to `00`, and all
 multi-byte scalar fields in big-endian order, including instruction words,
 counts, lengths, hashes, float32 bits and UI64 values. Strings and padding
 remain byte sequences. The codec detects and preserves `Chunk.target`;
-unknown headers are rejected. Both profiles use 32-bit fields and float32.
-Other flags/layouts need their own support and tests.
+unknown headers are rejected. PC and Xbox 360 use 32-bit size fields and float32.
+PS4 (Orbis) uses header `1B 4C 75 61 51 0D 01 04 08 04 04 00 00 00`.
+It is little endian with 64-bit size_t fields. Instruction counts, constant string
+lengths and lightuserdata values use size_t; integer fields, type-name lengths,
+instruction words, float32 values and hashes stay 32-bit. All three profiles
+align instruction data to 4 bytes. Other flags/layouts require separate support.
 
 After the header: u32 type count, then ordered entries containing u32 ID,
 u32 byte length and type-name bytes including trailing NUL. The main prototype
@@ -26,7 +30,7 @@ follows. Type entries are preserved rather than regenerated or sorted.
 | Parameters | u32 |
 | Vararg flags | u8 |
 | Max stack size | u32 |
-| Instruction count | u32 |
+| Instruction count | size_t: u32 PC/Xbox 360, u64 PS4 |
 | Alignment | Exact bytes to align absolute stream position to 4 |
 | Code | Count * u32 |
 | Constant count | u32 |
@@ -38,8 +42,8 @@ follows. Type entries are preserved rather than regenerated or sorted.
 Other debug layouts and trailing data are rejected. Exact alignment bytes are
 preserved. The writer rejects stale alignment lengths after structural edits.
 
-Constant tags: 0 nil; 1 boolean plus raw u8; 2 lightuserdata plus u32;
-3 float32 bits plus u32; 4 string plus u32 length and exact NUL-terminated
+Constant tags: 0 nil; 1 boolean plus raw u8; 2 lightuserdata plus size_t;
+3 float32 bits plus u32; 4 string plus size_t length and exact NUL-terminated
 bytes (zero length means null); 11 UI64 plus u64.
 Duplicates, signed zero, NaN payloads and arbitrary string bytes survive.
 

@@ -32,9 +32,27 @@ impl<'a> Reader<'a> {
     fn u32(&mut self) -> Result<u32> {
         let bytes = self.take(4)?.try_into().unwrap();
         Ok(match self.target {
-            Target::Pc => u32::from_le_bytes(bytes),
+            Target::Pc | Target::Ps4 => u32::from_le_bytes(bytes),
             Target::Xbox360 => u32::from_be_bytes(bytes),
         })
+    }
+    fn size(&mut self) -> Result<u64> {
+        if self.target == Target::Ps4 {
+            Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        } else {
+            Ok(u64::from(self.u32()?))
+        }
+    }
+    fn size_count(&mut self, minimum_width: usize) -> Result<usize> {
+        let at = self.pos;
+        let n = self.size()?;
+        if n > i32::MAX as u64 || n > ((self.bytes.len() - self.pos) / minimum_width) as u64 {
+            return Err(Error::at(
+                at,
+                "size count exceeds remaining input or signed 32-bit range",
+            ));
+        }
+        Ok(n as usize)
     }
     fn count(&mut self, minimum_width: usize) -> Result<usize> {
         let at = self.pos;
@@ -47,8 +65,12 @@ impl<'a> Reader<'a> {
         }
         Ok(n)
     }
-    fn string(&mut self) -> Result<Option<Vec<u8>>> {
-        let n = self.count(1)?;
+    fn string(&mut self, type_name: bool) -> Result<Option<Vec<u8>>> {
+        let n = if type_name {
+            self.count(1)?
+        } else {
+            self.size_count(1)?
+        };
         if n == 0 {
             return Ok(None);
         }
@@ -73,7 +95,7 @@ impl<'a> Reader<'a> {
                 "invalid prototype register metadata",
             ));
         }
-        let n = self.count(4)?;
+        let n = self.size_count(4)?;
         self.charge(n)?;
         let code_padding = self.take((4 - self.pos % 4) % 4)?.to_vec();
         let mut code = Vec::with_capacity(n);
@@ -88,13 +110,13 @@ impl<'a> Reader<'a> {
             let value = match self.byte()? {
                 0 => Constant::Nil,
                 1 => Constant::Boolean(self.byte()?),
-                2 => Constant::LightUserData(self.u32()?),
+                2 => Constant::LightUserData(self.size()?),
                 3 => Constant::Number(self.u32()?),
-                4 => Constant::String(self.string()?),
+                4 => Constant::String(self.string(false)?),
                 11 => {
                     let bytes = self.take(8)?.try_into().unwrap();
                     Constant::Ui64(match self.target {
-                        Target::Pc => u64::from_le_bytes(bytes),
+                        Target::Pc | Target::Ps4 => u64::from_le_bytes(bytes),
                         Target::Xbox360 => u64::from_be_bytes(bytes),
                     })
                 }
@@ -148,6 +170,8 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
         Target::Pc
     } else if header == Target::Xbox360.header() {
         Target::Xbox360
+    } else if header == Target::Ps4.header() {
+        Target::Ps4
     } else {
         return Err(Error::at(0, "unsupported T6 header"));
     };
@@ -157,7 +181,7 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
     for _ in 0..n {
         let id = r.u32()?;
         let name = r
-            .string()?
+            .string(true)?
             .ok_or_else(|| Error::at(r.pos, "empty type name"))?;
         types.push(TypeEntry { id, name });
     }
@@ -199,9 +223,16 @@ impl Writer {
     }
     fn u32(&mut self, x: u32) -> Result<()> {
         self.put(&match self.target {
-            Target::Pc => x.to_le_bytes(),
+            Target::Pc | Target::Ps4 => x.to_le_bytes(),
             Target::Xbox360 => x.to_be_bytes(),
         })
+    }
+    fn size(&mut self, n: u64) -> Result<()> {
+        if self.target == Target::Ps4 {
+            self.put(&n.to_le_bytes())
+        } else {
+            self.u32(u32::try_from(n).map_err(|_| Error::new("size exceeds 32-bit target width"))?)
+        }
     }
     fn count(&mut self, n: usize) -> Result<()> {
         if n > i32::MAX as usize {
@@ -209,7 +240,7 @@ impl Writer {
         }
         self.u32(n as u32)
     }
-    fn string(&mut self, bytes: Option<&[u8]>) -> Result<()> {
+    fn string(&mut self, bytes: Option<&[u8]>, type_name: bool) -> Result<()> {
         if bytes.is_some_and(|bytes| bytes.is_empty()) {
             return Err(Error::new(
                 "use None for a null string; non-null strings include a NUL terminator",
@@ -219,7 +250,11 @@ impl Writer {
         if !bytes.is_empty() && bytes.last() != Some(&0) {
             return Err(Error::new("string lacks NUL terminator"));
         }
-        self.count(bytes.len())?;
+        if type_name {
+            self.count(bytes.len())?;
+        } else {
+            self.size(bytes.len() as u64)?;
+        }
         self.put(bytes)
     }
     fn prototype(&mut self, p: &Prototype, depth: usize) -> Result<()> {
@@ -235,7 +270,7 @@ impl Writer {
         self.u32(p.parameters)?;
         self.byte(p.vararg)?;
         self.u32(p.max_stack)?;
-        self.count(p.code.len())?;
+        self.size(p.code.len() as u64)?;
         self.charge(p.code.len())?;
         let padding = (4 - self.bytes.len() % 4) % 4;
         if !auto_padding && p.code_padding.len() != padding {
@@ -263,7 +298,7 @@ impl Writer {
                 }
                 Constant::LightUserData(x) => {
                     self.byte(2)?;
-                    self.u32(*x)?;
+                    self.size(*x)?;
                 }
                 Constant::Number(x) => {
                     self.byte(3)?;
@@ -271,12 +306,12 @@ impl Writer {
                 }
                 Constant::String(x) => {
                     self.byte(4)?;
-                    self.string(x.as_deref())?;
+                    self.string(x.as_deref(), false)?;
                 }
                 Constant::Ui64(x) => {
                     self.byte(11)?;
                     self.put(&match self.target {
-                        Target::Pc => x.to_le_bytes(),
+                        Target::Pc | Target::Ps4 => x.to_le_bytes(),
                         Target::Xbox360 => x.to_be_bytes(),
                     })?;
                 }
@@ -321,7 +356,7 @@ pub(crate) fn write_with_auto_padding(
             return Err(Error::new("empty type name"));
         }
         w.u32(t.id)?;
-        w.string(Some(&t.name))?;
+        w.string(Some(&t.name), true)?;
     }
     w.prototype(&chunk.main, 0)?;
     Ok(w.bytes)

@@ -1,4 +1,4 @@
-//! Native T6 PC compilation entry point and serialized layout.
+//! Native T6 compilation entry point and serialized layout.
 //! Unsupported syntax fails before any bytecode is returned.
 use super::{
     parser::{self},
@@ -104,22 +104,15 @@ pub fn compile_with_options(
     chunk_path: &str,
     integer_literals: bool,
 ) -> Result<Chunk> {
-    let identity = hash::source_identity(chunk_path)?;
-    let tree = parser::parse(source, integer_literals)?;
-    scope::analyze(&tree)?;
-    let mut main = super::engine::Engine::main(&tree, identity)?;
-    super::optimize::specialize(&mut main)?;
-    let types = canonical_types();
-    let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
-    layout(&mut main, &mut position);
-    Ok(Chunk {
-        target: crate::bytecode::Target::Pc,
-        types,
-        main,
-    })
+    compile_for_target(
+        source,
+        chunk_path,
+        integer_literals,
+        crate::bytecode::Target::Pc,
+    )
 }
-fn layout(p: &mut Prototype, position: &mut usize) {
-    *position += 17;
+fn layout(p: &mut Prototype, position: &mut usize, target: crate::bytecode::Target) {
+    *position += 13 + target.size_width();
     let n = (4 - *position % 4) % 4;
     p.code_padding = vec![b'_'; n];
     *position += n + p.code.len() * 4 + 4;
@@ -127,15 +120,16 @@ fn layout(p: &mut Prototype, position: &mut usize) {
         *position += 1 + match c {
             Constant::Nil => 0,
             Constant::Boolean(_) => 1,
-            Constant::LightUserData(_) | Constant::Number(_) => 4,
-            Constant::String(s) => 4 + s.as_ref().map_or(0, Vec::len),
+            Constant::LightUserData(_) => target.size_width(),
+            Constant::Number(_) => 4,
+            Constant::String(s) => target.size_width() + s.as_ref().map_or(0, Vec::len),
             Constant::Ui64(_) => 8,
         };
     }
     *position += if p.hash.is_some() { 8 } else { 4 };
     *position += 4;
     for child in &mut p.children {
-        layout(child, position);
+        layout(child, position, target);
     }
 }
 fn canonical_types() -> Vec<TypeEntry> {
@@ -167,15 +161,25 @@ fn canonical_types() -> Vec<TypeEntry> {
     .collect()
 }
 
-/// Compile for a T6 platform. PC and Xbox 360 share code generation and float32
-/// constants; the selected profile controls serialized scalar byte order.
+/// Compile for a T6 platform with float32 numbers. The selected profile controls
+/// scalar byte order, size_t fields and the accepted lightuserdata width.
 pub fn compile_for_target(
     source: &[u8],
     chunk_path: &str,
     integer_literals: bool,
     target: crate::bytecode::Target,
 ) -> Result<Chunk> {
-    let mut chunk = compile_with_options(source, chunk_path, integer_literals)?;
-    chunk.target = target;
-    Ok(chunk)
+    let identity = hash::source_identity(chunk_path)?;
+    let tree = parser::parse_for_target(source, integer_literals, target)?;
+    scope::analyze(&tree)?;
+    let mut main = super::engine::Engine::main(&tree, identity)?;
+    super::optimize::specialize(&mut main)?;
+    let types = canonical_types();
+    let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
+    layout(&mut main, &mut position, target);
+    Ok(Chunk {
+        target,
+        types,
+        main,
+    })
 }

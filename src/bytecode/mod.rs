@@ -1,4 +1,4 @@
-//! Stripped T6 PC and Xbox 360 format 13; see docs/bytecode.md.
+//! Stripped T6 PC, Xbox 360 and PS4 format 13; see docs/bytecode.md.
 mod codec;
 pub mod compare;
 pub mod opcode;
@@ -23,7 +23,7 @@ pub enum Constant {
     Nil,
     /// Preserve the serialized byte, rather than normalizing nonzero to true.
     Boolean(u8),
-    LightUserData(u32),
+    LightUserData(u64),
     /// IEEE-754 float32 bits; no host float conversion on the I/O path.
     Number(u32),
     /// None is a zero-length serialized string; Some includes its trailing NUL.
@@ -57,12 +57,14 @@ pub enum Target {
     #[default]
     Pc,
     Xbox360,
+    Ps4,
 }
 impl Target {
     pub fn name(self) -> &'static str {
         match self {
             Self::Pc => "t6-pc",
             Self::Xbox360 => "t6-xbox360",
+            Self::Ps4 => "t6-ps4",
         }
     }
     pub fn header(self) -> [u8; 14] {
@@ -70,12 +72,19 @@ impl Target {
         if self == Self::Xbox360 {
             header[6] = 0;
         }
+        if self == Self::Ps4 {
+            header[8] = 8;
+        }
         header
+    }
+    pub fn size_width(self) -> usize {
+        if self == Self::Ps4 { 8 } else { 4 }
     }
     pub fn parse(name: &str) -> crate::Result<Self> {
         match name {
             "t6-pc" => Ok(Self::Pc),
             "t6-xbox360" => Ok(Self::Xbox360),
+            "t6-ps4" => Ok(Self::Ps4),
             _ => Err(crate::Error::new("unsupported T6 target")),
         }
     }

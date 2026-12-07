@@ -117,9 +117,9 @@ tokens before comments. Binary model budgets are applied before output.
 
 ## Platform profiles
 
-The first directive is `.hvk 1 t6-pc` or `.hvk 1 t6-xbox360`.
+The first directive is `.hvk 1 t6-pc`, `.hvk 1 t6-xbox360`, or `.hvk 1 t6-ps4`.
 Disassembly preserves the input profile. Assembly uses that profile for scalar
 byte order; numeric instruction operands and hexadecimal constant bit patterns
 have identical meanings on both platforms. Pass `--target t6-xbox360` to the
-CLI for Xbox 360 operations. An input/assembly profile that disagrees with the
+CLI for Xbox 360 operations, or `--target t6-ps4` for PS4. An input/assembly profile that disagrees with the
 selected target is rejected before publishing output.

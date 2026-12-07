@@ -28,7 +28,7 @@ fn float32_bits_and_decimal_validation() {
 fn t6_integer_suffixes_and_target_width() {
     assert_eq!(
         parse(b"0xffffffffhi", true).unwrap(),
-        Constant::LightUserData(u32::MAX)
+        Constant::LightUserData(u64::from(u32::MAX))
     );
     assert_eq!(
         parse(b"0x123456789abcdef0HL", true).unwrap(),

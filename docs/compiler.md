@@ -13,9 +13,10 @@ added once. Current logical identities are ASCII. Existing output requires
 T6 PC is the default: stripped format 13, little endian, 32-bit integer/
 address fields, float32 numbers. `--target t6-xbox360` selects the big-endian
 Xbox 360 profile with the same field widths and float32 code generation.
+`--target t6-ps4` selects little endian with 64-bit size/address fields.
 There is no host-size-dependent default.
 Optional --integer-literals enables the reference's hi/hl hexadecimal suffixes;
-hi values must fit the PC address width and hl values must have four low zero
+hi values must fit the selected target address width and hl values must have four low zero
 bits. Ordinary numbers use binary64 parsing followed by float32 narrowing,
 matching the reference's strtod assignment. Hex integer significands are rounded
 to binary64 explicitly before narrowing, including large significands.
@@ -60,7 +61,7 @@ Set HVK_HKSC to the pinned reference executable to run C comparisons. Generated
 golden sources/binaries are ignored artifacts, not runtime dependencies.
 Set HVK_GOLDEN_DIR to their directory to verify the same output on another host.
 
-The configured stripped T6 PC and Xbox 360 profiles are implemented.
-Other consoles and games, structure extensions, T7 operators, debug/profiling bytecode and
-non-ASCII logical identities are outside the current profile. See status.md
+The configured stripped T6 PC, Xbox 360 and PS4 profiles are implemented.
+Other consoles and games, structure extensions, T7 operators, debug/profiling
+bytecode and non-ASCII logical identities are outside the current profile. See status.md
 for explicit resource limits and measured corpus coverage.

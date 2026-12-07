@@ -1,10 +1,17 @@
-//! Target-independent numeral conversion for the initial T6 PC compiler.
+//! Float32 numeral conversion and target-width integer literal checks.
 use crate::bytecode::Constant;
 use crate::{Error, Result};
 
 /// Parse an unsigned numeral token. Unary minus belongs to expression parsing.
 /// Integer literal extensions must be explicitly enabled, like reference -L.
 pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
+    parse_for_target(bytes, integer_literals, crate::bytecode::Target::Pc)
+}
+pub fn parse_for_target(
+    bytes: &[u8],
+    integer_literals: bool,
+    target: crate::bytecode::Target,
+) -> Result<Constant> {
     let s = std::str::from_utf8(bytes).map_err(|_| Error::new("non-ASCII numeral"))?;
     if !s.is_ascii() || s.is_empty() {
         return Err(Error::new("malformed number"));
@@ -30,8 +37,11 @@ pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
                     .saturating_add(u64::from((b as char).to_digit(16).unwrap()));
             }
             return if suffix == "hi" {
-                let value = u32::try_from(value)
-                    .map_err(|_| Error::new("integer literal too large for T6 PC lightuserdata"))?;
+                if target.size_width() == 4 && value > u64::from(u32::MAX) {
+                    return Err(Error::new(
+                        "integer literal too large for 32-bit lightuserdata",
+                    ));
+                }
                 Ok(Constant::LightUserData(value))
             } else if value & 15 != 0 {
                 Err(Error::new("60-bit literal must have lowest 4 bits zero"))
