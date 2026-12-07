@@ -18,10 +18,9 @@ engine across those 369 chunks; native source recovery currently passes 1,170/1,
 in the expanded PC dump,
 including the private scoreboard target.
 
-All 309 [generated stress inputs](docs/compiler-coverage.md) also pass exact
-decompiler round trips, with recovered sources independently checked by the C
-compiler and patched HavokScript DLL. Broader golden cases still expose known
-limitations; see [decompiler status](docs/decompiler.md).
+All 309 [generated stress inputs](docs/compiler-coverage.md) and all 144 C golden
+chunks also pass exact decompiler round trips. See [decompiler status](docs/decompiler.md)
+for independent compiler checks and the limits of this measured corpus.
 
 ## Build and use
 

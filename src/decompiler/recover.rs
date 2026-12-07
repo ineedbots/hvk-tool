@@ -63,11 +63,12 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Res
         identity: identity.into(),
         anon_hash: crate::hash::function_hash(identity, None),
         work: super::analysis::MAX_WORK,
+        value_depth: 0,
         used_names: BTreeSet::new(),
     };
     collect_globals(p, &mut context.globals)?;
     context.used_names = context.globals.clone();
-    let main = recover_function(p, analysis, vec![], &mut context)?;
+    let mut main = recover_function(p, analysis, vec![], &mut context)?;
     names::solve(
         &mut context.variables,
         identity,
@@ -75,6 +76,7 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Res
         &context.globals,
         &mut context.work,
     )?;
+    resolve_method_statements(&mut main.body, &mut context, 0)?;
     Ok(Program {
         variables: context.variables,
         main,
@@ -91,6 +93,7 @@ struct Context {
     identity: String,
     anon_hash: u32,
     work: usize,
+    value_depth: usize,
     used_names: BTreeSet<String>,
 }
 
@@ -365,10 +368,19 @@ impl Engine<'_, '_> {
         }
         while pc < end {
             self.charge(self.analysis.predecessors[pc].len() + 1)?;
+            // A break from a nested loop may be threaded through this while's
+            // closing jump. It is another edge to the active header, not a
+            // second loop beginning at the same instruction.
+            let active_while = self.loop_exit == Some(self.block_end)
+                && self.block_end > 1
+                && !self.analysis.code[self.block_end - 2].is_test()
+                && self.jump_target(self.block_end - 1).ok() == Some(pc);
             let back = self.analysis.predecessors[pc]
                 .iter()
                 .copied()
-                .filter(|&q| q >= pc && q < end && self.jump_target(q).ok() == Some(pc))
+                .filter(|&q| {
+                    !active_while && q >= pc && q < end && self.jump_target(q).ok() == Some(pc)
+                })
                 .max();
             if let Some(back) = back {
                 pc = self.backward_loop(pc, back, depth).map_err(|err| {
@@ -389,7 +401,12 @@ impl Engine<'_, '_> {
                 } else {
                     None
                 };
-            let next = if let Some(after) = value_end {
+            let stores = if value_end.is_none() {
+                self.store_group(pc, end)?
+            } else {
+                None
+            };
+            let next = if let Some(after) = value_end.or(stores) {
                 Ok(after)
             } else if self.analysis.code[pc].op == Op::Jump && self.generic_target(pc).is_some() {
                 self.generic_for(pc, end, depth)
@@ -442,6 +459,95 @@ impl Engine<'_, '_> {
         Ok(child.statements)
     }
 
+    fn store_group(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+        // A constant last RHS can be encoded directly in a table store. Earlier
+        // values occupy descending temporary registers; LHS addresses precede
+        // them and must be evaluated in the original left-to-right order.
+        let source = |i: Instruction| match i.op {
+            Op::Move if usize::from(i.a) < self.locals.len() => Some(Some(i.b)),
+            Op::SetGlobal | Op::SetUpvalue => Some(Some(i.a)),
+            Op::SetField | Op::SetTable if !self.tables.contains_key(&i.a) => {
+                Some((i.c < 256).then_some(i.c))
+            }
+            _ => None,
+        };
+        let mut high = None;
+        let mut registers = 0;
+        let mut stores = vec![];
+        let mut cursor = pc;
+        while cursor < end {
+            let instruction = self.analysis.code[cursor];
+            let Some(value) = source(instruction) else {
+                break;
+            };
+            if let Some(register) = value {
+                if high.is_some_and(|high| usize::from(register) + registers != usize::from(high))
+                    || !self.pending.get(&register).is_some_and(|p| {
+                        !p.open && p.method.is_none() && !matches!(p.expression, Expr::Function(_))
+                    })
+                {
+                    break;
+                }
+                high.get_or_insert(register);
+                registers += 1;
+            } else if high.is_some() {
+                break;
+            }
+            stores.push((instruction, value));
+            cursor = self.analysis.next(cursor);
+        }
+        self.charge(stores.len() + 1)?;
+        let Some(high) = high else {
+            return Ok(None);
+        };
+        let mut last = high;
+        while let Some(pending) = self.pending.get(&(last + 1)) {
+            if pending.open || self.analysis.use_count(pending.start, last + 1) != 0 {
+                break;
+            }
+            last += 1;
+        }
+        if stores.len() < 2 && last == high {
+            return Ok(None);
+        }
+        let mut values = vec![];
+        for &(store, register) in stores.iter().rev() {
+            values.push(if let Some(register) = register {
+                self.take(register)?.truncated()
+            } else {
+                self.constant(u32::from(store.c - 256))?
+            });
+        }
+        if last == high && stores[0].1.is_some() {
+            while values.len() > 1 && values.last() == Some(&Expr::Nil) {
+                values.pop();
+            }
+        }
+        for register in high + 1..=last {
+            values.push(self.take(register)?.truncated());
+        }
+        let mut targets = vec![];
+        for (store, _) in stores.into_iter().rev() {
+            targets.push(match store.op {
+                Op::Move => Expr::Local(self.locals[usize::from(store.a)]),
+                Op::SetGlobal => Expr::Global(self.name(store.bx)?),
+                Op::SetUpvalue => Expr::Upvalue(self.upvalues[usize::from(store.b)]),
+                Op::SetField | Op::SetTable => {
+                    let key = if store.op == Op::SetField {
+                        self.constant(u32::from(store.b))?
+                    } else {
+                        self.rk(store.b)?.expression
+                    };
+                    let object = self.take(store.a)?.expression;
+                    Expr::Index(Box::new(object), Box::new(key))
+                }
+                _ => unreachable!(),
+            });
+        }
+        self.statement(Statement::Assign { targets, values })?;
+        Ok(Some(cursor))
+    }
+
     fn backward_loop(&mut self, header: usize, back: usize, depth: usize) -> Result<usize> {
         self.promote_all()?;
         let repeat = back > header && self.analysis.code[back - 1].is_test();
@@ -477,6 +583,13 @@ impl Engine<'_, '_> {
                     let Some(test) = child.condition_test(cursor, back)? else {
                         break;
                     };
+                    if (cursor..test).any(|q| {
+                        child.analysis.writes[q]
+                            .iter()
+                            .any(|&r| usize::from(r) < child.block_start_locals)
+                    }) {
+                        break;
+                    }
                     chain.push(test);
                     cursor = test + 2;
                 }
@@ -519,7 +632,39 @@ impl Engine<'_, '_> {
             }
             let mut cursor = header;
             let mut nodes = vec![];
+            let first_test = tests[0];
             for test in tests {
+                if cursor > first_test {
+                    for q in cursor..test {
+                        child.charge(1)?;
+                        child.charge(first_test - header)?;
+                        if let Some(&register) = child.analysis.writes[q].iter().min()
+                            && usize::from(register) >= child.block_start_locals
+                            && let Some(definition) = (header..first_test)
+                                .rev()
+                                .find(|&p| child.analysis.writes[p].contains(&register))
+                            && child.analysis.use_count(definition, register) == 0
+                        {
+                            if child.pending.contains_key(&register) {
+                                child.promote(register)?;
+                            }
+                            if let Some(index) = child
+                                .declarations
+                                .iter()
+                                .filter(|(id, _)| child.context.variables[*id].register >= register)
+                                .map(|(_, at)| *at)
+                                .min()
+                            {
+                                let body = child.statements.split_off(index);
+                                child.statements.push(Statement::Do(body));
+                                child.locals.truncate(usize::from(register));
+                                child.declarations.retain(|(id, at)| {
+                                    child.context.variables[*id].register < register && *at < index
+                                });
+                            }
+                        }
+                    }
+                }
                 child.block(cursor, test, depth + 1)?;
                 let right = child.condition_expr(test)?;
                 let target = child.jump_target(test + 1)?;
@@ -894,6 +1039,21 @@ impl Engine<'_, '_> {
         }
         let (condition, then_start, mut false_start) = self.statement_condition(pc, end)?;
         self.promote_all()?;
+        if self.analysis.code[pc].op == Op::Jump {
+            // Consecutive constant-false blocks can share their final jump
+            // target after threading. Their physical jump headers still mark
+            // separate local scopes, including unreachable captured locals.
+            for next in then_start..false_start {
+                self.charge(1)?;
+                if self.analysis.code[next].op == Op::Jump
+                    && (next == 0 || !self.analysis.code[next - 1].is_test())
+                    && self.jump_target(next)? == false_start
+                {
+                    false_start = next;
+                    break;
+                }
+            }
+        }
         // A false exit may be threaded through an `else break` jump. The
         // preceding escape still marks the physical end of the then branch.
         for q in then_start..false_start.saturating_sub(1) {
@@ -917,10 +1077,11 @@ impl Engine<'_, '_> {
             && self.analysis.code[false_start - 1].op == Op::Jump
             && !self.analysis.code[false_start - 2].is_test()
             && !self.is_loop_exit(false_start - 1)?
-            && self.jump_target(false_start - 1)? >= false_start
+            && (self.jump_target(false_start - 1)? >= false_start
+                || self.jump_chain_contains(end, self.jump_target(false_start - 1)?)?)
         {
             after = self.jump_target(false_start - 1)?;
-            if after > end && self.jump_chain_contains(end, after)? {
+            if (after < false_start || after > end) && self.jump_chain_contains(end, after)? {
                 after = end;
             }
             if after < false_start || after > end {
@@ -1031,6 +1192,16 @@ impl Engine<'_, '_> {
     }
 
     fn try_value(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+        if self.context.value_depth >= MAX_DEPTH {
+            return Err(Error::new("value reconstruction nesting limit exceeded"));
+        }
+        self.context.value_depth += 1;
+        let result = self.try_value_inner(pc, end);
+        self.context.value_depth -= 1;
+        result
+    }
+
+    fn try_value_inner(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
         let first = self.analysis.code[pc];
         let jp = if first.op == Op::Jump { pc } else { pc + 1 };
         let mut final_pc = self.jump_target(jp)?;
@@ -1097,10 +1268,18 @@ impl Engine<'_, '_> {
             (yes.a, final_pc - 2)
         } else {
             let writes = &self.analysis.writes[final_pc - 1];
-            if writes.len() != 1 {
+            let last = self.analysis.code[final_pc - 1];
+            if matches!(last.op, Op::SetList | Op::SetField | Op::SetTable)
+                && self.analysis.code[pc..final_pc]
+                    .iter()
+                    .any(|i| i.op == Op::NewTable && i.a == last.a)
+            {
+                (last.a, final_pc)
+            } else if writes.len() != 1 {
                 return Ok(None);
+            } else {
+                (*writes.first().unwrap(), final_pc)
             }
-            (*writes.first().unwrap(), final_pc)
         };
         if (first.op == Op::TestSet && first.a != register)
             || (usize::from(register) < self.locals.len()
@@ -1119,6 +1298,53 @@ impl Engine<'_, '_> {
                     .any(|i| i.op == Op::TestSet && i.a == register))
         {
             return Ok(None);
+        }
+        if first.op == Op::TestSet
+            && first.b + 1 == register
+            && let (Some(prefix), Some(excess)) =
+                (self.pending.get(&first.b), self.pending.get(&register))
+            && excess.uses == 0
+            && prefix.statement == excess.statement
+            && !matches!(prefix.expression, Expr::Function(_))
+        {
+            let excess = self.pending.remove(&register).unwrap();
+            self.promote(first.b)?;
+            if let Some(Statement::Local { values, .. }) = self.statements.last_mut() {
+                values.push(excess.expression);
+            } else {
+                return Err(Error::new("discarded initializer has no local declaration"));
+            }
+        }
+        if let Some(previous) = self.pending.get(&register)
+            && self.analysis.code[pc..leaf_end]
+                .iter()
+                .any(|i| i.op == Op::TestSet && i.a == register)
+        {
+            let start = previous.start;
+            let top = self
+                .pending
+                .iter()
+                .filter(|(_, p)| p.start <= start)
+                .map(|(&r, _)| r)
+                .max()
+                .unwrap();
+            self.promote(top)?;
+        }
+        if first.op == Op::TestSet
+            && usize::from(register) < self.locals.len()
+            && let Some((&top, _)) = self.pending.range(..first.b).next_back()
+        {
+            self.promote(top)?;
+        }
+        if labels
+            && matches!(first.op, Op::Eq | Op::Lt | Op::Le)
+            && let Some(top) = self.analysis.reads[pc]
+                .iter()
+                .copied()
+                .filter(|r| self.pending.get(r).is_some_and(|p| p.uses > 1))
+                .max()
+        {
+            self.promote(top)?;
         }
         {
             let certain = labels || first.op == Op::TestSet;
@@ -1201,6 +1427,14 @@ impl Engine<'_, '_> {
                     break;
                 }
                 let i = self.analysis.code[q];
+                if q > pc
+                    && i.is_test()
+                    && self.tables.contains_key(&register)
+                    && let Some(next) = self.try_value(q, leaf_end)?
+                {
+                    q = next;
+                    continue;
+                }
                 if i.op == Op::Jump && q == start {
                     let target = self.jump_target(q)?;
                     let jump = if labels && target == final_pc - 1 {
@@ -1295,7 +1529,9 @@ impl Engine<'_, '_> {
                         | Op::SetField
                         | Op::SetTable
                         | Op::SetList
-                ) || (i.op == Op::Call && i.c == 1)
+                ) && !(matches!(i.op, Op::SetList | Op::SetField | Op::SetTable)
+                    && self.tables.contains_key(&i.a))
+                    || (i.op == Op::Call && i.c == 1)
                     || (i.op == Op::LoadBool && i.c != 0)
                 {
                     return Err(Error::new("statement in value"));
@@ -1478,7 +1714,29 @@ impl Engine<'_, '_> {
         } else {
             let right = self.rk(i.c)?;
             let left = self.rk(i.b)?;
+            let mut constant_precedes_expression = i.b >= 256
+                && right.pending.as_ref().is_some_and(|pending| {
+                    self.analysis.code[pending.start..pc]
+                        .iter()
+                        .any(|instruction| {
+                            instruction_constants(*instruction)
+                                .into_iter()
+                                .any(|index| index > u32::from(i.b - 256))
+                        })
+                });
+            if constant_precedes_expression {
+                let start = right.pending.as_ref().unwrap().start;
+                for q in 0..start {
+                    self.charge(1)?;
+                    if instruction_constants(self.analysis.code[q]).contains(&u32::from(i.b - 256))
+                    {
+                        constant_precedes_expression = false;
+                        break;
+                    }
+                }
+            }
             let swap = i.op != Op::Eq
+                && !constant_precedes_expression
                 && ((i.b >= 256 && i.c < 256)
                     || (left.pending.is_some()
                         && right.pending.is_some()
@@ -1561,7 +1819,11 @@ impl Engine<'_, '_> {
             .constraints
             .entry(variable)
             .or_default()
-            .push(Constraint { suffix, target });
+            .push(Constraint {
+                suffix,
+                target,
+                method_suffix: None,
+            });
     }
     fn assign(&mut self, target: Expr, value: Expr) -> Result<()> {
         if let Expr::Function(function) = &value
@@ -1627,7 +1889,22 @@ impl Engine<'_, '_> {
                     param.fixed = true;
                 }
             } else {
-                self.constraint(variable.unwrap(), dotted, hash);
+                let method_suffix = if !function.parameters.is_empty() {
+                    dotted
+                        .rsplit_once('.')
+                        .map(|(head, tail)| format!("{head}:{tail}"))
+                } else {
+                    None
+                };
+                self.context
+                    .constraints
+                    .entry(variable.unwrap())
+                    .or_default()
+                    .push(Constraint {
+                        suffix: dotted,
+                        target: hash,
+                        method_suffix,
+                    });
             }
             return self.statement(Statement::Function {
                 target,
@@ -1803,7 +2080,23 @@ impl Engine<'_, '_> {
                 uses: self.analysis.use_count(pc, register),
             },
         );
+        let following = self.analysis.code.get(self.analysis.next(pc));
+        let excess_rhs = self.analysis.use_count(pc, register) == 0
+            && following.is_some_and(|next| {
+                let source = match next.op {
+                    Op::Move if usize::from(next.a) < self.locals.len() => Some(next.b),
+                    Op::SetGlobal | Op::SetUpvalue => Some(next.a),
+                    Op::SetField | Op::SetTable
+                        if next.c < 256 && !self.tables.contains_key(&next.a) =>
+                    {
+                        Some(next.c)
+                    }
+                    _ => None,
+                };
+                source.is_some_and(|source| source < register && self.pending.contains_key(&source))
+            });
         if !self.value_mode
+            && !excess_rhs
             && self.analysis.use_count(pc, register) != 1
             && !self
                 .analysis
@@ -1944,6 +2237,7 @@ impl Engine<'_, '_> {
                 Op::GetTable | Op::SelfOp => r == i.c && constant,
                 Op::Unm => matches!(p.expression, Expr::Number(_)),
                 Op::Not => constant || matches!(p.expression, Expr::Unary(Unary::Not, _)),
+                Op::Test => constant && !self.value_mode,
                 _ => false,
             };
             if self.pending.keys().any(|&u| u > r && !reads.contains(&u))
@@ -1966,6 +2260,7 @@ impl Engine<'_, '_> {
         use Op::*;
         let i = self.analysis.code[pc];
         let next = self.analysis.next(pc);
+        self.implicit_scope_end(pc)?;
         let tables: Vec<_> = self.tables.keys().copied().collect();
         for register in tables {
             let item = matches!(i.op, SetField | SetTable | SetList) && i.a == register;
@@ -2236,10 +2531,50 @@ impl Engine<'_, '_> {
             Vararg => match i.b {
                 0 => self.push(i.a, Expr::Vararg, pc, pc, false, true)?,
                 2 => self.push(i.a, Expr::Vararg, pc, pc, true, false)?,
-                n if n > 2 => self.group(i.a, n - 1, Expr::Vararg)?,
+                n if n > 2 => {
+                    let count = n - 1;
+                    let mut cursor = next;
+                    let mut targets = vec![];
+                    for register in (i.a..i.a + count).rev() {
+                        let Some(store) = self.analysis.code.get(cursor) else {
+                            break;
+                        };
+                        if store.op != Move || store.b != register || store.a >= i.a {
+                            break;
+                        }
+                        targets.push(store.a);
+                        cursor = self.analysis.next(cursor);
+                    }
+                    if targets.len() == usize::from(count) {
+                        if i.a > 0 {
+                            self.promote(i.a - 1)?;
+                        }
+                        if self.locals.len() == usize::from(i.a) {
+                            let targets = targets
+                                .into_iter()
+                                .rev()
+                                .map(|r| Expr::Local(self.locals[usize::from(r)]))
+                                .collect();
+                            self.statement(Statement::Assign {
+                                targets,
+                                values: vec![Expr::Vararg],
+                            })?;
+                            return Ok(cursor);
+                        }
+                    }
+                    self.group(i.a, count, Expr::Vararg)?;
+                }
                 _ => return Err(Error::new("zero-result VARARG recovery is not implemented")),
             },
             Return => {
+                if i.b == 2
+                    && self.pending.get(&i.a).is_some_and(|p| {
+                        matches!(p.expression, Expr::Local(_))
+                            && self.analysis.code[p.start].op == Op::Move
+                    })
+                {
+                    self.promote(i.a)?;
+                }
                 self.prepare(pc, None)?;
                 let mut values = vec![];
                 if i.b != 1 {
@@ -2274,6 +2609,52 @@ impl Engine<'_, '_> {
         Ok(next)
     }
 
+    fn implicit_scope_end(&mut self, pc: usize) -> Result<()> {
+        if !self.pending.is_empty() {
+            return Ok(());
+        }
+        let Some(&register) = self.analysis.writes[pc].iter().min() else {
+            return Ok(());
+        };
+        let base = usize::from(register);
+        if base < self.block_start_locals || base >= self.locals.len() {
+            return Ok(());
+        }
+        let mut cursor = self.analysis.next(pc);
+        while cursor < self.block_end {
+            self.charge(1)?;
+            let instruction = self.analysis.code[cursor];
+            if self.analysis.reads[cursor].contains(&register) {
+                if matches!(instruction.op, Op::Call | Op::TailCall) && instruction.a == register {
+                    let Some(index) = self
+                        .declarations
+                        .iter()
+                        .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
+                        .map(|(_, at)| *at)
+                        .min()
+                    else {
+                        return Ok(());
+                    };
+                    let body = self.statements.split_off(index);
+                    self.statements.push(Statement::Do(body));
+                    self.locals.truncate(base);
+                    self.declarations.retain(|(id, at)| {
+                        usize::from(self.context.variables[*id].register) < base && *at < index
+                    });
+                }
+                break;
+            }
+            if self.analysis.writes[cursor].contains(&register)
+                || instruction.is_test()
+                || matches!(instruction.op, Op::Jump | Op::Return | Op::TailCall)
+            {
+                break;
+            }
+            cursor = self.analysis.next(cursor);
+        }
+        Ok(())
+    }
+
     fn parallel_assignment(&mut self, next: usize) -> Result<()> {
         // The compiler saves overlapping LHS addresses and RHS locals in
         // temporary registers, then stores targets right to left. Those
@@ -2291,25 +2672,41 @@ impl Engine<'_, '_> {
         }
         let mut declarations = start;
         let mut aliases = BTreeMap::new();
+        let target_floor = self.statements[start..]
+            .iter()
+            .filter_map(|s| match s {
+                Statement::Assign { targets, .. } => match targets[0] {
+                    Expr::Local(id) => Some(usize::from(self.context.variables[id].register) + 1),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
         while declarations > 0 {
             self.charge(1)?;
             let Statement::Local { variables, values } = &self.statements[declarations - 1] else {
                 break;
             };
-            if variables.len() != 1 || values.len() != 1 {
+            if variables.len() != 1 || values.len() > 1 {
                 break;
             }
-            let Expr::Local(source) = values[0] else {
+            let value = values.first().cloned().unwrap_or(Expr::Nil);
+            if !matches!(
+                value,
+                Expr::Local(_) | Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::String(_)
+            ) {
                 break;
-            };
+            }
             let id = variables[0];
             let register = usize::from(self.context.variables[id].register);
-            if register + aliases.len() + 1 != self.locals.len()
-                || usize::from(self.context.variables[source].register) >= register
+            if register < target_floor
+                || register + aliases.len() + 1 != self.locals.len()
+                || matches!(value, Expr::Local(source) if usize::from(self.context.variables[source].register) >= register)
             {
                 break;
             }
-            aliases.insert(id, source);
+            aliases.insert(id, value);
             declarations -= 1;
         }
         if aliases.is_empty() {
@@ -2318,7 +2715,7 @@ impl Engine<'_, '_> {
         let base = self.locals.len() - aliases.len();
         if aliases
             .values()
-            .any(|id| usize::from(self.context.variables[*id].register) >= base)
+            .any(|value| matches!(value, Expr::Local(id) if usize::from(self.context.variables[*id].register) >= base))
         {
             return Ok(());
         }
@@ -2349,6 +2746,7 @@ impl Engine<'_, '_> {
         let mut targets = vec![];
         let mut values = vec![];
         let mut assigned = BTreeSet::new();
+        let mut used_aliases = BTreeSet::new();
         for statement in &self.statements[start..] {
             let Statement::Assign {
                 targets: ts,
@@ -2357,7 +2755,8 @@ impl Engine<'_, '_> {
             else {
                 unreachable!()
             };
-            let Some(value) = snapshot_expression(&vs[0], &aliases, &assigned) else {
+            let Some(value) = snapshot_expression(&vs[0], &aliases, &assigned, &mut used_aliases)
+            else {
                 return Ok(());
             };
             let target = match &ts[0] {
@@ -2366,10 +2765,14 @@ impl Engine<'_, '_> {
                     Expr::Local(*id)
                 }
                 Expr::Index(object, key) => {
-                    let Some(object) = snapshot_expression(object, &aliases, &assigned) else {
+                    let Some(object) =
+                        snapshot_expression(object, &aliases, &assigned, &mut used_aliases)
+                    else {
                         return Ok(());
                     };
-                    let Some(key) = snapshot_expression(key, &aliases, &assigned) else {
+                    let Some(key) =
+                        snapshot_expression(key, &aliases, &assigned, &mut used_aliases)
+                    else {
                         return Ok(());
                     };
                     Expr::Index(Box::new(object), Box::new(key))
@@ -2379,11 +2782,31 @@ impl Engine<'_, '_> {
             targets.push(target);
             values.push(value);
         }
-        if !aliases.values().any(|id| assigned.contains(id)) {
+        if !aliases.values().any(|value| match value {
+            Expr::Local(id) => assigned.contains(id),
+            _ => true,
+        }) {
             return Ok(());
         }
         targets.reverse();
         values.reverse();
+        let high = used_aliases
+            .iter()
+            .map(|id| self.context.variables[*id].register)
+            .max()
+            .unwrap_or(0);
+        let mut excess: Vec<_> = aliases
+            .iter()
+            .filter(|(id, _)| !used_aliases.contains(id))
+            .collect();
+        if excess
+            .iter()
+            .any(|(id, _)| self.context.variables[**id].register < high)
+        {
+            return Ok(());
+        }
+        excess.sort_by_key(|(id, _)| self.context.variables[**id].register);
+        values.extend(excess.into_iter().map(|(_, value)| value.clone()));
         self.statements.truncate(declarations);
         self.statements.push(Statement::Assign { targets, values });
         self.locals.truncate(base);
@@ -2532,6 +2955,26 @@ impl Engine<'_, '_> {
                     at = self.analysis.next(at);
                 }
                 if stores.len() == usize::from(count) {
+                    let mut prefixes = vec![];
+                    let mut register = i.a;
+                    while register > 0 {
+                        let Some(store) = self.analysis.code.get(at).copied() else {
+                            break;
+                        };
+                        let source = register - 1;
+                        if store.op != Op::Move
+                            || store.b != source
+                            || usize::from(store.a) >= self.locals.len()
+                            || usize::from(source) < self.locals.len()
+                            || !self.pending.contains_key(&source)
+                        {
+                            break;
+                        }
+                        stores.push(store);
+                        prefixes.push(source);
+                        register -= 1;
+                        at = self.analysis.next(at);
+                    }
                     if let Some(first) = self.first_write(at)?
                         && first > 0
                         && i.a > 0
@@ -2547,6 +2990,11 @@ impl Engine<'_, '_> {
                         self.promote(top)?;
                     }
                     stores.reverse();
+                    let mut values = vec![];
+                    for register in prefixes.into_iter().rev() {
+                        values.push(self.take(register)?.truncated());
+                    }
+                    values.push(call);
                     let mut targets = vec![];
                     for store in stores {
                         targets.push(match store.op {
@@ -2570,10 +3018,7 @@ impl Engine<'_, '_> {
                         });
                     }
                     self.promote_all()?;
-                    self.statements.push(Statement::Assign {
-                        targets,
-                        values: vec![call],
-                    });
+                    self.statements.push(Statement::Assign { targets, values });
                     return Ok(at);
                 }
             }
@@ -2660,15 +3105,174 @@ impl Engine<'_, '_> {
     }
 }
 
+fn resolve_method_expression(
+    expression: &mut Expr,
+    context: &mut Context,
+    depth: usize,
+) -> Result<()> {
+    if depth >= MAX_DEPTH {
+        return Err(Error::new("method resolution nesting limit exceeded"));
+    }
+    context.work = context
+        .work
+        .checked_sub(1)
+        .ok_or_else(|| Error::new("source recovery work limit exceeded"))?;
+    match expression {
+        Expr::Function(function) => {
+            resolve_method_statements(&mut function.body, context, depth + 1)?
+        }
+        Expr::Paren(e) | Expr::Unary(_, e) => resolve_method_expression(e, context, depth + 1)?,
+        Expr::Binary(_, l, r) | Expr::Index(l, r) => {
+            resolve_method_expression(l, context, depth + 1)?;
+            resolve_method_expression(r, context, depth + 1)?;
+        }
+        Expr::Concat(values) => {
+            for value in values {
+                resolve_method_expression(value, context, depth + 1)?;
+            }
+        }
+        Expr::Call { function, args, .. } => {
+            resolve_method_expression(function, context, depth + 1)?;
+            for value in args {
+                resolve_method_expression(value, context, depth + 1)?;
+            }
+        }
+        Expr::Table(items) => {
+            for item in items {
+                if let Some(key) = &mut item.key {
+                    resolve_method_expression(key, context, depth + 1)?;
+                }
+                resolve_method_expression(&mut item.value, context, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn resolve_method_statements(block: &mut Block, context: &mut Context, depth: usize) -> Result<()> {
+    if depth >= MAX_DEPTH {
+        return Err(Error::new("method resolution nesting limit exceeded"));
+    }
+    for statement in block {
+        context.work = context
+            .work
+            .checked_sub(1)
+            .ok_or_else(|| Error::new("source recovery work limit exceeded"))?;
+        match statement {
+            Statement::Function {
+                target,
+                method,
+                function,
+            } => {
+                if !*method && !function.parameters.is_empty() {
+                    let mut parts = vec![];
+                    let mut head = &*target;
+                    while let Expr::Index(object, key) = head {
+                        let Expr::String(key) = &**key else {
+                            break;
+                        };
+                        parts.push(
+                            String::from_utf8(key.clone())
+                                .map_err(|_| Error::new("invalid function field name"))?,
+                        );
+                        head = object;
+                    }
+                    let root = match head {
+                        Expr::Local(id) | Expr::Upvalue(id) => {
+                            Some(context.variables[*id].name.clone())
+                        }
+                        Expr::Global(name) => Some(name.clone()),
+                        _ => None,
+                    };
+                    if let Some(root) = root
+                        && !parts.is_empty()
+                    {
+                        parts.reverse();
+                        let dotted = format!("{root}.{}", parts.join("."));
+                        let hash = context.hashes[&function.id];
+                        if names::named_hash(&context.identity, &dotted) != hash {
+                            let (parent, last) = dotted.rsplit_once('.').unwrap();
+                            if names::named_hash(&context.identity, &format!("{parent}:{last}"))
+                                == hash
+                            {
+                                *method = true;
+                                let parameter = &mut context.variables[function.parameters[0]];
+                                parameter.name = "self".into();
+                                parameter.fixed = true;
+                            }
+                        }
+                    }
+                }
+                resolve_method_statements(&mut function.body, context, depth + 1)?;
+            }
+            Statement::LocalFunction { function, .. } => {
+                resolve_method_statements(&mut function.body, context, depth + 1)?
+            }
+            Statement::Local { values, .. } | Statement::Return(values) => {
+                for value in values {
+                    resolve_method_expression(value, context, depth + 1)?;
+                }
+            }
+            Statement::Assign { targets, values } => {
+                for value in targets.iter_mut().chain(values) {
+                    resolve_method_expression(value, context, depth + 1)?;
+                }
+            }
+            Statement::Call(value) => resolve_method_expression(value, context, depth + 1)?,
+            Statement::Do(body) => resolve_method_statements(body, context, depth + 1)?,
+            Statement::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
+                resolve_method_expression(condition, context, depth + 1)?;
+                resolve_method_statements(then_body, context, depth + 1)?;
+                if let Some(body) = else_body {
+                    resolve_method_statements(body, context, depth + 1)?;
+                }
+            }
+            Statement::While { condition, body } | Statement::Repeat { body, condition } => {
+                resolve_method_expression(condition, context, depth + 1)?;
+                resolve_method_statements(body, context, depth + 1)?;
+            }
+            Statement::NumericFor {
+                initial,
+                limit,
+                step,
+                body,
+                ..
+            } => {
+                resolve_method_expression(initial, context, depth + 1)?;
+                resolve_method_expression(limit, context, depth + 1)?;
+                if let Some(value) = step {
+                    resolve_method_expression(value, context, depth + 1)?;
+                }
+                resolve_method_statements(body, context, depth + 1)?;
+            }
+            Statement::GenericFor { values, body, .. } => {
+                for value in values {
+                    resolve_method_expression(value, context, depth + 1)?;
+                }
+                resolve_method_statements(body, context, depth + 1)?;
+            }
+            Statement::Break | Statement::Comment(_) => {}
+        }
+    }
+    Ok(())
+}
+
 fn snapshot_expression(
     expression: &Expr,
-    aliases: &BTreeMap<VariableId, VariableId>,
+    aliases: &BTreeMap<VariableId, Expr>,
     assigned: &BTreeSet<VariableId>,
+    used: &mut BTreeSet<VariableId>,
 ) -> Option<Expr> {
     Some(match expression {
         Expr::Local(id) => {
             if let Some(source) = aliases.get(id) {
-                Expr::Local(*source)
+                used.insert(*id);
+                source.clone()
             } else if assigned.contains(id) {
                 return None;
             } else {
@@ -2676,19 +3280,21 @@ fn snapshot_expression(
             }
         }
         Expr::Index(l, r) => Expr::Index(
-            Box::new(snapshot_expression(l, aliases, assigned)?),
-            Box::new(snapshot_expression(r, aliases, assigned)?),
+            Box::new(snapshot_expression(l, aliases, assigned, used)?),
+            Box::new(snapshot_expression(r, aliases, assigned, used)?),
         ),
         Expr::Binary(op, l, r) => Expr::Binary(
             *op,
-            Box::new(snapshot_expression(l, aliases, assigned)?),
-            Box::new(snapshot_expression(r, aliases, assigned)?),
+            Box::new(snapshot_expression(l, aliases, assigned, used)?),
+            Box::new(snapshot_expression(r, aliases, assigned, used)?),
         ),
         Expr::Unary(op, value) => Expr::Unary(
             *op,
-            Box::new(snapshot_expression(value, aliases, assigned)?),
+            Box::new(snapshot_expression(value, aliases, assigned, used)?),
         ),
-        Expr::Paren(value) => Expr::Paren(Box::new(snapshot_expression(value, aliases, assigned)?)),
+        Expr::Paren(value) => Expr::Paren(Box::new(snapshot_expression(
+            value, aliases, assigned, used,
+        )?)),
         Expr::Nil
         | Expr::Bool(_)
         | Expr::Number(_)
@@ -2703,7 +3309,11 @@ fn instruction_constants(i: Instruction) -> Vec<u32> {
     use Op::*;
     match i.op {
         LoadK | GetGlobal | SetGlobal => vec![i.bx],
-        GetField | SelfOp => vec![u32::from(i.c)],
+        GetField => vec![u32::from(i.c)],
+        SelfOp => (i.c >= 256)
+            .then_some(u32::from(i.c.saturating_sub(256)))
+            .into_iter()
+            .collect(),
         SetField => std::iter::once(u32::from(i.b))
             .chain((i.c >= 256).then_some(u32::from(i.c.saturating_sub(256))))
             .collect(),

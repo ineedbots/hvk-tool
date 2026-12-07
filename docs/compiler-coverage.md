@@ -245,9 +245,9 @@ All original game-corpus recovery checks still pass.
 All 65 generated recovery failures above have since been fixed: **309/309**
 stress inputs now pass exact recovery and native recompilation. Fresh patched-DLL
 compilation of recovered source also matches every target, and an additional C
-compiler run on every recovered source matches 309/309. Two older golden cases
-also recover now, giving 123/144. The remaining 21 goldens are separate retained
-failures; the original 1,170-file game corpus still passes completely.
+compiler run on every recovered source matches 309/309. The subsequent golden
+recovery work also fixes all 23 initial golden failures: **144/144** now recover
+exactly, and the original 1,170-file game corpus still passes completely.
 
 The updated proof is in `artifacts/decompiler-fixed-oracle/` and
 `artifacts/decompiler-recovered-c-proof/`. The earlier coverage reports retain
@@ -255,6 +255,37 @@ their original executable hashes and initial failure counts; they are historical
 evidence rather than reports from the updated decompiler. Collect a fresh matching
 baseline before comparing coverage with a changed executable. Generated source
 and bytecode hashes are pinned in `tests/fixtures/decompiler-stress/manifest.tsv`.
+The 144 C golden bytecode identities are separately pinned in
+`tests/fixtures/decompiler-goldens/manifest.tsv`; set
+`HVK_REQUIRE_DECOMPILER_GOLDENS=1` with `HVK_GOLDEN_DIR` to require their recovery
+test rather than silently skipping it.
+
+### Complete independent verification
+
+The final matrix covers 144 C goldens, 1,170 original-game identities and 309
+generated inputs (1,623 cases). Run from the repository root with new output
+directories:
+
+```powershell
+python tools/havok-coverage.py --dll 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --golden-root artifacts/golden --dump-root artifacts/full-pc-verified-inputs --inputs artifacts/havok-stress-final/manifest.json --profiles t6-experimental --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/decompiler-complete-oracle --jobs 8
+python tools/verify-recovered-c.py --report artifacts/decompiler-complete-oracle --compiler ../hksc/build/windows/hksc.exe --output artifacts/decompiler-complete-c-proof --expected-count 1623 --jobs 8
+```
+
+The first command compares source compilation across Rust, C and the patched
+DLL, checks existing targets, decompiles the resulting bytes, and recompiles
+recovered source with Rust and the DLL. The second independently recompiles
+every recovered source with C and compares its complete bytecode hash. Both
+write per-case results and provenance, and fail on mismatches. No Lua executes.
+All 1,623 cases passed both commands. The final binary's recovered sources are
+also byte-identical to these independently verified sources, recorded with final
+Windows/Linux executable hashes in `artifacts/decompiler-final-source-parity.json`.
+
+During the final tests, the original dump directory no longer contained the
+full corpus. `artifacts/full-pc-verified-inputs/` was reconstructed from archived
+targets, with all 1,170 files checked against the tracked original-game manifest
+before use. Its provenance records the archive report and manifest hashes. The
+original dump was not changed. Substitute any complete corpus directory whose
+files match the same manifest for `--dump-root`.
 
 ## Next experiments
 

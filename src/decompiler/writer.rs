@@ -171,7 +171,7 @@ impl Writer<'_> {
                 if !values.is_empty() {
                     append(&mut line, &format!(" = {}", self.list(values)?))?;
                 }
-                self.line(&line)
+                self.line(&format!("{line};"))
             }
             Assign { targets, values } => {
                 for target in targets {
@@ -183,14 +183,14 @@ impl Writer<'_> {
                     }
                 }
                 let line = format!("{} = {}", self.list(targets)?, self.list(values)?);
-                self.line(&line)
+                self.line(&format!("{line};"))
             }
             Call(call) => {
                 if !matches!(call, Expr::Call { .. }) {
                     return Err(Error::new("call statement requires a call"));
                 }
                 let text = self.expr(call)?;
-                self.line(&text)
+                self.line(&format!("{text};"))
             }
             Return(values) => {
                 let mut line = "return".to_owned();

@@ -277,3 +277,131 @@ fn forward_conditionals_recompile_exactly() {
         );
     }
 }
+
+#[test]
+fn parenthesized_call_statement_boundaries_recompile_exactly() {
+    for source in [
+        "a(nil,nil,1); (nil)(nil,nil,nil,(b-a)/(1-b)); a=nil..nil..a..b",
+        "local a={} a={} call(1,{},2,{}); ({} )(); a={}+1 local b=x..{}..y",
+        "local a={1,2,3}; ({1,2,...,3})(a,{...},nil,{nil,nil,nil}); g[{}]={{{{}}}}",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn short_circuit_assignments_to_existing_locals_recompile_exactly() {
+    for source in [
+        "local a=a and b local b=c or d a=c and d a=b or c",
+        "local a,b,c,d a=b and c or d a=b or c and d a=a or b or c a=a and b and c",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn uncaptured_scopes_and_single_local_aliases_recompile_exactly() {
+    for source in [
+        "do local x=12 print(x) end x=12 print(x)",
+        "local x=1 local y=x return y",
+        "do local x=1 f(x) end do local x=2 g(x) end h()",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn assignment_result_lists_preserve_padding_and_excess_values() {
+    for source in [
+        "a,b=b,a",
+        "a,b,c=1,2,3 local a,b,c=12,34,56 a,b,c=1 a,b,c=1,2,3 a,b,c=nil a,b,c=1,2,3,4",
+        "local a,b,c=12,34,56 a,b,c=1,2,3 a,b,c=nil a,b,c=... a,b,c=nil,nil,nil,nil a,b,c=1,2,3,4,5,6,7",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn comparison_operands_survive_overwriting_assignments() {
+    roundtrip("local a=a==b local b=c~=c a=a<b c=c<=d e=f>=g h=i>j h=a>b a=a+(b==c)");
+}
+
+#[test]
+fn constructors_inside_short_circuit_values_recompile_exactly() {
+    for source in [
+        "local z=z or {z or b}",
+        "local a=a and {a and b,c}",
+        "local z=z or {field=z or b,[f()]=g() and h()}",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn conditions_preserve_constant_interning_order_and_local_tests() {
+    for source in [
+        "local a if a+1>=0 then return end if 2<=a+3 then return end if a>4 then return end if 5<a then return end if b+1>0 then return end",
+        "local x repeat local f=function() return x end local y=1 until y",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn tail_branches_can_share_a_while_backedge() {
+    roundtrip(
+        "while a do local a=12 if a then local b=34 if b then a() end else local c=56 end end",
+    );
+}
+
+#[test]
+fn nested_loop_breaks_threaded_to_outer_while_headers() {
+    for source in [
+        "while a do local a=12 while b do local b=34 do break end end end",
+        "while true do local a=12 for i=0,5 do local b=34 do break end end end",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn threaded_constant_false_blocks_keep_separate_capture_scopes() {
+    roundtrip(
+        "if false then local a=1 end if false then local a=12 local function b() a=a+1 end return a end while a do return a end",
+    );
+}
+
+#[test]
+fn mixed_assignment_addresses_and_multret_prefixes_keep_order() {
+    for source in [
+        "local a,b,c=12,34,56 b,c,a=d(a,b,c),d(a,b,c) a,g,f[1]=5,nil,true a,f.f,g[a]=f,g,3,nil a=12 b=34 c=56",
+        "local a=1 a=f()+1,a and b local t=a and {a and b,c}",
+        "local a=1 a=a+1,a and b local t=a and {a and b,c}",
+        "local t={} if t:getCount()>0 then f() end if 2<=a+3 then return end if t:getCount()>0 then g() end",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn repeat_condition_producers_keep_nested_scopes_and_assignments() {
+    for source in [
+        "local a repeat local b=12 until a and b",
+        "local a repeat repeat local b=12 until a until b",
+        "local a repeat repeat a=34 until a local b=b until b",
+        "local a repeat repeat a=34 until a a=43 until b",
+        "local a local a1=5 repeat repeat a=34 until a a=a1 until b",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn discarded_local_initializers_do_not_occupy_the_next_local_slot() {
+    for source in [
+        "local x=1 local a=(x~=y and z)+1,x and b local a=a and {a and b,c}",
+        "local a=1 local a=f()+1,a and b local a=a and {a and b,c}",
+    ] {
+        roundtrip(source);
+    }
+}

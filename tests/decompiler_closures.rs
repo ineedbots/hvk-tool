@@ -158,3 +158,14 @@ fn malformed_closure_scope_fails_without_panicking() {
         .to_string();
     assert!(error.contains("CLOSE falls outside active"), "{error}");
 }
+
+#[test]
+fn local_tables_mix_dot_and_method_function_hashes() {
+    for source in [
+        "local t={} function t.x() end function t:y() end t.t1={} function t.t1.x1() end function t.t1:y1() end",
+        "local t={} function t:y() return self end function t.x() end",
+        "local t={} function t.y(x) return x end function t:z(x) return self,x end return t",
+    ] {
+        roundtrip(source, "test.lua");
+    }
+}

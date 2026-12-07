@@ -44,8 +44,8 @@ records basic-block/instruction coverage with IDA symbol mapping. The initial
 309 generated sources all match the patched DLL, native Rust compiler and C
 compiler byte for byte. All 309 now pass decompiler round trips, including the
 65 failures discovered in the initial stress run. Recovered sources also match
-the target bytes through fresh patched-DLL and C compilation. The 144 older
-goldens have 123 exact recoveries and 21 retained failures. All 1,170 original
+the target bytes through fresh patched-DLL and C compilation. All 144 older
+goldens now recover exactly as well. All 1,170 original
 game chunks still round-trip exactly.
 The stress inputs add 99 compiler instruction addresses beyond the golden/game
 baseline in each DLL profile. These measurements cover tested configurations,

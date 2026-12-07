@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct Constraint {
     pub suffix: String,
     pub target: u32,
+    pub method_suffix: Option<String>,
 }
 
 pub(crate) fn named_hash(source: &str, name: &str) -> u32 {
@@ -50,11 +51,14 @@ pub(crate) fn solve(
     forbidden.extend(variables.iter().map(|v| v.name.clone()));
     for (&id, cons) in constraints {
         let v = &mut variables[id];
-        let mut by_suffix = BTreeMap::new();
-        for c in cons {
-            if by_suffix
-                .insert(c.suffix.clone(), c.target)
-                .is_some_and(|old| old != c.target)
+        let cons = cons.clone();
+        let mut ordinary = BTreeMap::new();
+        for c in &cons {
+            charge(work)?;
+            if c.method_suffix.is_none()
+                && ordinary
+                    .insert(c.suffix.clone(), c.target)
+                    .is_some_and(|old| old != c.target)
             {
                 return Err(Error::new(format!(
                     "conflicting function-name hashes for {}",
@@ -62,14 +66,12 @@ pub(crate) fn solve(
                 )));
             }
         }
-        let cons: Vec<_> = by_suffix
-            .into_iter()
-            .map(|(suffix, target)| Constraint { suffix, target })
-            .collect();
-        if cons
-            .iter()
-            .all(|c| named_hash(source, &format!("{}{}", v.name, c.suffix)) == c.target)
-        {
+        let matches = |name: &str, c: &Constraint| {
+            std::iter::once(c.suffix.as_str())
+                .chain(c.method_suffix.as_deref())
+                .any(|suffix| named_hash(source, &format!("{name}{suffix}")) == c.target)
+        };
+        if cons.iter().all(|c| matches(&v.name, c)) {
             continue;
         }
         if v.fixed {
@@ -85,86 +87,86 @@ pub(crate) fn solve(
             if prefix.len() + len > 511 {
                 break;
             }
-            let mut target = None;
-            let mut consistent = true;
+            let mut possible: Option<BTreeSet<u32>> = None;
             for c in &cons {
-                let suffix = &c.suffix.as_bytes()[..c.suffix.len().min(511 - prefix.len() - len)];
-                let hashed: Vec<_> = suffix
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter(|(index, _)| (end + index).is_multiple_of(2))
-                    .map(|(_, b)| b)
+                charge(work)?;
+                let targets: BTreeSet<_> = std::iter::once(c.suffix.as_str())
+                    .chain(c.method_suffix.as_deref())
+                    .map(|suffix| {
+                        let suffix =
+                            &suffix.as_bytes()[..suffix.len().min(511 - prefix.len() - len)];
+                        let hashed: Vec<_> = suffix
+                            .iter()
+                            .copied()
+                            .enumerate()
+                            .filter(|(index, _)| (end + index).is_multiple_of(2))
+                            .map(|(_, b)| b)
+                            .collect();
+                        c.target
+                            .wrapping_sub(fold(0, hashed.iter().copied()))
+                            .wrapping_mul(inverse(power(hashed.len())))
+                    })
                     .collect();
-                let mid = c
-                    .target
-                    .wrapping_sub(fold(0, hashed.iter().copied()))
-                    .wrapping_mul(inverse(power(hashed.len())));
-                if target.is_some_and(|old| old != mid) {
-                    consistent = false;
+                possible = Some(match possible {
+                    None => targets,
+                    Some(previous) => previous.intersection(&targets).copied().collect(),
+                });
+            }
+            for target in possible.into_iter().flatten() {
+                if found.is_some() {
                     break;
                 }
-                target = Some(mid);
-            }
-            if !consistent {
-                continue;
-            }
-            let Some(target) = target else {
-                continue;
-            };
-            let start = source.len() + prefix.len();
-            let slots: Vec<_> = (0..len).filter(|i| (start + i).is_multiple_of(2)).collect();
-            let h0 = hash::cod_hash(format!("{source}{prefix}").as_bytes());
-            let k = slots.len();
-            let first_len = k - 3;
-            let total = 62usize.pow(first_len as u32);
-            let base = h0.wrapping_mul(power(k));
-            let mut first = vec![0u8; first_len];
-            for index in 0..total {
-                charge(work)?;
-                let mut index = index;
-                let mut a = 0u32;
-                for b in &mut first {
-                    *b = ALNUM[index % 62];
-                    index /= 62;
-                    a = a.wrapping_mul(33).wrapping_add(u32::from(*b));
-                }
-                let rest = target
-                    .wrapping_sub(base)
-                    .wrapping_sub(a.wrapping_mul(power(3)));
-                if !(48 * 1089 + 48 * 33 + 48..=122 * 1089 + 122 * 33 + 122).contains(&rest) {
-                    continue;
-                }
-                for &b0 in ALNUM {
-                    for &b1 in ALNUM {
-                        charge(work)?;
-                        let b2 = i64::from(rest) - i64::from(b0) * 1089 - i64::from(b1) * 33;
-                        if !(0..=127).contains(&b2) || !ALNUM.contains(&(b2 as u8)) {
-                            continue;
+                let start = source.len() + prefix.len();
+                let slots: Vec<_> = (0..len).filter(|i| (start + i).is_multiple_of(2)).collect();
+                let h0 = hash::cod_hash(format!("{source}{prefix}").as_bytes());
+                let k = slots.len();
+                let first_len = k - 3;
+                let total = 62usize.pow(first_len as u32);
+                let base = h0.wrapping_mul(power(k));
+                let mut first = vec![0u8; first_len];
+                for index in 0..total {
+                    charge(work)?;
+                    let mut index = index;
+                    let mut a = 0u32;
+                    for b in &mut first {
+                        *b = ALNUM[index % 62];
+                        index /= 62;
+                        a = a.wrapping_mul(33).wrapping_add(u32::from(*b));
+                    }
+                    let rest = target
+                        .wrapping_sub(base)
+                        .wrapping_sub(a.wrapping_mul(power(3)));
+                    if !(48 * 1089 + 48 * 33 + 48..=122 * 1089 + 122 * 33 + 122).contains(&rest) {
+                        continue;
+                    }
+                    for &b0 in ALNUM {
+                        for &b1 in ALNUM {
+                            charge(work)?;
+                            let b2 = i64::from(rest) - i64::from(b0) * 1089 - i64::from(b1) * 33;
+                            if !(0..=127).contains(&b2) || !ALNUM.contains(&(b2 as u8)) {
+                                continue;
+                            }
+                            let chars = first.iter().copied().chain([b0, b1, b2 as u8]);
+                            let mut bytes = vec![b'_'; len];
+                            for (slot, b) in slots.iter().copied().zip(chars) {
+                                bytes[slot] = b;
+                            }
+                            let name = format!("{prefix}{}", String::from_utf8(bytes).unwrap());
+                            if forbidden.contains(&name) {
+                                continue;
+                            }
+                            if cons.iter().all(|c| matches(&name, c)) {
+                                found = Some(name);
+                                break;
+                            }
                         }
-                        let chars = first.iter().copied().chain([b0, b1, b2 as u8]);
-                        let mut bytes = vec![b'_'; len];
-                        for (slot, b) in slots.iter().copied().zip(chars) {
-                            bytes[slot] = b;
-                        }
-                        let name = format!("{prefix}{}", String::from_utf8(bytes).unwrap());
-                        if forbidden.contains(&name) {
-                            continue;
-                        }
-                        if cons
-                            .iter()
-                            .all(|c| named_hash(source, &format!("{name}{}", c.suffix)) == c.target)
-                        {
-                            found = Some(name);
+                        if found.is_some() {
                             break;
                         }
                     }
                     if found.is_some() {
                         break;
                     }
-                }
-                if found.is_some() {
-                    break;
                 }
             }
             if found.is_some() {
@@ -199,10 +201,12 @@ mod tests {
                 Constraint {
                     suffix: String::new(),
                     target: 1,
+                    method_suffix: None,
                 },
                 Constraint {
                     suffix: String::new(),
                     target: 2,
+                    method_suffix: None,
                 },
             ],
         )]);
@@ -220,6 +224,7 @@ mod tests {
             vec![Constraint {
                 suffix: String::new(),
                 target: 1,
+                method_suffix: None,
             }],
         )]);
         let err = solve(

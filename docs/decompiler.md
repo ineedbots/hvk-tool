@@ -191,13 +191,38 @@ DLL and pinned C compiler. Local evidence is in
 `artifacts/decompiler-fixed-oracle/`, `artifacts/decompiler-recovered-c-proof/`
 and `artifacts/decompiler-fix-{windows,linux}-tests.log`.
 
-The supplied 1,170-chunk PC corpus is fully recovered. Further work is broader input
-coverage, additional loop/Boolean shapes, fuzzing and diagnostics. The 144 older
-C goldens currently have 123 exact recoveries and 21 retained failures involving
-TESTSET values, constructor/scope lifetimes, function-name constraints, optimized
-loops, multiple results and exact register/dead-code layout. Failure details are
-retained in `artifacts/decompiler-fixes/results.json`. Reconstruction
-must preserve evaluation order, grouping, multiple results and register layout.
+The completed 1,623-case matrix (144 goldens + 1,170 game chunks + 309 stress
+inputs) also passes patched-DLL and C compilation of every recovered source.
+See `artifacts/decompiler-complete-oracle/` and
+`artifacts/decompiler-complete-c-proof/`. Final required-fixture release suites
+pass on Windows and static Linux musl, with logs in
+`artifacts/decompiler-final-{windows,linux}-tests.log`. The final name-search
+early-exit change reproduces the identical 1,623 independently verified Lua
+sources; `artifacts/decompiler-final-source-parity.json` records their hashes,
+the compiler-report hash chain and final executable identities.
+
+All **144/144 C golden chunks** now also recover exactly. The additional fixes
+cover TESTSET assignments to existing locals, comparison operand lifetimes and
+constant-interning order, table constructors nested in value graphs, ignored
+initializer/assignment results, nil padding, mixed table/global/local assignment
+targets and multiple-result prefixes. Method-name constraints allow dot/colon
+alternatives until a compatible local-table alias is solved. Uncaptured local
+scopes, nested repeat scopes, shared while backedges, threaded breaks and
+unreachable constant-false blocks preserve their original register and jump
+layout. Call/assignment/declaration statements use explicit separators so a
+following parenthesized call cannot attach to the preceding line.
+
+The C golden targets are pinned separately in
+`tests/fixtures/decompiler-goldens/manifest.tsv`. Set `HVK_GOLDEN_DIR` and
+`HVK_REQUIRE_DECOMPILER_GOLDENS=1` to require all 144 recovery checks. Value-graph
+recursion and the method-resolution AST walk have explicit nesting bounds in
+addition to the shared work budget. No approximate-source fallback was added.
+
+The supplied 1,170-chunk PC corpus is fully recovered. Further work is broader
+input coverage, additional loop/Boolean shapes, fuzzing and diagnostics. The
+combined corpus results are retained in `artifacts/decompiler-fixes/results.json`.
+Reconstruction must preserve evaluation order, grouping, multiple results and
+register layout.
 
 The acceptance test is original bytecode -> native Lua decompilation -> native
 compilation with the original logical chunk path -> identical original bytes.
