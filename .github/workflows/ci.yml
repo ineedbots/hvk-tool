@@ -12,7 +12,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: python tools/generate-havok-stress.py --output artifacts/ci-stress
-      - run: cargo test --locked
+      - run: cargo test --locked -- --show-output
         env:
           HVK_DECOMPILER_STRESS_ROOT: artifacts/ci-stress
           HVK_REQUIRE_DECOMPILER_STRESS: "1"
@@ -29,6 +29,10 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python --version
       - run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: cargo test --release --locked --target aarch64-unknown-linux-musl

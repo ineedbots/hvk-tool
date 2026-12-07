@@ -34,6 +34,9 @@ jobs:
       BUILD_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Check tag matches package version
         run: |
           python - <<'PY'
@@ -62,7 +65,8 @@ jobs:
           binary = Path('target') / target / 'release' / ('hvk-tool.exe' if windows else 'hvk-tool')
           assert subprocess.check_output([str(binary), '--version'], text=True).strip() == f'hvk-tool {tag[1:]}'
           files = [binary, Path('README.md'), Path('LICENSE'), Path('THIRD_PARTY_NOTICES')]
-          files += sorted(file for file in Path('docs').rglob('*') if file.is_file())
+          files += sorted(file for file in Path('docs').rglob('*')
+                          if file.is_file() and file != Path('docs/issue-review.md'))
           dist = Path('dist')
           dist.mkdir()
           stem = f'hvk-tool-{tag}-{target}'

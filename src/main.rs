@@ -230,10 +230,18 @@ fn main() -> std::process::ExitCode {
 mod tests {
     use super::*;
 
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn no_hard_links_falls_back_without_overwriting() {
         let dir = std::env::temp_dir().join(format!("hvk-no-hardlinks-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
+        let _cleanup = Directory(dir.clone());
         let temp = dir.join("temp");
         let output = dir.join("output");
         fs::write(&temp, b"compiled").unwrap();
@@ -244,6 +252,5 @@ mod tests {
         fs::write(&temp, b"replacement").unwrap();
         assert!(publish_new_with(&temp, &output, unsupported).is_err());
         assert_eq!(fs::read(&output).unwrap(), b"compiled");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

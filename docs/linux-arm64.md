@@ -54,7 +54,9 @@ ARM64 must pass its tests before a release is published.
 ## Cross-build on x86_64 with Docker
 
 The included Dockerfile uses the pinned x86_64 Rust compiler, its ARM64 musl
-standard library and bundled LLVM linker. QEMU executes tests with a Cortex-A53
+standard library and bundled LLVM linker. The `.dockerignore` restricts the build
+context to Dockerfiles; sources, private fixtures and generated artifacts are
+mounted only when explicitly running the container. QEMU executes tests with a Cortex-A53
 CPU model. This works for the current pure Rust dependency tree. Adding C build
 dependencies may require an ARM64 C cross compiler.
 

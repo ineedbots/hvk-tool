@@ -1,4 +1,4 @@
-//! Experimental lossless assembly v1. Numeric operands are physical bit fields.
+//! Versioned lossless assembly v1. Numeric operands are physical bit fields.
 use crate::bytecode::opcode::{Instruction, Mode, NAMES, mode};
 use crate::bytecode::{self, Chunk, Constant, MAX_BYTES, MAX_DEPTH, Prototype, TypeEntry};
 use crate::{Error, Result};
@@ -66,6 +66,9 @@ fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
         "# Constants and operands preserve serialized bits; B is the physical 8-bit field.\n"
     });
     for t in &chunk.types {
+        if t.name.len() > MAX_BYTES.saturating_sub(text.len()) / 2 {
+            return Err(Error::new("disassembly exceeds assembly byte budget"));
+        }
         writeln!(text, ".type {} {}", t.id, hex(&t.name)).unwrap();
     }
     print_proto(&chunk.main, &mut text, "main", editable)?;
@@ -210,13 +213,16 @@ impl<'a> Parser<'a> {
     fn error(&self, message: &str) -> Error {
         Self::error_at(self.source_line, message)
     }
+    fn peek_error(&self, message: &str) -> Error {
+        let line = self.lines.get(self.pos).map_or(self.source_line, |x| x.0);
+        Self::error_at(line, message)
+    }
     fn error_at(line: usize, message: &str) -> Error {
         Error::new(format!("assembly line {line}: {message}"))
     }
     fn expect(&mut self, directive: &str, count: usize) -> Result<Vec<&'a str>> {
         if self.peek() != directive {
-            let line = self.lines.get(self.pos).map_or(self.source_line, |x| x.0);
-            return Err(Self::error_at(line, &format!("expected {directive}")));
+            return Err(self.peek_error(&format!("expected {directive}")));
         }
         let t = self.line()?;
         if t.len() != count {
@@ -235,7 +241,7 @@ impl<'a> Parser<'a> {
     }
     fn prototype_inner(&mut self, depth: usize) -> Result<Prototype> {
         if depth >= MAX_DEPTH {
-            return Err(self.error("prototype nesting limit exceeded"));
+            return Err(self.peek_error("prototype nesting limit exceeded"));
         }
         let id = self.prototypes;
         self.prototypes += 1;
@@ -455,7 +461,7 @@ pub fn assemble(text: &str) -> Result<Chunk> {
     }
     let main = p.prototype(0)?;
     if p.pos != p.lines.len() {
-        return Err(p.error("unexpected trailing assembly"));
+        return Err(p.peek_error("unexpected trailing assembly"));
     }
     let chunk = Chunk {
         target,

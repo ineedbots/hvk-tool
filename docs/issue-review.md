@@ -1,5 +1,8 @@
 # GitHub issue review
 
+> Paths under `artifacts/` refer to ignored local development outputs, not files
+> available in Git or release archives. This review is excluded from releases.
+
 Reviewed 2026-12-07. This records implementation scope and remaining work;
 GitHub issue closure depends on PR merge. Existing ARM64 work is included
 alongside these fixes. Git branches and tags were in
