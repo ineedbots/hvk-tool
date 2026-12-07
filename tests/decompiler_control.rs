@@ -12,6 +12,32 @@ fn roundtrip(source: &str) {
 }
 
 #[test]
+fn while_boolean_graphs_recompile_exactly() {
+    for source in [
+        "while a or b do f() end",
+        "while (a or b) and (c or d) do f() end",
+        "while a and b or c and d do f() end",
+        "while f() or g() do h() end",
+        "local a,b,c,flag,other=... while (c>=a and a~=b) and (c>=a and a==c) do a=f() if flag or flag then break end b=b+1 end return a,b",
+        "local a,b,c=... while (a<b or b<c) and a~=c do a=a+1 if b then break end end return a",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
+fn overlapping_parallel_assignments_recompile_exactly() {
+    for source in [
+        "local a,b,c=... local t={a,b,[c]=f(),field=g()} t[a],a=a,t[b] return t,a",
+        "local t,i={},1 t[i],i=i,i+1 local a,b,c=... a,b,c=b,c,a t,a=a,t return t,a,b,c",
+        "local a,b,c=... a,b,c=b,c,a return a,b,c",
+        "local t,a=... t[a],a=a,t[a] return t,a",
+    ] {
+        roundtrip(source);
+    }
+}
+
+#[test]
 fn full_pc_control_flow_regressions_recompile_exactly() {
     for source in [
         "if a then if b and c then end end",

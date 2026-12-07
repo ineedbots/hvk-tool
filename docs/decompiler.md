@@ -175,9 +175,28 @@ run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
 ## Remaining port
 
+The generated stress suite now recovers **309/309** inputs exactly, fixing all
+65 failures from its initial run. While conditions use Boolean graph reduction
+for mixed AND/OR atoms, conditional breaks recover jumps threaded directly to
+the loop exit, and overlapping parallel assignments recover compiler snapshot
+registers instead of declaring extra source locals. Obsolete while-OR rejection
+tests are now positive exact-byte regressions, including nested functions.
+
+The tracked `tests/fixtures/decompiler-stress/manifest.tsv` pins source hashes
+and independently matched Rust/C/patched-DLL bytecode hashes. Generate inputs
+and enable `HVK_DECOMPILER_STRESS_ROOT` as described in the fixture README;
+`HVK_REQUIRE_DECOMPILER_STRESS=1` prevents silently skipping that suite. Every
+recovered stress source also reproduces the target through both the patched
+DLL and pinned C compiler. Local evidence is in
+`artifacts/decompiler-fixed-oracle/`, `artifacts/decompiler-recovered-c-proof/`
+and `artifacts/decompiler-fix-{windows,linux}-tests.log`.
+
 The supplied 1,170-chunk PC corpus is fully recovered. Further work is broader input
-coverage, additional loop/Boolean shapes, fuzzing and diagnostics. For example,
-disjunctions in while conditions are not generally recovered yet. Reconstruction
+coverage, additional loop/Boolean shapes, fuzzing and diagnostics. The 144 older
+C goldens currently have 123 exact recoveries and 21 retained failures involving
+TESTSET values, constructor/scope lifetimes, function-name constraints, optimized
+loops, multiple results and exact register/dead-code layout. Failure details are
+retained in `artifacts/decompiler-fixes/results.json`. Reconstruction
 must preserve evaluation order, grouping, multiple results and register layout.
 
 The acceptance test is original bytecode -> native Lua decompilation -> native

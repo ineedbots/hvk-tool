@@ -96,17 +96,9 @@ fn names_do_not_shadow_globals_and_long_function_hashes_match() {
 }
 
 #[test]
-fn unported_control_flow_in_child_reports_its_function_path() {
-    let chunk = codegen::compile(
-        b"return function(x) while x or y do f() end end",
-        "test.lua",
-    )
-    .unwrap();
-    let error = decompiler::decompile(&chunk, "test.lua")
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("main.0 instruction"), "{error}");
-    assert!(error.contains("not implemented"), "{error}");
+fn boolean_while_conditions_in_child_functions_are_exact() {
+    let source = roundtrip("return function(x) while x or y do f() end end", "test.lua");
+    assert!(source.contains(" or y do"), "{source}");
 }
 
 #[test]

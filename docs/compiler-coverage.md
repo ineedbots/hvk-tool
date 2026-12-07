@@ -240,6 +240,22 @@ The 23 golden recovery failures are recorded separately. The collector exits
 nonzero for these findings; it never emits approximate source to hide them.
 All original game-corpus recovery checks still pass.
 
+### Decompiler follow-up
+
+All 65 generated recovery failures above have since been fixed: **309/309**
+stress inputs now pass exact recovery and native recompilation. Fresh patched-DLL
+compilation of recovered source also matches every target, and an additional C
+compiler run on every recovered source matches 309/309. Two older golden cases
+also recover now, giving 123/144. The remaining 21 goldens are separate retained
+failures; the original 1,170-file game corpus still passes completely.
+
+The updated proof is in `artifacts/decompiler-fixed-oracle/` and
+`artifacts/decompiler-recovered-c-proof/`. The earlier coverage reports retain
+their original executable hashes and initial failure counts; they are historical
+evidence rather than reports from the updated decompiler. Collect a fresh matching
+baseline before comparing coverage with a changed executable. Generated source
+and bytecode hashes are pinned in `tests/fixtures/decompiler-stress/manifest.tsv`.
+
 ## Next experiments
 
 The next feedback loop is to inspect uncovered compiler blocks in IDA, classify

@@ -553,42 +553,27 @@ impl Engine<'_, '_> {
                 condition,
             });
         } else {
-            // A while condition consists of expression producers followed by
-            // a test whose false exit skips the closing backward jump.
+            // Reduce the same Boolean decision graph used by statement
+            // conditions. OR edges may jump into the body rather than to the
+            // loop exit, so the first atom alone cannot identify a while.
+            let initial = child.save()?;
             let test = child.condition_test(header, back)?.unwrap_or(back);
-            let has_condition = test < back
-                && child.analysis.code[test].is_test()
-                && if let Ok(target) = child.jump_target(test + 1) {
-                    child.jump_chain_contains(back + 1, target)?
-                } else {
-                    false
-                };
-            let (mut condition, mut body_start) = if has_condition {
+            let candidate = if test < back {
                 child.block(header, test, depth + 1)?;
-                let condition = child.condition_expr(test)?;
-                if !child.statements.is_empty() || !child.pending.is_empty() {
-                    return Err(Error::new("while condition requires statement recovery"));
-                }
-                (condition, test + 2)
+                Some(child.statement_condition(test, back + 1)?)
             } else {
+                None
+            };
+            let (condition, body_start) = if let Some((condition, body_start, exit)) = candidate
+                && child.jump_chain_contains(back + 1, exit)?
+                && child.statements.is_empty()
+                && child.pending.is_empty()
+            {
+                (condition, body_start)
+            } else {
+                child.restore(initial);
                 (Expr::Bool(true), header)
             };
-            if has_condition {
-                while let Some(test) = child.condition_test(body_start, back)? {
-                    let target = child.jump_target(test + 1)?;
-                    if !child.jump_chain_contains(back + 1, target)? {
-                        break;
-                    }
-                    child.block(body_start, test, depth + 1)?;
-                    let right = child.condition_expr(test)?;
-                    if !child.statements.is_empty() || !child.pending.is_empty() {
-                        return Err(Error::new("while conjunction requires statement recovery"));
-                    }
-                    condition = Expr::Binary(Binary::And, Box::new(condition), Box::new(right));
-                    expression_depth(&condition, 0)?;
-                    body_start = test + 2;
-                }
-            }
             child.block(body_start, back, depth + 1)?;
             child.promote_all()?;
             self.statements.push(Statement::While {
@@ -873,6 +858,9 @@ impl Engine<'_, '_> {
             }
         }
         if false_start < pc + width || false_start > end {
+            if let Some(next) = self.break_condition(pc, end)? {
+                return Ok(next);
+            }
             return Err(Error::new("non-forward conditional is not implemented"));
         }
         self.prepare(pc, None)?;
@@ -953,6 +941,93 @@ impl Engine<'_, '_> {
             else_body,
         });
         Ok(after)
+    }
+
+    fn break_condition(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+        let Some(exit) = self.loop_exit else {
+            return Ok(None);
+        };
+        if !self.analysis.code[pc].is_test() || !self.is_loop_exit(pc + 1)? {
+            return Ok(None);
+        }
+        let initial = self.save()?;
+        let mut nodes = vec![];
+        let mut start = pc;
+        let mut candidates = vec![];
+        while let Some(test) = self.condition_test(start, end)? {
+            if self.analysis.code[test].op == Op::TestSet {
+                break;
+            }
+            let mut cursor = start;
+            while cursor < test {
+                cursor = self.exec(cursor)?;
+            }
+            let fall_expr = self.condition_expr(test)?;
+            if self.statements.len() != initial.statements.len() {
+                break;
+            }
+            let target = self.jump_target(test + 1)?;
+            nodes.push(ConditionNode {
+                start,
+                fall: test + 2,
+                jump: if self.jump_chain_contains(exit, target)? {
+                    VALUE_TRUE
+                } else {
+                    target
+                },
+                jump_expr: negate(fall_expr.clone()),
+                fall_expr,
+                value: None,
+            });
+            let next = test + 2;
+            let explicit_break = next < end && self.is_loop_exit(next)?;
+            let continuation = next + usize::from(explicit_break);
+            self.charge(nodes.len())?;
+            let mut graph = nodes.clone();
+            for node in &mut graph {
+                if node.fall == next {
+                    node.fall = if explicit_break {
+                        VALUE_TRUE
+                    } else {
+                        VALUE_FALSE
+                    };
+                }
+                if node.jump == continuation {
+                    node.jump = VALUE_FALSE;
+                }
+            }
+            if let Some(node) = self.reduce_conditions(graph)? {
+                let condition = if node.fall == VALUE_TRUE && node.jump == VALUE_FALSE {
+                    Some(node.fall_expr)
+                } else if node.fall == VALUE_FALSE && node.jump == VALUE_TRUE {
+                    Some(node.jump_expr)
+                } else {
+                    None
+                };
+                if let Some(condition) = condition
+                    && self.pending.keys().all(|r| initial.pending.contains_key(r))
+                {
+                    candidates.push((condition, continuation, self.save()?));
+                }
+            }
+            if explicit_break {
+                break;
+            }
+            start = next;
+        }
+        self.restore(initial);
+        if let Some((condition, continuation, state)) = candidates.pop() {
+            self.restore(state);
+            self.promote_all()?;
+            self.statements.push(Statement::If {
+                condition,
+                then_body: vec![Statement::Break],
+                else_body: None,
+            });
+            Ok(Some(continuation))
+        } else {
+            Ok(None)
+        }
     }
 
     fn try_value(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
@@ -2193,7 +2268,128 @@ impl Engine<'_, '_> {
                 )));
             }
         }
+        if matches!(i.op, Move | SetTable | SetField) {
+            self.parallel_assignment(next)?;
+        }
         Ok(next)
+    }
+
+    fn parallel_assignment(&mut self, next: usize) -> Result<()> {
+        // The compiler saves overlapping LHS addresses and RHS locals in
+        // temporary registers, then stores targets right to left. Those
+        // snapshots are not source-level locals and must die with the stores.
+        let end = self.statements.len();
+        let mut start = end;
+        while start > 0
+            && matches!(&self.statements[start - 1], Statement::Assign { targets, values } if targets.len() == 1 && values.len() == 1)
+        {
+            self.charge(1)?;
+            start -= 1;
+        }
+        if end - start < 2 {
+            return Ok(());
+        }
+        let mut declarations = start;
+        let mut aliases = BTreeMap::new();
+        while declarations > 0 {
+            self.charge(1)?;
+            let Statement::Local { variables, values } = &self.statements[declarations - 1] else {
+                break;
+            };
+            if variables.len() != 1 || values.len() != 1 {
+                break;
+            }
+            let Expr::Local(source) = values[0] else {
+                break;
+            };
+            let id = variables[0];
+            let register = usize::from(self.context.variables[id].register);
+            if register + aliases.len() + 1 != self.locals.len()
+                || usize::from(self.context.variables[source].register) >= register
+            {
+                break;
+            }
+            aliases.insert(id, source);
+            declarations -= 1;
+        }
+        if aliases.is_empty() {
+            return Ok(());
+        }
+        let base = self.locals.len() - aliases.len();
+        if aliases
+            .values()
+            .any(|id| usize::from(self.context.variables[*id].register) >= base)
+        {
+            return Ok(());
+        }
+        for id in aliases.keys() {
+            let register = self.context.variables[*id].register;
+            let mut cursor = next;
+            while cursor < self.block_end {
+                self.charge(1)?;
+                if self.analysis.reads[cursor].contains(&register) {
+                    return Ok(());
+                }
+                if self.analysis.writes[cursor].contains(&register) {
+                    break;
+                }
+                if self.analysis.code[cursor].is_test() || self.analysis.code[cursor].op == Op::Jump
+                {
+                    return Ok(());
+                }
+                cursor = self.analysis.next(cursor);
+            }
+        }
+        let Statement::Assign { values, .. } = &self.statements[end - 1] else {
+            unreachable!()
+        };
+        if !matches!(values[0], Expr::Local(id) if aliases.contains_key(&id)) {
+            return Ok(());
+        }
+        let mut targets = vec![];
+        let mut values = vec![];
+        let mut assigned = BTreeSet::new();
+        for statement in &self.statements[start..] {
+            let Statement::Assign {
+                targets: ts,
+                values: vs,
+            } = statement
+            else {
+                unreachable!()
+            };
+            let Some(value) = snapshot_expression(&vs[0], &aliases, &assigned) else {
+                return Ok(());
+            };
+            let target = match &ts[0] {
+                Expr::Local(id) if usize::from(self.context.variables[*id].register) < base => {
+                    assigned.insert(*id);
+                    Expr::Local(*id)
+                }
+                Expr::Index(object, key) => {
+                    let Some(object) = snapshot_expression(object, &aliases, &assigned) else {
+                        return Ok(());
+                    };
+                    let Some(key) = snapshot_expression(key, &aliases, &assigned) else {
+                        return Ok(());
+                    };
+                    Expr::Index(Box::new(object), Box::new(key))
+                }
+                _ => return Ok(()),
+            };
+            targets.push(target);
+            values.push(value);
+        }
+        if !aliases.values().any(|id| assigned.contains(id)) {
+            return Ok(());
+        }
+        targets.reverse();
+        values.reverse();
+        self.statements.truncate(declarations);
+        self.statements.push(Statement::Assign { targets, values });
+        self.locals.truncate(base);
+        self.declarations
+            .retain(|(id, _)| !aliases.contains_key(id));
+        Ok(())
     }
     fn group(&mut self, base: u16, count: u16, expression: Expr) -> Result<()> {
         // A fixed multi-result group is conservatively represented as a local declaration.
@@ -2462,6 +2658,45 @@ impl Engine<'_, '_> {
         }
         Ok(next)
     }
+}
+
+fn snapshot_expression(
+    expression: &Expr,
+    aliases: &BTreeMap<VariableId, VariableId>,
+    assigned: &BTreeSet<VariableId>,
+) -> Option<Expr> {
+    Some(match expression {
+        Expr::Local(id) => {
+            if let Some(source) = aliases.get(id) {
+                Expr::Local(*source)
+            } else if assigned.contains(id) {
+                return None;
+            } else {
+                expression.clone()
+            }
+        }
+        Expr::Index(l, r) => Expr::Index(
+            Box::new(snapshot_expression(l, aliases, assigned)?),
+            Box::new(snapshot_expression(r, aliases, assigned)?),
+        ),
+        Expr::Binary(op, l, r) => Expr::Binary(
+            *op,
+            Box::new(snapshot_expression(l, aliases, assigned)?),
+            Box::new(snapshot_expression(r, aliases, assigned)?),
+        ),
+        Expr::Unary(op, value) => Expr::Unary(
+            *op,
+            Box::new(snapshot_expression(value, aliases, assigned)?),
+        ),
+        Expr::Paren(value) => Expr::Paren(Box::new(snapshot_expression(value, aliases, assigned)?)),
+        Expr::Nil
+        | Expr::Bool(_)
+        | Expr::Number(_)
+        | Expr::String(_)
+        | Expr::Upvalue(_)
+        | Expr::Global(_) => expression.clone(),
+        _ => return None,
+    })
 }
 
 fn instruction_constants(i: Instruction) -> Vec<u32> {
