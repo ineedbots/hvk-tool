@@ -1,6 +1,6 @@
 # hvk-tool
 
-Native Rust CLI for T6 PC, Xbox 360 (Xenon), and PS4 (Orbis) HavokScript on Windows and Linux.
+Native Rust CLI for T6 PC, Xbox 360 (Xenon), PS3, and PS4 (Orbis) HavokScript on Windows and Linux.
 
 Native compilation, checked bytecode I/O and experimental lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
@@ -38,7 +38,7 @@ cargo run -- decompile simple.luac --chunk-path ui/test.lua -o recovered.lua
 
 Stripped T6 format 13 is supported for PC (x86, little endian) and Xbox 360
 (PowerPC, big endian). PS4 (x64, little endian) uses 64-bit size/address fields
-and 32-bit instructions/numbers. Select `--target t6-xbox360` or `--target t6-ps4`;
+and 32-bit instructions/numbers. Select `--target t6-xbox360`, `--target t6-ps3`, or `--target t6-ps4`;
 PC is the default. Host architecture does not affect
 the bytecode profile. Existing output requires --force.
 Editable output uses R/K/U/P operands and automatic code alignment; default
@@ -66,6 +66,12 @@ hvk-tool --target t6-ps4 compile recovered.lua --chunk-path ui/example.lua -o re
 All 324 supplied PS4 chunks pass exact binary, raw/editable assembly and native
 source recovery/recompilation checks, and independent C `orbis` compilation.
 See [PS4 verification](docs/ps4.md).
+
+PS3 uses `--target t6-ps3` for all four commands. All 1,033 supplied PS3
+chunks pass exact binary, raw/editable assembly and decompile/recompile checks.
+Their recovered sources also match the independent C compiler's `ps3` target.
+PS3 and Xbox 360 share a header; the explicit target preserves their identities.
+See [PS3 verification](docs/ps3.md).
 
 ## Verify
 

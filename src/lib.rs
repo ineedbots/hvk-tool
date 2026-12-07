@@ -1,6 +1,6 @@
 //! Native T6 HavokScript compilation, exact source recovery and lossless assembly.
 //!
-//! Supports PC, Xbox 360 and PS4 stripped format 13 chunks. The bytecode target
+//! Supports PC, Xbox 360, PS3 and PS4 stripped format 13 chunks. The bytecode target
 //! controls byte order and size fields independently of the host architecture.
 //! Binary I/O preserves serialized bits; decompilation returns source only after
 //! a complete native recompilation matches the input bytes.

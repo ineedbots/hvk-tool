@@ -437,7 +437,7 @@ pub fn assemble(text: &str) -> Result<Chunk> {
         main,
     };
     let bytes = bytecode::write_with_auto_padding(&chunk, &p.auto_padding)?;
-    bytecode::read(&bytes)
+    bytecode::read_for_target(&bytes, target)
 }
 
 /// Check known operand references, register spans, jump targets and captures.

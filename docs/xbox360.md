@@ -28,8 +28,8 @@ cargo test --release --locked --test xbox360
 The exact decompiler gate serializes the recompiled result for the input's
 platform and compares every byte. It does not accept approximate recovery.
 These results establish agreement on the supplied collection; they do not
-establish complete language coverage or execution in an Xbox 360 VM. PS3 and
-other dialects remain outside this profile.
+establish complete language coverage or execution in an Xbox 360 VM. PS3 shares this binary layout and has an explicit `t6-ps3` identity; see
+[PS3 verification](ps3.md). Other dialects remain outside this profile.
 
 ## Independent C verification
 

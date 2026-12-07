@@ -33,7 +33,7 @@ impl<'a> Reader<'a> {
         let bytes = self.take(4)?.try_into().unwrap();
         Ok(match self.target {
             Target::Pc | Target::Ps4 => u32::from_le_bytes(bytes),
-            Target::Xbox360 => u32::from_be_bytes(bytes),
+            Target::Xbox360 | Target::Ps3 => u32::from_be_bytes(bytes),
         })
     }
     fn size(&mut self) -> Result<u64> {
@@ -117,7 +117,7 @@ impl<'a> Reader<'a> {
                     let bytes = self.take(8)?.try_into().unwrap();
                     Constant::Ui64(match self.target {
                         Target::Pc | Target::Ps4 => u64::from_le_bytes(bytes),
-                        Target::Xbox360 => u64::from_be_bytes(bytes),
+                        Target::Xbox360 | Target::Ps3 => u64::from_be_bytes(bytes),
                     })
                 }
                 tag => return Err(Error::at(at, format!("unsupported constant tag {tag}"))),
@@ -155,7 +155,10 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Decode a complete stripped chunk and detect its platform from the header.
+/// Decode a complete stripped chunk and detect its binary profile from the header.
+/// PS3 and Xbox 360 have identical headers; this function labels their shared
+/// profile Xbox 360 for compatibility. Use [`read_for_target`] to retain a
+/// caller-supplied PS3 identity.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -231,7 +234,7 @@ impl Writer {
     fn u32(&mut self, x: u32) -> Result<()> {
         self.put(&match self.target {
             Target::Pc | Target::Ps4 => x.to_le_bytes(),
-            Target::Xbox360 => x.to_be_bytes(),
+            Target::Xbox360 | Target::Ps3 => x.to_be_bytes(),
         })
     }
     fn size(&mut self, n: u64) -> Result<()> {
@@ -319,7 +322,7 @@ impl Writer {
                     self.byte(11)?;
                     self.put(&match self.target {
                         Target::Pc | Target::Ps4 => x.to_le_bytes(),
-                        Target::Xbox360 => x.to_be_bytes(),
+                        Target::Xbox360 | Target::Ps3 => x.to_be_bytes(),
                     })?;
                 }
             }
@@ -373,4 +376,18 @@ pub(crate) fn write_with_auto_padding(
     }
     w.prototype(&chunk.main, 0)?;
     Ok(w.bytes)
+}
+
+/// Decode a stripped chunk for an explicitly selected platform.
+///
+/// Requires the input header to match `target`, then preserves that identity in
+/// the returned chunk. PS3 and Xbox 360 are wire-compatible and cannot be
+/// distinguished from their headers. Other read errors are the same as [`read`].
+pub fn read_for_target(bytes: &[u8], target: Target) -> Result<Chunk> {
+    let mut chunk = read(bytes)?;
+    if chunk.target.header() != target.header() {
+        return Err(Error::at(0, "input header differs from selected target"));
+    }
+    chunk.target = target;
+    Ok(chunk)
 }

@@ -1,11 +1,11 @@
-//! Stripped T6 PC, Xbox 360 and PS4 format 13; see docs/bytecode.md.
+//! Stripped T6 PC, Xbox 360, PS3 and PS4 format 13; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
 /// Raw instruction bit fields and opcode names.
 pub mod opcode;
 pub(crate) use codec::write_with_auto_padding;
-pub use codec::{read, write};
+pub use codec::{read, read_for_target, write};
 
 /// Canonical PC header; use [`Target::header`] for another platform.
 pub const HEADER: [u8; 14] = [0x1b, b'L', b'u', b'a', 0x51, 13, 1, 4, 4, 4, 4, 0, 0, 0];
@@ -89,6 +89,8 @@ pub enum Target {
     Xbox360,
     /// T6 PS4 (Orbis): little endian, 64-bit size/address fields, float32.
     Ps4,
+    /// T6 PS3: big endian, 32-bit size/address fields, float32.
+    Ps3,
 }
 impl Target {
     /// Return the canonical target name used by the CLI and `.hvka` directives.
@@ -97,12 +99,13 @@ impl Target {
             Self::Pc => "t6-pc",
             Self::Xbox360 => "t6-xbox360",
             Self::Ps4 => "t6-ps4",
+            Self::Ps3 => "t6-ps3",
         }
     }
     /// Return the exact supported 14-byte stripped format 13 header.
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
-        if self == Self::Xbox360 {
+        if matches!(self, Self::Xbox360 | Self::Ps3) {
             header[6] = 0;
         }
         if self == Self::Ps4 {
@@ -114,13 +117,14 @@ impl Target {
     pub fn size_width(self) -> usize {
         if self == Self::Ps4 { 8 } else { 4 }
     }
-    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, or `t6-ps4`.
+    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, `t6-ps3`, or `t6-ps4`.
     /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
         match name {
             "t6-pc" => Ok(Self::Pc),
             "t6-xbox360" => Ok(Self::Xbox360),
             "t6-ps4" => Ok(Self::Ps4),
+            "t6-ps3" => Ok(Self::Ps3),
             _ => Err(crate::Error::new("unsupported T6 target")),
         }
     }
