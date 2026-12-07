@@ -203,12 +203,23 @@ impl Engine {
         Ok(pc)
     }
     fn abc(&mut self, op: u8, a: usize, b: usize, c: usize) -> Result<usize> {
-        if a > 255 || b > 511 || c > 511 {
+        if a > 255
+            || b > 511
+            || c > 511
+            || (b > 255
+                && !matches!(
+                    crate::assembly_operands::role(op, 1),
+                    crate::assembly_operands::Role::Rk
+                ))
+        {
             return Err(Error::new("instruction operand overflow"));
         }
         self.emit(Instruction::abc(op | ((b >> 8) as u8), a as u8, b as u8, c as u16)?.0)
     }
     fn abx(&mut self, op: u8, a: usize, b: usize) -> Result<usize> {
+        if a > 255 || b > 0x1ffff {
+            return Err(Error::new("instruction operand overflow"));
+        }
         self.emit(Instruction::abx(op, a as u8, b as u32)?.0)
     }
     fn jump(&mut self) -> Result<Vec<usize>> {
@@ -231,14 +242,26 @@ impl Engine {
             self.patches(list, target, None, target)
         }
     }
-    fn set_a(&mut self, pc: usize, a: usize) {
+    fn set_a(&mut self, pc: usize, a: usize) -> Result<()> {
+        if a > 255 {
+            return Err(Error::new("instruction operand overflow"));
+        }
         self.f().code[pc] = (self.f().code[pc] & !255) | a as u32;
+        Ok(())
     }
-    fn set_b(&mut self, pc: usize, b: usize) {
+    fn set_b(&mut self, pc: usize, b: usize) -> Result<()> {
+        if b > 255 {
+            return Err(Error::new("instruction operand overflow"));
+        }
         self.f().code[pc] = (self.f().code[pc] & !(255 << 17)) | ((b as u32) << 17);
+        Ok(())
     }
-    fn set_c(&mut self, pc: usize, c: usize) {
+    fn set_c(&mut self, pc: usize, c: usize) -> Result<()> {
+        if c > 511 {
+            return Err(Error::new("instruction operand overflow"));
+        }
         self.f().code[pc] = (self.f().code[pc] & !(511 << 8)) | ((c as u32) << 8);
+        Ok(())
     }
     fn constant(&mut self, k: Constant) -> Result<usize> {
         Ok(self.f().constants.intern(k)? as usize)
@@ -260,7 +283,7 @@ impl Engine {
             let p = Instruction(self.f().code[pc - 1]);
             if p.opcode() == 26 && p.a() as usize <= from && from <= p.b() as usize + 1 {
                 if from + n - 1 > p.b() as usize {
-                    self.set_b(pc - 1, from + n - 1);
+                    self.set_b(pc - 1, from + n - 1)?;
                 }
                 return Ok(());
             }
@@ -292,7 +315,7 @@ impl Engine {
                 e.k = K::Reg;
             }
             K::Vararg => {
-                self.set_b(e.i, 2);
+                self.set_b(e.i, 2)?;
                 e.k = K::Reloc;
             }
             _ => {}
@@ -313,7 +336,7 @@ impl Engine {
                 let k = self.constant(Constant::Number(e.n))?;
                 self.abx(25, reg, k)?;
             }
-            K::Reloc => self.set_a(e.i, reg),
+            K::Reloc => self.set_a(e.i, reg)?,
             K::Reg => {
                 if reg != e.i {
                     self.abc(7, reg, e.i, 0)?;
@@ -399,11 +422,11 @@ impl Engine {
     fn returns(&mut self, e: &mut E, n: Option<usize>) -> Result<()> {
         let b = n.map_or(0, |n| n + 1);
         if e.k == K::Call {
-            self.set_c(e.i, b);
+            self.set_c(e.i, b)?;
         } else if e.k == K::Vararg {
-            self.set_b(e.i, b);
+            self.set_b(e.i, b)?;
             let next = self.f().next;
-            self.set_a(e.i, next);
+            self.set_a(e.i, next)?;
             self.reserve(1)?;
         }
         Ok(())
@@ -426,10 +449,10 @@ impl Engine {
         self.abc(61, 255, e.i, usize::from(cond))?;
         self.jump()
     }
-    fn invert(&mut self, e: &E) {
+    fn invert(&mut self, e: &E) -> Result<()> {
         let pc = e.i - 1;
         let a = Instruction(self.f().code[pc]).a();
-        self.set_a(pc, usize::from(a == 0));
+        self.set_a(pc, usize::from(a == 0))
     }
     fn go(&mut self, e: &mut E, truth: bool) -> Result<()> {
         self.discharge(e)?;
@@ -440,7 +463,7 @@ impl Engine {
             K::True if !truth => self.jump()?,
             K::Jump => {
                 if truth {
-                    self.invert(e);
+                    self.invert(e)?;
                 }
                 vec![e.i]
             }
@@ -590,7 +613,7 @@ impl Engine {
                         match e.k {
                             K::Nil | K::False => e.k = K::True,
                             K::Num | K::Const | K::True => e.k = K::False,
-                            K::Jump => self.invert(&e),
+                            K::Jump => self.invert(&e)?,
                             _ => {
                                 if e.k != K::Reg {
                                     self.reserve(1)?;
@@ -647,7 +670,7 @@ impl Engine {
                         }
                         if r.k == K::Reloc && Instruction(self.f().code[r.i]).opcode() == 60 {
                             self.free_exp(&l)?;
-                            self.set_b(r.i, l.i);
+                            self.set_b(r.i, l.i)?;
                             Ok(r)
                         } else {
                             self.next_reg(&mut r)?;
@@ -767,8 +790,8 @@ impl Engine {
                 } else if tostore > 0 {
                     self.setlist(base, na, Some(tostore))?;
                 }
-                self.set_b(pc, int2fb(na));
-                self.set_c(pc, int2fb(nh));
+                self.set_b(pc, int2fb(na))?;
+                self.set_c(pc, int2fb(nh))?;
                 Ok(table)
             }
         }
@@ -1058,7 +1081,7 @@ impl Engine {
                 if e.k != K::Call {
                     return Err(Error::new("expected call"));
                 }
-                self.set_c(e.i, 1);
+                self.set_c(e.i, 1)?;
             }
             Statement::Return(values) => {
                 let first;
@@ -1220,5 +1243,30 @@ fn function_name(expr: &Expr) -> Option<String> {
             }
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instruction_fields_reject_overflow_without_changing_code() {
+        let mut engine = Engine {
+            frames: vec![F::new(0, true, None)],
+            identity: "test.lua".into(),
+        };
+        for op in [9, 26, 30, 64, 67] {
+            assert!(engine.abc(op, 0, 256, 0).is_err());
+        }
+        assert!(engine.abc(40, 0, 256, 0).is_ok());
+        assert_eq!(Instruction(engine.f().code[0]).opcode(), 41);
+        assert!(engine.abx(25, 256, 0).is_err());
+        assert!(engine.abx(25, 0, 0x20000).is_err());
+        let before = engine.f().code.clone();
+        assert!(engine.set_a(0, 256).is_err());
+        assert!(engine.set_b(0, 256).is_err());
+        assert!(engine.set_c(0, 512).is_err());
+        assert_eq!(engine.f().code, before);
     }
 }

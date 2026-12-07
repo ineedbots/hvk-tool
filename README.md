@@ -2,7 +2,7 @@
 
 Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, PS4 (Orbis), and PS5 HavokScript on Windows and Linux.
 
-Native compilation, checked bytecode I/O and experimental lossless assembly/
+Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation supports closures,
 upvalues, mixed Boolean expressions, conditionals, for loops and while/repeat loops. It requires
@@ -25,11 +25,12 @@ for independent compiler checks and the limits of this measured corpus.
 ## Releases
 
 Pushing a version tag such as `v1.0.0` runs the release workflow. The tag must
-match the package version in `Cargo.toml` and `Cargo.lock`. Both Windows x64
-(static CRT) and Linux x64 (static musl) must pass formatting, Clippy, public
+match the package version in `Cargo.toml` and `Cargo.lock`. Windows x64
+(static CRT) and Linux x64/ARM64 (static musl) must pass formatting, Clippy, public
 fixture tests and executable version checks before publication.
 
-The GitHub release includes a Windows `.zip`, Linux `.tar.gz`, and `SHA256SUMS`.
+The GitHub release includes a Windows `.zip`, Linux x64 and ARM64 `.tar.gz`
+archives, and `SHA256SUMS`.
 Archives include the executable, README, documentation and license notices. Private game
 fixtures and reference compilers are excluded. Public CI does not repeat the
 private corpus checks documented above.
@@ -37,7 +38,7 @@ private corpus checks documented above.
 To release a new version, update the package and lockfile versions, commit,
 then create an annotated `v<version>` tag on that commit and push the commit
 and tag. The workflow uses the repository's `GITHUB_TOKEN` to publish after
-both builds succeed.
+all three builds succeed.
 
 ## Build and use
 
@@ -105,6 +106,10 @@ See [PC64 verification](docs/pc64.md).
 PS5 uses `--target t6-ps5` for all four commands. See [PS5 verification](docs/ps5.md)
 for the supplied 1,034-chunk corpus and the shared PS4/PC64 wire layout.
 
+Linux ARM64 builds support Raspberry Pi 3B+ with a 64-bit OS. See
+[ARM64 build and Pi instructions](docs/linux-arm64.md). The executable host
+architecture does not change the selected T6 bytecode target.
+
 ## Verify
 
 Development-only [DLL coverage and stress testing](docs/compiler-coverage.md)
@@ -147,7 +152,7 @@ docker run --rm --mount type=bind,source=ABSOLUTE_PROJECT_PATH,target=/work --mo
 ~~~
 
 See [status](docs/status.md), [assembly](docs/assembly.md) and the full
-[implementation plan](HVK-TOOL-IMPLEMENTATION-PLAN.md).
+[historical implementation plan](HVK-TOOL-IMPLEMENTATION-PLAN.md).
 
 Compiler differential checks with the local reference:
 

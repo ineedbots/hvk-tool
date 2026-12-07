@@ -1,6 +1,8 @@
 # hvk-tool implementation plan
 
-Prepared 2026-12-06. This document is a handoff specification for implementing a new project; it does not claim that the Rust implementation exists yet.
+**Historical design document (prepared 2026-12-06).** The Rust implementation now exists and supports seven T6 targets. The scope and milestones below record the original plan, not current limitations. See [current status](docs/status.md) and [README](README.md).
+
+Original context: This document is a handoff specification for implementing a new project; it does not claim that the Rust implementation exists yet.
 
 ## 1. Objective and scope
 
@@ -25,9 +27,9 @@ The working directory supplied for this conversation is the **C** project. The C
 
 | Reference | Local location | Revision inspected |
 | --- | --- | --- |
-| C compiler | `C:\Users\NewBuilt\source\repos\cod\hksc` | `afa5ace6b2d11891b094ca637ccc772b9ef4ea59` |
-| C# decompiler | `C:\Users\NewBuilt\source\repos\cod\CoDLuaDecompiler` | `734d9d857a01b9bcf0999adac637958450e43f67`, branch `t6-fix` |
-| Proposed new repository | `C:\Users\NewBuilt\source\repos\cod\hvk-tool` | Create during implementation |
+| C compiler | `../hksc` | `afa5ace6b2d11891b094ca637ccc772b9ef4ea59` |
+| C# decompiler | `../CoDLuaDecompiler` | `734d9d857a01b9bcf0999adac637958450e43f67`, branch `t6-fix` |
+| Proposed new repository | `.` | Create during implementation |
 
 Upstreams:
 

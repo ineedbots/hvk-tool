@@ -7,6 +7,21 @@ use hvk_tool::{
 fn boxed(e: Expr) -> Box<Expr> {
     Box::new(e)
 }
+
+#[test]
+fn havok_keywords_are_escaped_in_recovered_fields() {
+    for keyword in ["hmake", "hstructure"] {
+        assert!(!writer::is_identifier(keyword.as_bytes()));
+        let source = format!("local t = {{}}; t[\"{keyword}\"] = 1; return t[\"{keyword}\"]");
+        let chunk = codegen::compile(source.as_bytes(), "test.lua").unwrap();
+        let recovered = decompiler::decompile(&chunk, "test.lua").unwrap();
+        let rebuilt = codegen::compile(recovered.as_bytes(), "test.lua").unwrap();
+        assert_eq!(
+            bytecode::write(&chunk).unwrap(),
+            bytecode::write(&rebuilt).unwrap()
+        );
+    }
+}
 fn global(s: &str) -> Expr {
     Expr::Global(s.into())
 }

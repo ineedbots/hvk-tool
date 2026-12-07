@@ -1,0 +1,6 @@
+# The build images mount sources at runtime and COPY no project files.
+**
+!tools
+tools/**
+!tools/Dockerfile.linux
+!tools/Dockerfile.linux-arm64

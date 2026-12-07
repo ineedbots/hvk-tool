@@ -2354,7 +2354,9 @@ impl Engine<'_, '_> {
                             sequence,
                         },
                     )?;
-                    let table = self.tables.get_mut(&i.a).unwrap();
+                    let table = self.tables.get_mut(&i.a).ok_or_else(|| {
+                        Error::new("table constructor closed during operand recovery")
+                    })?;
                     table.hashes += 1;
                     table.absorbed += 1;
                     return Ok(next);
@@ -2523,7 +2525,10 @@ impl Engine<'_, '_> {
                 for item in items {
                     self.table_item(i.a, item)?;
                 }
-                self.tables.get_mut(&i.a).unwrap().absorbed += 1;
+                self.tables
+                    .get_mut(&i.a)
+                    .ok_or_else(|| Error::new("table constructor closed during operand recovery"))?
+                    .absorbed += 1;
                 if i.b == 0 {
                     self.close_table(i.a, true)?;
                 }

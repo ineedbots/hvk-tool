@@ -1,5 +1,9 @@
 # Native T6 decompiler port
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 Bytecode analysis, a source AST, a Lua writer, straight-line source recovery and
 closure/upvalue reconstruction, conditionals and loop recovery are implemented.
 The CLI `decompile` command emits source only
@@ -100,21 +104,21 @@ Measure coverage without invoking any external compiler or decompiler:
 
 ```powershell
 cargo run --release --locked --example decompiler_corpus -- `
-  D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw `
+  C:/path/to/zone_raw `
   artifacts/native-decompiler-corpus.tsv
 ```
 
 Require the 369 pinned game-source roundtrips in the regression test:
 
 ```powershell
-$env:HVK_DECOMPILER_GAME_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
+$env:HVK_DECOMPILER_GAME_ROOT = 'C:/path/to/zone_raw'
 cargo test --release --locked --test decompiler_closures -- --nocapture
 ```
 
 Require the full PC dump instead (or set both variables to check both corpora):
 
 ```powershell
-$env:HVK_DECOMPILER_FULL_PC_ROOT = 'C:/Users/NewBuilt/source/repos/cod/OpenAssetTools/build/bin/Release_x86/zone_dump/t6'
+$env:HVK_DECOMPILER_FULL_PC_ROOT = 'C:/path/to/t6-pc-dump'
 cargo test --release --locked --test decompiler_closures -- --nocapture
 ```
 
@@ -174,8 +178,8 @@ they do not modify the game dump or ship in the native executable.
 
 ```powershell
 ./tools/export-decompiler-analysis.ps1 `
-  -DumpRoot D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw
-$env:HVK_DUMP_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
+  -DumpRoot C:/path/to/zone_raw
+$env:HVK_DUMP_ROOT = 'C:/path/to/zone_raw'
 $env:HVK_DECOMPILER_ORACLE = (Resolve-Path artifacts/decompiler-oracle).Path
 cargo test --release --locked --test decompiler_analysis -- --nocapture
 ```
@@ -184,7 +188,7 @@ With only `HVK_DUMP_ROOT`, the test analyzes every compiled `.lua` file without
 comparing a C# trace. Without external inputs, independent generated tests still
 run. `HVK_REQUIRE_SCOREBOARD=1` requires the scoreboard analysis fixture.
 
-## Remaining port
+## Completed recovery work and measured coverage
 
 The generated stress suite now recovers **309/309** inputs exactly, fixing all
 65 failures from its initial run. While conditions use Boolean graph reduction

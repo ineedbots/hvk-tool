@@ -1,5 +1,9 @@
 # T6 PS5
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 Use `--target t6-ps5` for compile, decompile, disassemble and assemble.
 The supplied PS5 collection contains 1,034 compiled `.lua` files organized by
 fastfile. All have header `1b4c7561510d0104080404000000`: stripped format 13,
@@ -41,7 +45,7 @@ records tool, manifest, source and output hashes in
 `artifacts/ps5-c-oracle-final/report.json`, with per-case command logs.
 
 ```powershell
-$env:HVK_PS5_ROOT = 'E:/Shows/temp/temp/t6-ps5-gsc-rawfiles/PS5'
+$env:HVK_PS5_ROOT = 'C:/path/to/PS5'
 $env:HVK_REQUIRE_PS5 = '1'
 cargo test --release --locked --test ps5
 python tools/verify-console.py --target t6-ps5 --root $env:HVK_PS5_ROOT --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/ps5-c-oracle-new --jobs 4
@@ -58,3 +62,13 @@ checks pass with warnings denied. Refreshed binaries are
 `artifacts/windows/hvk-tool.exe` and `artifacts/linux/hvk-tool`, with sibling
 SHA256SUMS files. PC x86 and PS4 regressions use their previously hash-verified
 private mirrors; PS5 tests read the supplied original dump directly.
+
+## Reverification input mirror
+
+During the 2026-12-07 issue review, the external PS5 dump no longer contained
+all pinned input paths. A local ignored mirror at
+`artifacts/ps5-verified-inputs` was restored from the previous independent
+C-oracle output files. Every one of the 1,034 restored bytecode files matches
+its original manifest SHA-256. The mirror's `provenance.json` records the
+manifest and previous report hashes. This supplies identical test inputs
+without modifying the external dump directory or changing expected hashes.

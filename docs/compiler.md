@@ -69,3 +69,16 @@ The configured stripped T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 profile
 Other consoles and games, structure extensions, T7 operators, debug/profiling
 bytecode and non-ASCII logical identities are outside the current profile. See status.md
 for explicit resource limits and measured corpus coverage.
+
+## Syntax and CLI limits
+
+`hstructure` and `hmake` are reserved HavokScript keywords even though structure
+extensions are unsupported. Use bracketed string keys for fields with these names.
+Expression-tree depth, including left-associative binary chains, is capped at
+128 nodes; this can reject flat chains accepted by the original compiler.
+
+CLI success exits with 0, processing errors with 1, and invalid command arguments
+with 2. Existing output requires `--force`; input/output path aliases are refused.
+New outputs use atomic hard-link publication when available. On filesystems
+without hard links, exclusive creation prevents overwriting but readers can see
+the copy in progress. Failed copies are removed.

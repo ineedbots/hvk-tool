@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
     version,
-    about = "Native Rust T6 HavokScript tools (compiler/decompiler ports in progress)"
+    about = "Native Rust T6 HavokScript compiler, decompiler, disassembler and assembler"
 )]
 struct Cli {
     #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc", "t6-xbox360", "t6-ps4", "t6-ps3", "t6-wiiu", "t6-pc64", "t6-ps5"], global = true)]
@@ -76,7 +76,7 @@ fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error
     Ok(bytes)
 }
 
-fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+fn check_output(files: &Files) -> Result<(), Box<dyn std::error::Error>> {
     let input = fs::canonicalize(&files.input)?;
     if let Ok(output) = fs::canonicalize(&files.output) {
         if input == output {
@@ -86,6 +86,47 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
             return Err("output already exists; use --force to replace it".into());
         }
     }
+    if !files.force && fs::symlink_metadata(&files.output).is_ok() {
+        return Err("output already exists; use --force to replace it".into());
+    }
+    Ok(())
+}
+
+fn publish_new(temp: &Path, output: &Path) -> std::io::Result<()> {
+    publish_new_with(temp, output, |source, destination| {
+        fs::hard_link(source, destination)
+    })
+}
+
+fn publish_new_with(
+    temp: &Path,
+    output: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match link(temp, output) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => {
+            // create_new preserves no-clobber behavior on FAT/exFAT and shares
+            // without hard links. Copying is not atomic on these filesystems.
+            let mut input = fs::File::open(temp)?;
+            let mut destination = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(output)?;
+            let result =
+                std::io::copy(&mut input, &mut destination).and_then(|_| destination.sync_all());
+            drop(destination);
+            if result.is_err() {
+                let _ = fs::remove_file(output);
+            }
+            result
+        }
+    }
+}
+
+fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    check_output(files)?;
     let parent = files
         .output
         .parent()
@@ -110,7 +151,7 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
             fs::rename(&temp, &files.output)?;
         } else {
             // Publishing via hard link fails atomically if the destination appeared.
-            fs::hard_link(&temp, &files.output)?;
+            publish_new(&temp, &files.output)?;
         }
         Ok(())
     })();
@@ -121,6 +162,13 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let target = bytecode::Target::parse(&cli.target)?;
+    let files = match &cli.command {
+        Command::Disassemble { files, .. }
+        | Command::Assemble { files, .. }
+        | Command::Compile { files, .. }
+        | Command::Decompile { files, .. } => files,
+    };
+    check_output(files)?;
     match cli.command {
         Command::Disassemble { files, editable } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
@@ -176,4 +224,33 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
     std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn no_hard_links_falls_back_without_overwriting() {
+        let dir = std::env::temp_dir().join(format!("hvk-no-hardlinks-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let _cleanup = Directory(dir.clone());
+        let temp = dir.join("temp");
+        let output = dir.join("output");
+        fs::write(&temp, b"compiled").unwrap();
+        let unsupported =
+            |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        publish_new_with(&temp, &output, unsupported).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), b"compiled");
+        fs::write(&temp, b"replacement").unwrap();
+        assert!(publish_new_with(&temp, &output, unsupported).is_err());
+        assert_eq!(fs::read(&output).unwrap(), b"compiled");
+    }
 }

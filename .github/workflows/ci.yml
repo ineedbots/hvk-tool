@@ -11,7 +11,11 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: python tools/generate-havok-stress.py --output artifacts/ci-stress
+      - run: cargo test --locked -- --show-output
+        env:
+          HVK_DECOMPILER_STRESS_ROOT: artifacts/ci-stress
+          HVK_REQUIRE_DECOMPILER_STRESS: "1"
       - run: cargo build --release --locked
     # Public CI never fetches private assets. Private E2E must provision the
     # fixtures and set HVK_REQUIRE_SCOREBOARD=1.
@@ -21,3 +25,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f tools/Dockerfile.linux -t hvk-tool-linux-build:local .
       - run: docker run --rm --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl
+  static-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python --version
+      - run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --release --locked --target aarch64-unknown-linux-musl
+      - run: cargo build --release --locked --target aarch64-unknown-linux-musl

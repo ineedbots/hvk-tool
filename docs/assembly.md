@@ -1,8 +1,8 @@
-# Experimental .hvka v1
+# .hvka v1
 
 Deterministic UTF-8 with LF, one directive/instruction per line. Comments begin
-with #. The format is lossless for the supported stripped profile but remains
-experimental.
+with #. The format preserves all bytes of supported stripped profiles within
+the text resource limits documented below.
 
 ## Editing workflow
 
@@ -66,7 +66,7 @@ All 369 compiled scripts in the supplied zombie-mode dump passed byte-identical
 disassembly/assembly roundtrips. Repeat the external corpus check with:
 
 ```powershell
-$env:HVK_DUMP_ROOT = 'D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw'
+$env:HVK_DUMP_ROOT = 'C:/path/to/zone_raw'
 cargo test --release --locked --test disassembler -- --nocapture
 ```
 
@@ -96,7 +96,7 @@ explicit mnemonic. ABx operands are A/Bx. AsBx operands are A and signed
 decimal offset or @label, relative to the following instruction. Labels are
 unique within a prototype. .word U32 preserves opaque/payload encodings.
 
-Constants remain ordered: nil; boolean BYTE; light U32; number U32_BITS;
+Constants remain ordered: nil; boolean BYTE; light U64; number U32_BITS;
 string HEX_BYTES; null-string; ui64 U64. Hex string bytes include the
 terminating NUL. Numbers accept unsigned decimal or 0x hex; float comments
 are informational only. Strings currently use hex rather than quoted escapes.
@@ -127,3 +127,15 @@ Wii U, `--target t6-ps4` for PS4, `--target t6-pc64` for PC x64, or `--target t6
 Binary headers must match the selected wire format; PS3, Wii U and Xbox 360
 share that format, as do PC64, PS4 and PS5. Assembly declarations must match the selected target
 identity before output is published.
+
+## Format stability and limits
+
+`.hvk 1` is the versioned assembly grammar. Compatible additions retain version 1;
+incompatible grammar changes require a new version. Annotation comments are
+informational and may change. Both rendering and parsing enforce 64 MiB and
+1,000,000 physical lines, including comments. A valid binary chunk whose text
+would exceed these budgets is rejected by disassembly before publication.
+
+`light` accepts unsigned 64-bit values for PC64, PS4 and PS5. The 32-bit profiles
+reject values above `0xffffffff`. The CLI requires `--target` to match the
+`.hvk` declaration, including for `assemble`; it defaults to `t6-pc`.

@@ -1,5 +1,9 @@
 # T6 PS3
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 Use `--target t6-ps3` for compile, decompile, disassemble and assemble.
 The PS3 profile is big-endian PowerPC with 32-bit serialized size/address fields,
 32-bit instruction words and float32 numbers. It is independent of the host
@@ -42,7 +46,7 @@ checks an independent hand-authored big-endian fixture, shared-header behavior,
 explicit target rejection for PC/PS4, all CLI commands, and output protection.
 
 ```powershell
-$env:HVK_PS3_ROOT = 'C:/Users/NewBuilt/source/repos/cod/FFDumper/obj/platform-verification/assets/PS3_SHIP'
+$env:HVK_PS3_ROOT = 'C:/path/to/PS3_SHIP'
 $env:HVK_REQUIRE_PS3 = '1'
 cargo test --release --locked --test ps3
 python tools/verify-console.py --target t6-ps3 --root $env:HVK_PS3_ROOT --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/ps3-c-oracle --jobs 4

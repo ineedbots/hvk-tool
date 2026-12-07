@@ -1,4 +1,4 @@
-//! Native decompiler analysis and initial exact source reconstruction.
+//! Native decompiler analysis and byte-verified exact source reconstruction.
 //! Based on the pinned MIT-licensed T6 Hks decoder/DefUse reference.
 pub mod analysis;
 pub mod ast;
@@ -15,6 +15,10 @@ use crate::{Result, bytecode::Chunk};
 /// unsupported opcodes and analysis resource-limit violations.
 pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
     crate::bytecode::write(chunk)?;
+    analyze_serializable(chunk)
+}
+
+fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
     crate::assembly_operands::validate(&chunk.main, "main")?;
     let mut work = analysis::Work::default();
     analysis::Function::build(&chunk.main, "main", &mut work)
@@ -35,7 +39,8 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
             "chunk path does not reproduce the original main hash",
         ));
     }
-    let analysis = analyze(chunk)?;
+    let expected = crate::bytecode::write(chunk)?;
+    let analysis = analyze_serializable(chunk)?;
     let program = recover::recover(&chunk.main, &analysis, &identity)?;
     let source = writer::write(&program)?;
     let actual = crate::compiler::codegen::compile_for_target(
@@ -44,7 +49,7 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
         false,
         chunk.target,
     )?;
-    if crate::bytecode::write(&actual)? != crate::bytecode::write(chunk)? {
+    if crate::bytecode::write(&actual)? != expected {
         return Err(crate::Error::new(format!(
             "reconstructed source is not byte-identical: {:?}",
             crate::bytecode::compare::first_difference(chunk, &actual)

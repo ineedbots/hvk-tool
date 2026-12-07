@@ -7,10 +7,12 @@ use std::{
 
 fn files(root: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in fs::read_dir(root)? {
-        let path = entry?.path();
-        if path.is_dir() {
+        let entry = entry?;
+        let path = entry.path();
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
             files(&path, out)?;
-        } else if path.extension().is_some_and(|e| e == "lua") {
+        } else if file_type.is_file() && path.extension().is_some_and(|e| e == "lua") {
             out.push(path);
         }
     }
