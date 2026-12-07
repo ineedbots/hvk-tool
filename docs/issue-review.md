@@ -24,9 +24,9 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [12](https://github.com/ineedbots/hvk-tool/issues/12) | Replaced personal input paths with placeholders; labeled local-only artifact evidence in release-bundled docs. |
 | [13](https://github.com/ineedbots/hvk-tool/issues/13) | Updated CLI description, platform status and module descriptions; marked the original plan historical and completed recovery work accordingly. |
 | [14](https://github.com/ineedbots/hvk-tool/issues/14) | Documented address-width-sensitive light constants, text budgets, v1 grammar versioning, reserved words, depth limits, target matching and exit codes. |
-| [15](https://github.com/ineedbots/hvk-tool/issues/15) | Pinned 39 independently regenerated C-reference hashes; public Windows/Linux CI generates and requires all 309 stress inputs. The live C test prints why it skips. Broader private-suite skip reporting remains pending. |
+| [15](https://github.com/ineedbots/hvk-tool/issues/15) | Pinned 39 independently regenerated C-reference hashes; public Windows/Linux CI generates and requires all 309 stress inputs. The live C test prints why it skips. All optional private/reference branches now print explicit `SKIP:` reasons, including partial comparisons. README explains Cargo capture and early-return reporting; public CI exposes passing-test output. |
 | [16](https://github.com/ineedbots/hvk-tool/issues/16) | Public CLI tests cover new output, refusal without force, replacement with force, path-alias protection and early refusal before parsing. |
-| [17](https://github.com/ineedbots/hvk-tool/issues/17) | Added line diagnostics, disassembly-budget, keyword, statement-boundary, operand-overflow and deterministic bytecode/text mutation regressions. Dedicated stack-limit subprocess tests and sustained coverage-guided fuzzing remain pending. |
+| [17](https://github.com/ineedbots/hvk-tool/issues/17) | Added line diagnostics, disassembly-budget, keyword, statement-boundary, operand-overflow and deterministic bytecode/text mutation regressions. Added 1 MiB subprocess depth tests, dedicated 16 MiB processing stacks after reproducing Windows overflows, and three cargo-fuzz targets with public seeds and recurring CI campaigns; see [fuzzing](fuzzing.md). Bounded campaigns do not establish complete coverage. |
 
 The follow-up refactors should each preserve the existing exact corpus checks.
 Do not refresh pinned expected hashes from native compiler output alone; their
@@ -46,3 +46,34 @@ changes; the published v1.0.0 tag remains unchanged.
 Initial full runs stopped because original PS5 input files were missing, not
 because of bytecode mismatches. The final Windows and Linux runs use the SHA-256-verified
 PS5 mirror described in [PS5 verification](ps5.md).
+
+## Stack and fuzz follow-up
+
+The 1 MiB subprocess tests reproduced Windows debug stack overflows in source
+compilation and nested assembly parsing before the worker-stack fix. The full
+required Windows and static Linux suites pass after the fix, including all
+6,892 platform corpus inputs, 144 golden inputs and 309 generated stress cases.
+Local logs: `artifacts/issue17-windows-tests.log` and
+`artifacts/issue17-linux-tests.log`. The constrained-stack test also passes
+under Cortex-A53 emulation (`artifacts/issue17-arm64-stack.log`).
+
+The fuzz package locks libfuzzer-sys 0.4.13. Campaign tooling is pinned to
+cargo-fuzz 0.13.2 and nightly-2026-12-07 (rustc d25cb0721). The added workflow
+will run only after it is pushed/merged; local results do not establish that
+hosted scheduled campaigns have already run.
+
+Local AddressSanitizer campaigns used a 120-second budget per target,
+10-second per-input timeout, 2 GiB RSS limit and 16 KiB input ceiling:
+
+| Target | Executions | Reported duration | Result |
+| --- | ---: | ---: | --- |
+| bytecode | 22,681 | 129 seconds | Passed |
+| assembly | 10,153 | 130 seconds | Passed |
+| source | 10,670 | 125 seconds | Passed |
+
+All 43,504 executions completed without a crash, sanitizer report, timeout or
+round-trip assertion failure. Durations include startup/seed processing beyond
+the requested campaign budget. Logs are `artifacts/issue17-fuzz-bytecode.log`,
+`artifacts/issue17-fuzz-assembly.log` and `artifacts/issue17-fuzz-source.log`.
+These are bounded local runs, not a claim of full coverage. Formatting,
+Clippy, rustdoc and actionlint checks pass for this follow-up.

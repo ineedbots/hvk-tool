@@ -118,7 +118,7 @@ measures the reference compiler separately from bytecode comparisons.
 ~~~text
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo test --locked -- --show-output
 ~~~
 
 Original game fixtures are private local inputs excluded from Git. Copy
@@ -132,7 +132,14 @@ cargo test --locked --test scoreboard_e2e
 
 Absent private fixtures are explicitly reported and tests return early unless
 that variable is set. Present fixtures always have their identity checked.
-Public generated-fixture tests run without game assets.
+Use `-- --show-output` to see `SKIP:` messages for optional checks; Cargo otherwise
+captures output from passing tests and counts their early returns as passed.
+Messages also identify skipped comparisons inside tests that still perform
+native checks. Configured fixture paths must be valid. Public CI shows this
+output, verifies 39 pinned C-reference hashes, and generates and requires all
+309 stress cases on Windows and Linux.
+See [stack limits and fuzzing](docs/fuzzing.md) for isolated 1 MiB stack tests
+and the coverage-guided fuzz targets.
 
 On this Windows development machine, verify the pinned sibling C and C#
 references with the development-only script:

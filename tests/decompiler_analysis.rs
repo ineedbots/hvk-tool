@@ -128,6 +128,7 @@ fn supplied_scoreboard_analysis() {
             std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none(),
             "missing scoreboard fixture"
         );
+        eprintln!("SKIP: private scoreboard_target.luac is absent");
         return;
     }
     let bytes = std::fs::read(path).unwrap();
@@ -141,10 +142,16 @@ fn supplied_scoreboard_analysis() {
 #[test]
 fn external_game_dump_analysis_matches_optional_csharp_oracle() {
     let Some(root) = std::env::var_os("HVK_DUMP_ROOT") else {
+        eprintln!("SKIP: HVK_DUMP_ROOT is unset; optional reference checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);
     let oracle = std::env::var_os("HVK_DECOMPILER_ORACLE").map(std::path::PathBuf::from);
+    if oracle.is_none() {
+        eprintln!(
+            "SKIP: HVK_DECOMPILER_ORACLE is unset; C# trace comparison was not run (native analysis still runs)"
+        );
+    }
     let mut dirs = vec![root.clone()];
     let mut count = 0;
     let mut functions = 0;

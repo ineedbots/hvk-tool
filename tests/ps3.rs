@@ -64,6 +64,7 @@ fn supplied_ps3_corpus_is_lossless_and_recovers_exactly() {
             std::env::var_os("HVK_REQUIRE_PS3").is_none(),
             "HVK_REQUIRE_PS3 requires HVK_PS3_ROOT"
         );
+        eprintln!("SKIP: HVK_PS3_ROOT is unset; private corpus checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);

@@ -36,6 +36,7 @@ pub mod compiler;
 pub mod decompiler;
 /// T6 source identities and function hashes.
 pub mod hash;
+mod stack;
 
 use std::fmt;
 

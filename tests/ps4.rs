@@ -68,6 +68,7 @@ fn supplied_ps4_corpus_is_lossless_and_recovers_exactly() {
             std::env::var_os("HVK_REQUIRE_PS4").is_none(),
             "HVK_REQUIRE_PS4 requires HVK_PS4_ROOT"
         );
+        eprintln!("SKIP: HVK_PS4_ROOT is unset; private corpus checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);

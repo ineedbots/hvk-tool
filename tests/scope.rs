@@ -61,7 +61,10 @@ fn scoreboard_bindings_are_valid() {
         }
         Err(e)
             if e.kind() == std::io::ErrorKind::NotFound
-                && std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none() => {}
+                && std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none() =>
+        {
+            eprintln!("SKIP: private scoreboard.lua is absent");
+        }
         Err(e) => panic!("{e}"),
     }
 }

@@ -19,6 +19,8 @@ fn native_literal_return_compiles() {
     if let Some(path) = std::env::var_os("HVK_LITERAL_REFERENCE") {
         let expected = std::fs::read(path).unwrap();
         assert_eq!(bytecode::write(&chunk).unwrap(), expected);
+    } else {
+        eprintln!("SKIP: HVK_LITERAL_REFERENCE is unset; optional C byte comparison was not run");
     }
     assert!(codegen::compile(b"return f()", "test.lua").is_ok());
     assert!(codegen::compile(b"local x=1", "test.lua").is_ok());

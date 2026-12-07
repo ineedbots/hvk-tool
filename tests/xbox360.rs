@@ -65,6 +65,7 @@ fn supplied_xbox360_corpus_is_lossless_and_recovers_exactly() {
             std::env::var_os("HVK_REQUIRE_XBOX360").is_none(),
             "HVK_REQUIRE_XBOX360 requires HVK_XBOX360_ROOT"
         );
+        eprintln!("SKIP: HVK_XBOX360_ROOT is unset; private corpus checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);

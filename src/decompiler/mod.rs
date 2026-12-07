@@ -14,8 +14,10 @@ use crate::{Result, bytecode::Chunk};
 /// Rejects serialization errors, invalid instruction references/control flow,
 /// unsupported opcodes and analysis resource-limit violations.
 pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
-    crate::bytecode::write(chunk)?;
-    analyze_serializable(chunk)
+    crate::stack::run(|| {
+        crate::bytecode::write(chunk)?;
+        analyze_serializable(chunk)
+    })
 }
 
 fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
@@ -32,6 +34,10 @@ fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
 /// Analysis/recovery limits and constants without an exact supported source
 /// representation also return errors. This function does not write files.
 pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
+    crate::stack::run(|| decompile_inner(chunk, chunk_path))
+}
+
+fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     let identity = crate::hash::source_identity(chunk_path)?;
     let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));
     if chunk.main.hash != Some(expected_hash) {

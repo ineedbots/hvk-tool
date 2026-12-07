@@ -122,6 +122,7 @@ fn exact_full_pc_source_regression_corpus() {
 fn exact_corpus(variable: &str, manifest: &str, expected_count: usize) {
     use sha2::{Digest, Sha256};
     let Some(root) = std::env::var_os(variable) else {
+        eprintln!("SKIP: {variable} is unset; private corpus checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);

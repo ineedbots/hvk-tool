@@ -43,6 +43,7 @@ fn t6_integer_suffixes_and_target_width() {
 #[test]
 fn decimal_constants_match_optional_c_reference() {
     let Some(path) = std::env::var_os("HVK_LITERAL_REFERENCE") else {
+        eprintln!("SKIP: HVK_LITERAL_REFERENCE is unset; optional reference checks were not run");
         return;
     };
     let bytes = std::fs::read(path).expect("configured C reference must exist");

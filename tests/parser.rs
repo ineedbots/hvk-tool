@@ -64,7 +64,10 @@ fn supplied_scoreboard_parses() {
         }
         Err(e)
             if e.kind() == std::io::ErrorKind::NotFound
-                && std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none() => {}
+                && std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none() =>
+        {
+            eprintln!("SKIP: private scoreboard.lua is absent");
+        }
         Err(e) => panic!("required source fixture: {e}"),
     }
 }

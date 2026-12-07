@@ -19,7 +19,7 @@ fn fixture() -> Option<Vec<u8>> {
                 && std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none() =>
         {
             eprintln!(
-                "Private scoreboard fixture absent; set HVK_REQUIRE_SCOREBOARD=1 to require it."
+                "SKIP: private scoreboard fixture absent; set HVK_REQUIRE_SCOREBOARD=1 to require it."
             );
             None
         }
