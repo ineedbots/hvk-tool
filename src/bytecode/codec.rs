@@ -31,9 +31,10 @@ impl<'a> Reader<'a> {
     }
     fn u32(&mut self) -> Result<u32> {
         let bytes = self.take(4)?.try_into().unwrap();
-        Ok(match self.target {
-            Target::Pc | Target::Ps4 | Target::Pc64 | Target::Ps5 => u32::from_le_bytes(bytes),
-            Target::Xbox360 | Target::Ps3 | Target::WiiU => u32::from_be_bytes(bytes),
+        Ok(if self.target.is_big_endian() {
+            u32::from_be_bytes(bytes)
+        } else {
+            u32::from_le_bytes(bytes)
         })
     }
     fn size(&mut self) -> Result<u64> {
@@ -115,11 +116,10 @@ impl<'a> Reader<'a> {
                 4 => Constant::String(self.string(false)?),
                 11 => {
                     let bytes = self.take(8)?.try_into().unwrap();
-                    Constant::Ui64(match self.target {
-                        Target::Pc | Target::Ps4 | Target::Pc64 | Target::Ps5 => {
-                            u64::from_le_bytes(bytes)
-                        }
-                        Target::Xbox360 | Target::Ps3 | Target::WiiU => u64::from_be_bytes(bytes),
+                    Constant::Ui64(if self.target.is_big_endian() {
+                        u64::from_be_bytes(bytes)
+                    } else {
+                        u64::from_le_bytes(bytes)
                     })
                 }
                 tag => return Err(Error::at(at, format!("unsupported constant tag {tag}"))),
@@ -235,9 +235,10 @@ impl Writer<'_> {
         self.put(&[x])
     }
     fn u32(&mut self, x: u32) -> Result<()> {
-        self.put(&match self.target {
-            Target::Pc | Target::Ps4 | Target::Pc64 | Target::Ps5 => x.to_le_bytes(),
-            Target::Xbox360 | Target::Ps3 | Target::WiiU => x.to_be_bytes(),
+        self.put(&if self.target.is_big_endian() {
+            x.to_be_bytes()
+        } else {
+            x.to_le_bytes()
         })
     }
     fn size(&mut self, n: u64) -> Result<()> {
@@ -323,9 +324,10 @@ impl Writer<'_> {
                 }
                 Constant::Ui64(x) => {
                     self.byte(11)?;
-                    self.put(&match self.target {
-                        Target::Pc | Target::Ps4 | Target::Pc64 | Target::Ps5 => x.to_le_bytes(),
-                        Target::Xbox360 | Target::Ps3 | Target::WiiU => x.to_be_bytes(),
+                    self.put(&if self.target.is_big_endian() {
+                        x.to_be_bytes()
+                    } else {
+                        x.to_le_bytes()
                     })?;
                 }
             }

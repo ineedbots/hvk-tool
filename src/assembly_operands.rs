@@ -3,7 +3,7 @@ use crate::{
     Error, Result,
     bytecode::{
         Constant, Prototype,
-        opcode::{Instruction, NAMES},
+        opcode::{self as op, Instruction, NAMES},
     },
 };
 
@@ -21,31 +21,51 @@ pub(crate) fn role(op: u8, field: usize) -> Role {
     use Role::*;
     match field {
         0 => {
-            if matches!(op, 4 | 5 | 28 | 56..=59 | 76) {
+            if matches!(
+                op,
+                op::EQ | op::EQ_BK | op::JMP | op::LT..=op::LE_BK | op::DATA
+            ) {
                 Scalar
             } else {
                 Register
             }
         }
         1 => match op {
-            6 | 15 | 25 | 27 | 74 => Constant,
-            66 => Prototype,
-            38 | 39 | 70 => Upvalue,
-            4 | 5 | 16..=21 | 40..=51 | 56..=59 => Rk,
-            0 | 7 | 8 | 10..=12 | 26 | 53..=55 | 61 | 72 | 73 => Register,
+            op::GETGLOBAL | op::SETFIELD | op::LOADK | op::SETGLOBAL | op::SETFIELD_R1 => Constant,
+            op::CLOSURE => Prototype,
+            op::GETUPVAL | op::SETUPVAL | op::SETUPVAL_R1 => Upvalue,
+            op::EQ
+            | op::EQ_BK
+            | op::SETTABLE_S..=op::SETTABLE_BK
+            | op::ADD..=op::POW_BK
+            | op::LT..=op::LE_BK => Rk,
+            op::GETFIELD
+            | op::MOVE
+            | op::SELF
+            | op::GETTABLE_S..=op::GETTABLE
+            | op::LOADNIL
+            | op::UNM..=op::LEN
+            | op::TESTSET
+            | op::NOT_R1
+            | op::GETFIELD_R1 => Register,
             _ => Scalar,
         },
         _ => match op {
-            0 | 73 => Constant,
-            4 | 5 | 8 | 10..=12 | 15..=21 | 40..=51 | 56..=59 | 74 => Rk,
+            op::GETFIELD | op::GETFIELD_R1 => Constant,
+            op::EQ
+            | op::EQ_BK
+            | op::SELF
+            | op::GETTABLE_S..=op::GETTABLE
+            | op::SETFIELD..=op::SETTABLE_BK
+            | op::ADD..=op::POW_BK
+            | op::LT..=op::LE_BK
+            | op::SETFIELD_R1 => Rk,
             _ => Scalar,
         },
     }
 }
 
-pub(crate) fn bk(op: u8) -> bool {
-    matches!(op, 5 | 17 | 19 | 21 | 41 | 43 | 45 | 47 | 49 | 51 | 57 | 59)
-}
+pub(crate) use op::is_bk as bk;
 
 pub(crate) fn symbolic(op: u8, field: usize, value: u32) -> String {
     use Role::*;
@@ -158,7 +178,10 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                 (0, u32::from(i.a())),
                 (
                     1,
-                    if matches!(op, 6 | 25 | 27 | 66 | 76) {
+                    if matches!(
+                        op,
+                        op::GETGLOBAL | op::LOADK | op::SETGLOBAL | op::CLOSURE | op::DATA
+                    ) {
                         i.bx()
                     } else {
                         u32::from(i.b())
@@ -178,12 +201,12 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                     reference(p, r, value)?;
                 }
             }
-            if matches!(op, 28 | 62 | 63) {
+            if matches!(op, op::JMP | op::FORPREP | op::FORLOOP) {
                 let target = pc as i64 + 1 + i64::from(i.sbx());
                 if target < 0 || target >= p.code.len() as i64 {
                     return Err(Error::new("jump target outside function"));
                 }
-                if Instruction(p.code[target as usize]).opcode() == 76 {
+                if Instruction(p.code[target as usize]).opcode() == op::DATA {
                     return Err(Error::new("jump targets DATA payload"));
                 }
             }
@@ -191,41 +214,49 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
             let b = u32::from(i.b());
             let c = u32::from(i.c());
             let last = match op {
-                8 => Some(a + 1),
-                9 | 67 if b > 1 => Some(a + b - 2),
-                14 => Some(a + 2 + c),
-                26 => {
+                op::SELF => Some(a + 1),
+                op::RETURN | op::VARARG if b > 1 => Some(a + b - 2),
+                op::TFORLOOP => Some(a + 2 + c),
+                op::LOADNIL => {
                     if b < a {
                         return Err(Error::new("reversed LOADNIL range"));
                     }
                     Some(b)
                 }
-                60 => {
+                op::CONCAT => {
                     if b > c {
                         return Err(Error::new("reversed CONCAT range"));
                     }
                     reference(p, Role::Register, b)?;
                     Some(c)
                 }
-                62 | 63 => Some(a + 3),
-                64 if b > 0 => Some(a + b),
+                op::FORPREP | op::FORLOOP => Some(a + 3),
+                op::SETLIST if b > 0 => Some(a + b),
                 _ => None,
             };
             if let Some(last) = last {
                 reference(p, Role::Register, last)?;
             }
-            if matches!(op, 2 | 3 | 22..=24 | 29 | 30 | 37 | 68 | 69) {
+            if op::is_call(op) {
                 if b > 0 {
                     reference(p, Role::Register, a + b - 1)?;
                 }
-                if !matches!(op, 22..=24 | 37 | 68) && c > 1 {
+                if !op::is_tail_call(op) && c > 1 {
                     reference(p, Role::Register, a + c - 2)?;
                 }
             }
-            if matches!(op, 0 | 6 | 15 | 27 | 73 | 74) {
+            if matches!(
+                op,
+                op::GETFIELD
+                    | op::GETGLOBAL
+                    | op::SETFIELD
+                    | op::SETGLOBAL
+                    | op::GETFIELD_R1
+                    | op::SETFIELD_R1
+            ) {
                 let index = match op {
-                    6 | 27 => i.bx(),
-                    15 | 74 => b,
+                    op::GETGLOBAL | op::SETGLOBAL => i.bx(),
+                    op::SETFIELD | op::SETFIELD_R1 => b,
                     _ => c,
                 };
                 if !matches!(
@@ -235,7 +266,7 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                     return Err(Error::new("field/global name must be a string constant"));
                 }
             }
-            if op == 66 {
+            if op == op::CLOSURE {
                 let child = &p.children[i.bx() as usize];
                 for n in 0..child.upvalues as usize {
                     let capture = p
@@ -244,7 +275,7 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                         .copied()
                         .map(Instruction)
                         .ok_or_else(|| Error::new("missing closure capture DATA"))?;
-                    if capture.opcode() != 76 || !matches!(capture.a(), 1 | 2) {
+                    if capture.opcode() != op::DATA || !matches!(capture.a(), 1 | 2) {
                         return Err(Error::new("invalid closure capture DATA"));
                     }
                     reference(

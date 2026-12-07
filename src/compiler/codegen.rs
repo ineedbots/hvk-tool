@@ -6,7 +6,10 @@ use super::{
 };
 use crate::{
     Error, Result,
-    bytecode::{Chunk, Constant, Prototype, TypeEntry, opcode::Instruction},
+    bytecode::{
+        Chunk, Constant, Prototype, TypeEntry,
+        opcode::{self as op, Instruction},
+    },
     hash,
 };
 use std::{collections::HashMap, hash::BuildHasher};
@@ -130,7 +133,7 @@ pub fn patch_jump(code: &mut [u32], pc: usize, destination: usize) -> Result<()>
         .get(pc)
         .ok_or_else(|| Error::new("jump instruction index out of range"))?;
     let instruction = Instruction(word);
-    if !matches!(instruction.opcode(), 28 | 62 | 63) {
+    if !matches!(instruction.opcode(), op::JMP | op::FORPREP | op::FORLOOP) {
         return Err(Error::new("instruction is not a relative jump"));
     }
     let offset = destination as i128 - pc as i128 - 1;

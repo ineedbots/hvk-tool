@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
     about = "Native Rust T6 HavokScript compiler, decompiler, disassembler and assembler"
 )]
 struct Cli {
-    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc", "t6-xbox360", "t6-ps4", "t6-ps3", "t6-wiiu", "t6-pc64", "t6-ps5"], global = true)]
-    target: String,
+    #[arg(long, value_enum, default_value = "t6-pc", global = true)]
+    target: bytecode::Target,
     #[command(subcommand)]
     command: Command,
 }
@@ -161,7 +161,7 @@ fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::E
 }
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
-    let target = bytecode::Target::parse(&cli.target)?;
+    let target = cli.target;
     let files = match &cli.command {
         Command::Disassemble { files, .. }
         | Command::Assemble { files, .. }
@@ -229,6 +229,42 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_targets_accept_canonical_names_before_or_after_subcommands() {
+        use clap::ValueEnum;
+        let command = [
+            "compile",
+            "input.lua",
+            "-o",
+            "output.luac",
+            "--chunk-path",
+            "test.lua",
+        ];
+        let cli = Cli::try_parse_from(std::iter::once("hvk-tool").chain(command)).unwrap();
+        assert_eq!(cli.target, bytecode::Target::Pc);
+        for &target in bytecode::Target::value_variants() {
+            for args in [
+                ["hvk-tool", "--target", target.name()]
+                    .into_iter()
+                    .chain(command)
+                    .collect::<Vec<_>>(),
+                std::iter::once("hvk-tool")
+                    .chain(command)
+                    .chain(["--target", target.name()])
+                    .collect(),
+            ] {
+                assert_eq!(Cli::try_parse_from(args).unwrap().target, target);
+            }
+        }
+        for invalid in ["pc", "t6-PC", "t6-xenon", "t6-pc ", ""] {
+            let error =
+                Cli::try_parse_from(["hvk-tool", "--target", invalid].into_iter().chain(command))
+                    .err()
+                    .unwrap();
+            assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
+        }
+    }
 
     struct Directory(PathBuf);
     impl Drop for Directory {

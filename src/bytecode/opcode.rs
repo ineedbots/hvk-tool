@@ -1,86 +1,101 @@
 //! Raw opcode variants from the pinned T6 reference. Never normalize during I/O.
 use crate::{Error, Result};
 
-/// Physical opcode names indexed by the seven-bit serialized opcode.
-pub const NAMES: [&str; 77] = [
-    "GETFIELD",
-    "TEST",
-    "CALL_I",
-    "CALL_C",
-    "EQ",
-    "EQ_BK",
-    "GETGLOBAL",
-    "MOVE",
-    "SELF",
-    "RETURN",
-    "GETTABLE_S",
-    "GETTABLE_N",
-    "GETTABLE",
-    "LOADBOOL",
-    "TFORLOOP",
-    "SETFIELD",
-    "SETTABLE_S",
-    "SETTABLE_S_BK",
-    "SETTABLE_N",
-    "SETTABLE_N_BK",
-    "SETTABLE",
-    "SETTABLE_BK",
-    "TAILCALL_I",
-    "TAILCALL_C",
-    "TAILCALL_M",
-    "LOADK",
-    "LOADNIL",
-    "SETGLOBAL",
-    "JMP",
-    "CALL_M",
-    "CALL",
-    "INTRINSIC_INDEX",
-    "INTRINSIC_NEWINDEX",
-    "INTRINSIC_SELF",
-    "INTRINSIC_INDEX_LITERAL",
-    "INTRINSIC_NEWINDEX_LITERAL",
-    "INTRINSIC_SELF_LITERAL",
-    "TAILCALL",
-    "GETUPVAL",
-    "SETUPVAL",
-    "ADD",
-    "ADD_BK",
-    "SUB",
-    "SUB_BK",
-    "MUL",
-    "MUL_BK",
-    "DIV",
-    "DIV_BK",
-    "MOD",
-    "MOD_BK",
-    "POW",
-    "POW_BK",
-    "NEWTABLE",
-    "UNM",
-    "NOT",
-    "LEN",
-    "LT",
-    "LT_BK",
-    "LE",
-    "LE_BK",
-    "CONCAT",
-    "TESTSET",
-    "FORPREP",
-    "FORLOOP",
-    "SETLIST",
-    "CLOSE",
-    "CLOSURE",
-    "VARARG",
-    "TAILCALL_I_R1",
-    "CALL_I_R1",
-    "SETUPVAL_R1",
-    "TEST_R1",
-    "NOT_R1",
-    "GETFIELD_R1",
-    "SETFIELD_R1",
-    "NEWSTRUCT",
-    "DATA",
-];
+macro_rules! opcodes {
+    ($($name:ident = $value:literal),+ $(,)?) => {
+        $(
+            #[doc = concat!("Physical `", stringify!($name), "` opcode.")]
+            pub const $name: u8 = $value;
+        )+
+        /// Physical opcode names indexed by the seven-bit serialized opcode.
+        pub const NAMES: [&str; 77] = {
+            let mut names = [""; 77];
+            $(names[$value] = stringify!($name);)+
+            names
+        };
+    };
+}
+
+// Keep physical values explicit: the serialized instruction set is an ABI.
+opcodes! {
+    GETFIELD = 0,
+    TEST = 1,
+    CALL_I = 2,
+    CALL_C = 3,
+    EQ = 4,
+    EQ_BK = 5,
+    GETGLOBAL = 6,
+    MOVE = 7,
+    SELF = 8,
+    RETURN = 9,
+    GETTABLE_S = 10,
+    GETTABLE_N = 11,
+    GETTABLE = 12,
+    LOADBOOL = 13,
+    TFORLOOP = 14,
+    SETFIELD = 15,
+    SETTABLE_S = 16,
+    SETTABLE_S_BK = 17,
+    SETTABLE_N = 18,
+    SETTABLE_N_BK = 19,
+    SETTABLE = 20,
+    SETTABLE_BK = 21,
+    TAILCALL_I = 22,
+    TAILCALL_C = 23,
+    TAILCALL_M = 24,
+    LOADK = 25,
+    LOADNIL = 26,
+    SETGLOBAL = 27,
+    JMP = 28,
+    CALL_M = 29,
+    CALL = 30,
+    INTRINSIC_INDEX = 31,
+    INTRINSIC_NEWINDEX = 32,
+    INTRINSIC_SELF = 33,
+    INTRINSIC_INDEX_LITERAL = 34,
+    INTRINSIC_NEWINDEX_LITERAL = 35,
+    INTRINSIC_SELF_LITERAL = 36,
+    TAILCALL = 37,
+    GETUPVAL = 38,
+    SETUPVAL = 39,
+    ADD = 40,
+    ADD_BK = 41,
+    SUB = 42,
+    SUB_BK = 43,
+    MUL = 44,
+    MUL_BK = 45,
+    DIV = 46,
+    DIV_BK = 47,
+    MOD = 48,
+    MOD_BK = 49,
+    POW = 50,
+    POW_BK = 51,
+    NEWTABLE = 52,
+    UNM = 53,
+    NOT = 54,
+    LEN = 55,
+    LT = 56,
+    LT_BK = 57,
+    LE = 58,
+    LE_BK = 59,
+    CONCAT = 60,
+    TESTSET = 61,
+    FORPREP = 62,
+    FORLOOP = 63,
+    SETLIST = 64,
+    CLOSE = 65,
+    CLOSURE = 66,
+    VARARG = 67,
+    TAILCALL_I_R1 = 68,
+    CALL_I_R1 = 69,
+    SETUPVAL_R1 = 70,
+    TEST_R1 = 71,
+    NOT_R1 = 72,
+    GETFIELD_R1 = 73,
+    SETFIELD_R1 = 74,
+    NEWSTRUCT = 75,
+    DATA = 76,
+}
 
 /// How the raw B/C instruction bits are interpreted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,10 +112,42 @@ pub enum Mode {
 /// this helper does not establish that an opcode is supported.
 pub fn mode(op: u8) -> Mode {
     match op {
-        6 | 25 | 27 | 66 | 76 => Mode::Abx,
-        28 | 62 | 63 => Mode::Asbx,
+        GETGLOBAL | LOADK | SETGLOBAL | CLOSURE | DATA => Mode::Abx,
+        JMP | FORPREP | FORLOOP => Mode::Asbx,
         _ => Mode::Abc,
     }
+}
+
+/// Whether the physical opcode stores the RK-B constant flag in its variant.
+pub const fn is_bk(op: u8) -> bool {
+    matches!(
+        op,
+        EQ_BK
+            | SETTABLE_S_BK
+            | SETTABLE_N_BK
+            | SETTABLE_BK
+            | ADD_BK
+            | SUB_BK
+            | MUL_BK
+            | DIV_BK
+            | MOD_BK
+            | POW_BK
+            | LT_BK
+            | LE_BK
+    )
+}
+
+/// Whether the physical opcode is a tail-call variant.
+pub const fn is_tail_call(op: u8) -> bool {
+    matches!(
+        op,
+        TAILCALL_I | TAILCALL_C | TAILCALL_M | TAILCALL | TAILCALL_I_R1
+    )
+}
+
+/// Whether the physical opcode is a call, including tail-call variants.
+pub const fn is_call(op: u8) -> bool {
+    matches!(op, CALL_I | CALL_C | CALL_M | CALL | CALL_I_R1) || is_tail_call(op)
 }
 
 /// A logical raw instruction word, independent of serialized byte order.

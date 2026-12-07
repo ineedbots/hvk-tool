@@ -1,5 +1,8 @@
 //! Informational comments only; physical operands remain the assembly contract.
-use crate::bytecode::{Constant, Prototype, opcode::Instruction};
+use crate::bytecode::{
+    Constant, Prototype,
+    opcode::{self as op, Instruction},
+};
 
 pub(crate) fn constant(value: &Constant) -> String {
     match value {
@@ -47,7 +50,7 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
     let (a, b, c) = (i.a(), i.b(), i.c());
     let op = i.opcode();
     match op {
-        2 | 3 | 22..=24 | 29 | 30 | 37 | 68 | 69 => format!(
+        _ if op::is_call(op) => format!(
             "call R{a}; arguments={}; results={}{}",
             if b == 0 {
                 "open".into()
@@ -59,13 +62,13 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
             } else {
                 (c - 1).to_string()
             },
-            if matches!(op, 22..=24 | 37 | 68) {
+            if op::is_tail_call(op) {
                 "; tail call"
             } else {
                 ""
             }
         ),
-        9 => format!(
+        op::RETURN => format!(
             "return from R{a}; values={}",
             if b == 0 {
                 "open".into()
@@ -73,24 +76,23 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
                 (b - 1).to_string()
             }
         ),
-        6 | 25 | 27 => format!("R{a}; {}", k(p, i.bx())),
-        0 | 73 => format!("R{a} <- R{b}[{}]", k(p, u32::from(c))),
-        7 => format!("R{a} <- R{b}"),
-        8 | 10..=12 => format!("R{a}; R{b}[{}]", rk(p, c)),
-        15 | 74 => format!("R{a}[{}] <- {}", k(p, u32::from(b)), rk(p, c)),
-        16..=21 | 4..=5 | 40..=51 | 56..=59 => {
-            let bk = if matches!(op, 5 | 17 | 19 | 21 | 41 | 43 | 45 | 47 | 49 | 51 | 57 | 59) {
-                256
-            } else {
-                0
-            };
+        op::GETGLOBAL | op::LOADK | op::SETGLOBAL => format!("R{a}; {}", k(p, i.bx())),
+        op::GETFIELD | op::GETFIELD_R1 => format!("R{a} <- R{b}[{}]", k(p, u32::from(c))),
+        op::MOVE => format!("R{a} <- R{b}"),
+        op::SELF | op::GETTABLE_S..=op::GETTABLE => format!("R{a}; R{b}[{}]", rk(p, c)),
+        op::SETFIELD | op::SETFIELD_R1 => format!("R{a}[{}] <- {}", k(p, u32::from(b)), rk(p, c)),
+        op::SETTABLE_S..=op::SETTABLE_BK
+        | op::EQ..=op::EQ_BK
+        | op::ADD..=op::POW_BK
+        | op::LT..=op::LE_BK => {
+            let bk = if op::is_bk(op) { 256 } else { 0 };
             format!("A={a}; B={}; C={}", rk(p, u16::from(b) | bk), rk(p, c))
         }
-        38..=39 | 70 => format!("R{a}; upvalue U{b}"),
-        53..=55 | 72 => format!("R{a} <- unary operation on R{b}"),
-        60 => format!("R{a} <- concatenate R{b} through R{c}"),
-        65 => format!("close captured locals from R{a}"),
-        67 => format!(
+        op::GETUPVAL..=op::SETUPVAL | op::SETUPVAL_R1 => format!("R{a}; upvalue U{b}"),
+        op::UNM..=op::LEN | op::NOT_R1 => format!("R{a} <- unary operation on R{b}"),
+        op::CONCAT => format!("R{a} <- concatenate R{b} through R{c}"),
+        op::CLOSE => format!("close captured locals from R{a}"),
+        op::VARARG => format!(
             "varargs into R{a}; values={}",
             if b == 0 {
                 "open".into()
@@ -98,7 +100,7 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
                 (b - 1).to_string()
             }
         ),
-        66 => format!(
+        op::CLOSURE => format!(
             "R{a} <- {path}.{}{}",
             i.bx(),
             if i.bx() as usize >= p.children.len() {
@@ -107,7 +109,7 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
                 ""
             }
         ),
-        76 => match a {
+        op::DATA => match a {
             1 => format!("DATA local capture R{} (when following CLOSURE)", i.bx()),
             2 => format!("DATA upvalue capture U{} (when following CLOSURE)", i.bx()),
             _ => "DATA payload; not a standalone VM operation".into(),

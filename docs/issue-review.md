@@ -17,7 +17,7 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [5](https://github.com/ineedbots/hvk-tool/issues/5) | End non-prefix expressions before a following statement. Six literal/constructor/function cases match their semicolon-separated equivalents; all six also match independent C bytecode exactly with the same logical chunk path. Documented the retained expression-depth cap. |
 | [6](https://github.com/ineedbots/hvk-tool/issues/6) | Checked ABC/ABx and field patching ranges, limited BK encoding to RK-B operations, replaced the two reported table unwraps with errors. Public overflow unit tests and bytecode mutation checks. |
 | [7](https://github.com/ineedbots/hvk-tool/issues/7) | Deferred allocator/scope/layout consolidation. Removing public APIs or the existing legality pass requires a dedicated change that preserves validation and codec alignment. |
-| [8](https://github.com/ineedbots/hvk-tool/issues/8) | Deferred opcode/target consolidation to a separate mechanical refactor with the corpus gate. |
+| [8](https://github.com/ineedbots/hvk-tool/issues/8) | Defined named physical opcodes and mnemonic names from one explicit numeric table; shared BK/call classification across assembly and analysis; replaced numeric opcode uses in compiler emission, specialization and operand validation. Canonical target names generate the CLI value enum and assembly parser, and the codec uses `Target::is_big_endian()`. Public tests pin all physical mappings, semantic IDs, RK-B bits and CLI target behavior. |
 | [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Added a first-use-preserving constant fingerprint index with collision equality checks and incremental expression-depth metadata; see [compiler performance](compiler-performance.md) for benchmarks and compatibility checks. |
 | [10](https://github.com/ineedbots/hvk-tool/issues/10) | Deferred recovery-module and console-test restructuring to a separate behavior-preserving change. |
 | [11](https://github.com/ineedbots/hvk-tool/issues/11) | Example walkers skip symlinks using entry file types. The unpublished `hvk-dev-tools` Cargo workspace member now owns the Windows DLL harness and patch module; CI formats and lints the workspace on Windows and Linux. The verification script builds through Cargo. The snapshot helper remains checked through its existing integration-test module. |
@@ -124,3 +124,27 @@ release harness build and usage-error path, and PowerShell syntax parsing.
 No compiler, codec or decompiler runtime code changed. Oracle compilation was
 not rerun because the previously supplied DLL path is no longer available;
 building and linting the harness do not require the proprietary DLL.
+
+## Opcode and target metadata follow-up
+
+Issue #8's refactor preserves the physical opcode ABI while giving compiler
+emission, specialization, assembly and decoding named constants. Mnemonic names
+are indexed by their explicitly declared opcode numbers. Shared predicates own
+BK and call membership, while semantic operation IDs remain unchanged. A single
+target-name declaration generates the enum's CLI values and canonical names;
+the assembly parser uses that same enum, and scalar codec paths share the
+target's byte-order predicate.
+
+The full required Windows and static Linux suites pass, including all 6,892
+platform inputs, 144 golden fixtures and 309 stress cases. Logs are
+`artifacts/issue8-windows-tests.log` and `artifacts/issue8-linux-tests.log`.
+No pinned hashes were changed. Public regressions pin all 77 physical names and
+semantic mappings, inspect all 128 physical opcode values for support and RK-B
+classification, and cover canonical target names, widths, byte order, CLI
+defaults and global target arguments before/after the subcommand.
+
+ARM64 under Cortex-A53 emulation passes the new metadata/CLI tests, core codec
+and assembly regressions, pinned compiler hashes, all 309 required stress cases
+and constrained-stack checks (`artifacts/issue8-arm64-tests.log`). Workspace
+Clippy passes on Windows and Linux; formatting, rustdoc and diff checks pass.
+This does not claim a full private corpus run or physical-device test on ARM64.

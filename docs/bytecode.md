@@ -51,6 +51,14 @@ Instruction bits: opcode 25..31; A 0..7; C 8..16; physical B 17..24;
 Bx 8..24; sBx = Bx - 65535. BK's extra B flag is preserved through its
 explicit opcode variant. Variants are never normalized during serialization.
 
+`bytecode::opcode` defines physical opcode constants and mnemonic names from
+one explicit numeric table. Its BK and call classifications are shared by
+the assembler, annotations and semantic decoder. The decoder keeps its semantic
+operation IDs separate from the physical variants. `Target` supplies canonical
+names for CLI choices and assembly directives; `Target::is_big_endian()` supplies
+the codec's scalar byte order. These metadata helpers do not change instruction
+bits, target identities or wire profiles.
+
 Limits include 64 MiB binary input/output, nesting below 128, and a shared
 1,000,000-item budget for type entries, words, constants and child nodes.
 Counts are checked against remaining bytes and signed-32-bit bounds.
