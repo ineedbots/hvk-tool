@@ -48,3 +48,51 @@ fn register_constant_and_jump_invariants() {
     assert_eq!(Instruction(code[2]).sbx(), -3);
     assert!(codegen::patch_jump(&mut code, 0, 65537).is_err());
 }
+
+#[test]
+fn constant_index_preserves_types_payloads_and_first_use_order() {
+    let mut pool = Constants::default();
+    let values = [
+        Constant::Number(0x8000_0000),
+        Constant::Nil,
+        Constant::Boolean(0),
+        Constant::Boolean(1),
+        Constant::Boolean(2),
+        Constant::LightUserData(1),
+        Constant::Ui64(1),
+        Constant::String(None),
+        Constant::String(Some(vec![])),
+        Constant::String(Some(b"x\0".to_vec())),
+        Constant::String(Some(b"x".to_vec())),
+        Constant::Number(1), // Smallest positive subnormal, distinct from zero.
+        Constant::Number(f32::INFINITY.to_bits()),
+        Constant::Number(f32::NEG_INFINITY.to_bits()),
+    ];
+    for (index, value) in values.iter().enumerate() {
+        assert_eq!(pool.intern(value.clone()).unwrap(), index as u32);
+    }
+    for (index, value) in values.iter().enumerate().rev() {
+        assert_eq!(pool.intern(value.clone()).unwrap(), index as u32);
+    }
+    assert_eq!(pool.intern(Constant::Number(0)).unwrap(), 0);
+    for bits in [0x7fc0_0000, 0x7f80_0001, 0xffc0_0000] {
+        assert!(pool.intern(Constant::Number(bits)).is_err());
+    }
+    assert_eq!(pool.values(), values);
+}
+
+#[test]
+fn full_constant_index_allows_reuse_but_rejects_new_entries() {
+    let mut pool = Constants::default();
+    for i in 0..0x1ffff {
+        assert_eq!(pool.intern(Constant::Ui64(i)).unwrap(), i as u32);
+    }
+    for i in [0, 65535, 0x1fffe] {
+        assert_eq!(pool.intern(Constant::Ui64(i)).unwrap(), i as u32);
+    }
+    assert_eq!(
+        pool.intern(Constant::Ui64(0x1ffff)).unwrap_err().message,
+        "constant table overflow"
+    );
+    assert_eq!(pool.values().len(), 0x1ffff);
+}

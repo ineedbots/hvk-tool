@@ -18,7 +18,7 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [6](https://github.com/ineedbots/hvk-tool/issues/6) | Checked ABC/ABx and field patching ranges, limited BK encoding to RK-B operations, replaced the two reported table unwraps with errors. Public overflow unit tests and bytecode mutation checks. |
 | [7](https://github.com/ineedbots/hvk-tool/issues/7) | Deferred allocator/scope/layout consolidation. Removing public APIs or the existing legality pass requires a dedicated change that preserves validation and codec alignment. |
 | [8](https://github.com/ineedbots/hvk-tool/issues/8) | Deferred opcode/target consolidation to a separate mechanical refactor with the corpus gate. |
-| [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Constant indexing and incremental parser depth remain pending. |
+| [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Added a first-use-preserving constant fingerprint index with collision equality checks and incremental expression-depth metadata; see [compiler performance](compiler-performance.md) for benchmarks and compatibility checks. |
 | [10](https://github.com/ineedbots/hvk-tool/issues/10) | Deferred recovery-module and console-test restructuring to a separate behavior-preserving change. |
 | [11](https://github.com/ineedbots/hvk-tool/issues/11) | Example walkers skip symlinks using entry file types. Moving the Windows DLL helper tools under Cargo remains pending. |
 | [12](https://github.com/ineedbots/hvk-tool/issues/12) | Replaced personal input paths with placeholders; labeled local-only artifact evidence in release-bundled docs. |
@@ -77,3 +77,35 @@ the requested campaign budget. Logs are `artifacts/issue17-fuzz-bytecode.log`,
 `artifacts/issue17-fuzz-assembly.log` and `artifacts/issue17-fuzz-source.log`.
 These are bounded local runs, not a claim of full coverage. Formatting,
 Clippy, rustdoc and actionlint checks pass for this follow-up.
+
+## Constant indexing and parser-depth follow-up
+
+Issue #9's remaining compiler changes preserve constant first-use order and
+carry depth metadata during parsing. See [compiler performance](compiler-performance.md)
+for the implementation tradeoffs and repeatable benchmark command. The public
+regressions include signed-zero bits, all constant variants, NaN rejection,
+a full constant pool, and accepted/rejected depth boundaries. The same boundary
+cases also pass against the pre-change parser at commit `6849402`.
+
+The full required Windows and static Linux suites pass, including all 6,892
+platform inputs, 144 golden fixtures and 309 stress cases. Logs:
+`artifacts/issue9-windows-tests.log` and `artifacts/issue9-linux-tests.log`.
+ARM64 under Cortex-A53 emulation passes the constant/parser regressions,
+pinned reference hashes, all required stress cases and constrained-stack tests
+(`artifacts/issue9-arm64-tests.log`). Formatting, Clippy and rustdoc checks pass.
+
+AddressSanitizer fuzz runs completed 13,651 bytecode, 6,136 assembly and 3,709
+source executions (23,496 total), without crashes, sanitizer reports, timeouts
+or round-trip assertion failures. Logs: `artifacts/issue9-fuzz-bytecode.log`,
+`artifacts/issue9-fuzz-assembly.log` and `artifacts/issue9-fuzz-source.log`.
+Each target used a 120-second budget, 10-second input timeout, 2 GiB RSS limit
+and 16 KiB input ceiling. These checks retain the existing pinned expectations.
+
+Benchmark logs used for the documented comparisons are
+`artifacts/issue9-before-complete.log`, `artifacts/issue9-after-complete.log`,
+`artifacts/issue9-linux-before-bench-isolated.log` and
+`artifacts/issue9-linux-after-bench-isolated.log`. The earlier Linux benchmark
+logs without `-isolated` reused shared outputs and are not valid baseline
+comparisons. The final Linux runs use separate target volumes and working
+directories. Small-table end-to-end timings remain mixed and are reported
+alongside the large-pool/parser improvements.

@@ -152,11 +152,18 @@ impl Parser<'_> {
         Ok(())
     }
     fn list(&mut self) -> Result<Vec<Expr>> {
-        let mut values = vec![self.expr(0)?];
+        self.tracked_list().map(|(values, _)| values)
+    }
+    fn tracked_list(&mut self) -> Result<(Vec<Expr>, usize)> {
+        let first = self.tracked_expr(0)?;
+        let mut depth = first.depth;
+        let mut values = vec![first.value];
         while self.eat(",")? {
-            values.push(self.expr(0)?);
+            let value = self.tracked_expr(0)?;
+            depth = depth.max(value.depth);
+            values.push(value.value);
         }
-        Ok(values)
+        Ok((values, depth))
     }
     fn function(&mut self, method: bool) -> Result<Expr> {
         self.expect("(")?;
@@ -186,45 +193,56 @@ impl Parser<'_> {
             body,
         })
     }
-    fn args(&mut self) -> Result<Vec<Expr>> {
+    fn args(&mut self) -> Result<(Vec<Expr>, usize)> {
         if self.at("(") && self.token.line != self.previous_end_line {
             return Err(self.error("ambiguous syntax: function call on a new line"));
         }
         if self.eat("(")? {
-            let args = if self.at(")") { vec![] } else { self.list()? };
+            let args = if self.at(")") {
+                (vec![], 0)
+            } else {
+                self.tracked_list()?
+            };
             self.expect(")")?;
             Ok(args)
         } else if self.at("{") {
             self.expect("{")?;
-            Ok(vec![self.table_body()?])
+            let table = self.table_body()?;
+            Ok((vec![table.value], table.depth))
         } else if let Kind::String(s) = self.token.kind.clone() {
             self.advance()?;
-            Ok(vec![Expr::String(s)])
+            Ok((vec![Expr::String(s)], 1))
         } else {
             Err(self.error("expected function arguments"))
         }
     }
-    fn table_body(&mut self) -> Result<Expr> {
+    fn table_body(&mut self) -> Result<ParsedExpr> {
         let mut fields = Vec::new();
+        let mut depth = 0;
         while !self.at("}") {
             if self.eat("[")? {
-                let key = self.expr(0)?;
+                let key = self.tracked_expr(0)?;
                 self.expect("]")?;
                 self.expect("=")?;
-                fields.push((Some(key), self.expr(0)?));
+                let value = self.tracked_expr(0)?;
+                depth = depth.max(key.depth).max(value.depth);
+                fields.push((Some(key.value), value.value));
                 if !self.eat(",")? && !self.eat(";")? {
                     break;
                 }
                 continue;
             }
-            let first = self.expr(0)?;
+            let first = self.tracked_expr(0)?;
             let (key, value) = if self.eat("=")? {
-                let Expr::Name(name) = first else {
+                let Expr::Name(name) = first.value else {
                     return Err(self.error("expected named table field"));
                 };
-                (Some(Expr::String(name)), self.expr(0)?)
+                let value = self.tracked_expr(0)?;
+                depth = depth.max(1).max(value.depth);
+                (Some(Expr::String(name)), value.value)
             } else {
-                (None, first)
+                depth = depth.max(first.depth);
+                (None, first.value)
             };
             fields.push((key, value));
             if !self.eat(",")? && !self.eat(";")? {
@@ -232,56 +250,69 @@ impl Parser<'_> {
             }
         }
         self.expect("}")?;
-        Ok(Expr::Table(fields))
+        Ok(ParsedExpr {
+            value: Expr::Table(fields),
+            depth: depth + 1,
+        })
     }
     fn expr(&mut self, limit: u8) -> Result<Expr> {
+        self.tracked_expr(limit).map(|parsed| parsed.value)
+    }
+    fn tracked_expr(&mut self, limit: u8) -> Result<ParsedExpr> {
         self.enter()?;
         let result = self.expression(limit);
         self.depth -= 1;
         result
     }
-    fn expression(&mut self, limit: u8) -> Result<Expr> {
+    fn expression(&mut self, limit: u8) -> Result<ParsedExpr> {
         let mut value = if self.at("-") || self.at("not") || self.at("#") {
             let op = match self.advance()? {
                 Kind::Keyword(s) => s,
                 Kind::Symbol(s) => String::from_utf8(s).unwrap(),
                 _ => unreachable!(),
             };
-            Expr::Unary(op, Box::new(self.expr(8)?))
+            let child = self.tracked_expr(8)?;
+            ParsedExpr {
+                depth: child.depth + 1,
+                value: Expr::Unary(op, Box::new(child.value)),
+            }
         } else {
             let kind = self.token.kind.clone();
             match kind {
                 Kind::Numeral(n) => {
                     self.advance()?;
-                    Expr::Number(literal::parse_for_target(
+                    ParsedExpr::leaf(Expr::Number(literal::parse_for_target(
                         &n,
                         self.integer_literals,
                         self.target,
-                    )?)
+                    )?))
                 }
                 Kind::String(s) => {
                     self.advance()?;
-                    Expr::String(s)
+                    ParsedExpr::leaf(Expr::String(s))
                 }
                 Kind::Name(n) => {
                     self.advance()?;
-                    Expr::Name(n)
+                    ParsedExpr::leaf(Expr::Name(n))
                 }
-                _ if self.eat("nil")? => Expr::Nil,
-                _ if self.eat("true")? => Expr::Bool(true),
-                _ if self.eat("false")? => Expr::Bool(false),
-                _ if self.eat("...")? => Expr::Vararg,
+                _ if self.eat("nil")? => ParsedExpr::leaf(Expr::Nil),
+                _ if self.eat("true")? => ParsedExpr::leaf(Expr::Bool(true)),
+                _ if self.eat("false")? => ParsedExpr::leaf(Expr::Bool(false)),
+                _ if self.eat("...")? => ParsedExpr::leaf(Expr::Vararg),
                 _ if self.eat("(")? => {
-                    let v = self.expr(0)?;
+                    let child = self.tracked_expr(0)?;
                     self.expect(")")?;
-                    Expr::Group(Box::new(v))
+                    ParsedExpr {
+                        depth: child.depth + 1,
+                        value: Expr::Group(Box::new(child.value)),
+                    }
                 }
-                _ if self.eat("function")? => self.function(false)?,
+                _ if self.eat("function")? => ParsedExpr::leaf(self.function(false)?),
                 _ if self.eat("{")? => self.table_body()?,
                 _ => return Err(self.error("expected expression")),
             }
         };
-        check_tree_depth(&value)?;
+        value.check_depth()?;
         loop {
             let suffix = self.at(".")
                 || self.at("[")
@@ -291,37 +322,49 @@ impl Parser<'_> {
                 || matches!(self.token.kind, Kind::String(_));
             if suffix
                 && !matches!(
-                    value,
+                    value.value,
                     Expr::Name(_) | Expr::Group(_) | Expr::Index(..) | Expr::Call { .. }
                 )
             {
                 break;
             }
             if self.eat(".")? {
-                value = Expr::Index(Box::new(value), Box::new(Expr::String(self.name()?)));
+                value = ParsedExpr {
+                    depth: value.depth + 1,
+                    value: Expr::Index(Box::new(value.value), Box::new(Expr::String(self.name()?))),
+                };
             } else if self.eat("[")? {
-                let k = self.expr(0)?;
+                let key = self.tracked_expr(0)?;
                 self.expect("]")?;
-                value = Expr::Index(Box::new(value), Box::new(k));
+                value = ParsedExpr {
+                    depth: 1 + value.depth.max(key.depth),
+                    value: Expr::Index(Box::new(value.value), Box::new(key.value)),
+                };
             } else if self.eat(":")? {
                 let name = self.name()?;
-                let args = self.args()?;
-                value = Expr::Call {
-                    function: Box::new(value),
-                    method: Some(name),
-                    args,
+                let (args, depth) = self.args()?;
+                value = ParsedExpr {
+                    depth: 1 + value.depth.max(depth),
+                    value: Expr::Call {
+                        function: Box::new(value.value),
+                        method: Some(name),
+                        args,
+                    },
                 };
             } else if self.at("(") || self.at("{") || matches!(self.token.kind, Kind::String(_)) {
-                let args = self.args()?;
-                value = Expr::Call {
-                    function: Box::new(value),
-                    method: None,
-                    args,
+                let (args, depth) = self.args()?;
+                value = ParsedExpr {
+                    depth: 1 + value.depth.max(depth),
+                    value: Expr::Call {
+                        function: Box::new(value.value),
+                        method: None,
+                        args,
+                    },
                 };
             } else {
                 break;
             }
-            check_tree_depth(&value)?;
+            value.check_depth()?;
         }
         loop {
             let op = match &self.token.kind {
@@ -332,7 +375,7 @@ impl Parser<'_> {
             let (left, right) = match op.as_str() {
                 "or" => (1, 1),
                 "and" => (2, 2),
-                "==" | "~=" | "<" | ">" | "<=" | ">=" => (3, 3),
+                "==" | "~=" | "<=" | ">=" | "<" | ">" => (3, 3),
                 ".." => (5, 4),
                 "+" | "-" => (6, 6),
                 "*" | "/" | "%" => (7, 7),
@@ -343,8 +386,12 @@ impl Parser<'_> {
                 break;
             }
             self.advance()?;
-            value = Expr::Binary(op, Box::new(value), Box::new(self.expr(right)?));
-            check_tree_depth(&value)?;
+            let child = self.tracked_expr(right)?;
+            value = ParsedExpr {
+                depth: 1 + value.depth.max(child.depth),
+                value: Expr::Binary(op, Box::new(value.value), Box::new(child.value)),
+            };
+            value.check_depth()?;
         }
         Ok(value)
     }
@@ -483,27 +530,21 @@ impl Parser<'_> {
         Ok(Statement::Assign(vars, self.list()?))
     }
 }
-fn check_tree_depth(expr: &Expr) -> Result<()> {
-    fn depth(e: &Expr) -> usize {
-        match e {
-            Expr::Group(e) | Expr::Unary(_, e) => 1 + depth(e),
-            Expr::Binary(_, a, b) | Expr::Index(a, b) => 1 + depth(a).max(depth(b)),
-            Expr::Call { function, args, .. } => {
-                1 + depth(function).max(args.iter().map(depth).max().unwrap_or(0))
-            }
-            Expr::Table(fields) => {
-                1 + fields
-                    .iter()
-                    .map(|(k, v)| k.as_ref().map_or(0, depth).max(depth(v)))
-                    .max()
-                    .unwrap_or(0)
-            }
-            _ => 1,
-        }
+// Private parsing metadata: public ASTs remain unchanged, and function bodies
+// retain their own checks rather than contributing to the enclosing expression.
+struct ParsedExpr {
+    value: Expr,
+    depth: usize,
+}
+impl ParsedExpr {
+    fn leaf(value: Expr) -> Self {
+        Self { value, depth: 1 }
     }
-    if depth(expr) > 128 {
-        Err(Error::new("expression tree depth limit exceeded"))
-    } else {
-        Ok(())
+    fn check_depth(&self) -> Result<()> {
+        if self.depth > 128 {
+            Err(Error::new("expression tree depth limit exceeded"))
+        } else {
+            Ok(())
+        }
     }
 }

@@ -9,6 +9,7 @@ use crate::{
     bytecode::{Chunk, Constant, Prototype, TypeEntry, opcode::Instruction},
     hash,
 };
+use std::{collections::HashMap, hash::BuildHasher};
 
 /// A stack-like temporary register allocator retaining the peak stack size.
 #[derive(Debug)]
@@ -56,17 +57,52 @@ impl Registers {
 #[derive(Debug, Default)]
 pub struct Constants {
     values: Vec<Constant>,
+    // Fingerprints index candidates without retaining a second copy of strings.
+    // Compare candidates below so even hash collisions preserve exact equality.
+    index: HashMap<u64, Vec<u32>>,
+}
+
+#[derive(Hash)]
+enum ConstantKey<'a> {
+    Nil,
+    Boolean(u8),
+    LightUserData(u64),
+    Number(u32),
+    String(Option<&'a [u8]>),
+    Ui64(u64),
+}
+
+impl<'a> From<&'a Constant> for ConstantKey<'a> {
+    fn from(value: &'a Constant) -> Self {
+        match value {
+            Constant::Nil => Self::Nil,
+            Constant::Boolean(value) => Self::Boolean(*value),
+            Constant::LightUserData(value) => Self::LightUserData(*value),
+            Constant::Number(bits) => Self::Number(if bits & 0x7fff_ffff == 0 { 0 } else { *bits }),
+            Constant::String(value) => Self::String(value.as_deref()),
+            Constant::Ui64(value) => Self::Ui64(*value),
+        }
+    }
 }
 impl Constants {
     /// Return an existing index or append the constant.
     /// Float32 positive/negative zero compare equal. NaN and an overflowing pool
     /// are rejected; this differs from the bit-preserving raw bytecode codec.
     pub fn intern(&mut self, value: Constant) -> Result<u32> {
-        if let Some(i) = self.values.iter().position(|old| match (old, &value) {
-            (Constant::Number(a), Constant::Number(b)) => f32::from_bits(*a) == f32::from_bits(*b),
-            _ => old == &value,
-        }) {
-            return Ok(i as u32);
+        let fingerprint = self.index.hasher().hash_one(ConstantKey::from(&value));
+        if let Some(candidates) = self.index.get(&fingerprint) {
+            for &index in candidates {
+                let old = &self.values[index as usize];
+                let equal = match (old, &value) {
+                    (Constant::Number(a), Constant::Number(b)) => {
+                        f32::from_bits(*a) == f32::from_bits(*b)
+                    }
+                    _ => old == &value,
+                };
+                if equal {
+                    return Ok(index);
+                }
+            }
         }
         if self.values.len() >= 0x1ffff {
             return Err(Error::new("constant table overflow"));
@@ -76,6 +112,7 @@ impl Constants {
         }
         let index = self.values.len() as u32;
         self.values.push(value);
+        self.index.entry(fingerprint).or_default().push(index);
         Ok(index)
     }
     /// Borrow the pool in serialized index order.
