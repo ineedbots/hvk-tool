@@ -24,6 +24,8 @@ pub fn is_identifier(bytes: &[u8]) -> bool {
                 | b"false"
                 | b"for"
                 | b"function"
+                | b"hmake"
+                | b"hstructure"
                 | b"if"
                 | b"in"
                 | b"local"

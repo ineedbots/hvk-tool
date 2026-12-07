@@ -51,13 +51,14 @@ pub fn disassemble(chunk: &Chunk) -> Result<String> {
 /// Emit checked symbolic operands and automatic padding for editing.
 /// Unlike raw disassembly, automatic padding normalizes padding bytes to `_`.
 pub fn disassemble_editable(chunk: &Chunk) -> Result<String> {
-    bytecode::write(chunk)?;
-    crate::assembly_operands::validate(&chunk.main, "main")?;
     disassemble_impl(chunk, true)
 }
 
 fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
     bytecode::write(chunk)?;
+    if editable {
+        crate::assembly_operands::validate(&chunk.main, "main")?;
+    }
     let mut text = format!(".hvk 1 {}\n", chunk.target.name());
     text.push_str(if editable {
         "# Editable operands: R register, K constant, U upvalue, P child prototype; automatic padding.\n"
@@ -67,11 +68,16 @@ fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
     for t in &chunk.types {
         writeln!(text, ".type {} {}", t.id, hex(&t.name)).unwrap();
     }
-    print_proto(&chunk.main, &mut text, "main", editable);
+    print_proto(&chunk.main, &mut text, "main", editable)?;
+    if text.len() > MAX_BYTES || text.lines().count() > bytecode::MAX_ITEMS {
+        return Err(Error::new(
+            "disassembly exceeds assembly byte or line budget",
+        ));
+    }
     Ok(text)
 }
 
-fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) {
+fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) -> Result<()> {
     writeln!(
         text,
         "# Function {path}: {} instructions, {} constants, {} children",
@@ -98,6 +104,9 @@ fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) {
     .unwrap();
     writeln!(text, ".code").unwrap();
     for (pc, &raw) in p.code.iter().enumerate() {
+        if text.len() > MAX_BYTES {
+            return Err(Error::new("disassembly exceeds assembly byte budget"));
+        }
         let i = Instruction(raw);
         writeln!(
             text,
@@ -140,6 +149,11 @@ fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) {
     writeln!(text, "L{}:", p.code.len()).unwrap();
     writeln!(text, ".constants").unwrap();
     for (index, c) in p.constants.iter().enumerate() {
+        if text.len() > MAX_BYTES
+            || matches!(c, Constant::String(Some(s)) if s.len() > MAX_BYTES.saturating_sub(text.len()) / 2)
+        {
+            return Err(Error::new("disassembly exceeds assembly byte budget"));
+        }
         writeln!(text, "# K{index}").unwrap();
         match c {
             Constant::Nil => writeln!(text, "nil").unwrap(),
@@ -165,14 +179,16 @@ fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) {
     }
     writeln!(text, ".children").unwrap();
     for (index, child) in p.children.iter().enumerate() {
-        print_proto(child, text, &format!("{path}.{index}"), editable);
+        print_proto(child, text, &format!("{path}.{index}"), editable)?;
     }
     writeln!(text, ".end").unwrap();
+    Ok(())
 }
 
 struct Parser<'a> {
     lines: Vec<(usize, Vec<&'a str>)>,
     pos: usize,
+    source_line: usize,
     auto_padding: std::collections::HashSet<usize>,
     prototypes: usize,
 }
@@ -188,19 +204,19 @@ impl<'a> Parser<'a> {
             .1
             .clone();
         self.pos += 1;
+        self.source_line = self.lines[self.pos - 1].0;
         Ok(tokens)
     }
     fn error(&self, message: &str) -> Error {
-        let line = self
-            .lines
-            .get(self.pos)
-            .or_else(|| self.lines.last())
-            .map_or(1, |x| x.0);
+        Self::error_at(self.source_line, message)
+    }
+    fn error_at(line: usize, message: &str) -> Error {
         Error::new(format!("assembly line {line}: {message}"))
     }
     fn expect(&mut self, directive: &str, count: usize) -> Result<Vec<&'a str>> {
         if self.peek() != directive {
-            return Err(self.error(&format!("expected {directive}")));
+            let line = self.lines.get(self.pos).map_or(self.source_line, |x| x.0);
+            return Err(Self::error_at(line, &format!("expected {directive}")));
         }
         let t = self.line()?;
         if t.len() != count {
@@ -209,6 +225,15 @@ impl<'a> Parser<'a> {
         Ok(t)
     }
     fn prototype(&mut self, depth: usize) -> Result<Prototype> {
+        self.prototype_inner(depth).map_err(|e| {
+            if e.message.starts_with("assembly line ") {
+                e
+            } else {
+                self.error(&e.to_string())
+            }
+        })
+    }
+    fn prototype_inner(&mut self, depth: usize) -> Result<Prototype> {
         if depth >= MAX_DEPTH {
             return Err(self.error("prototype nesting limit exceeded"));
         }
@@ -283,7 +308,7 @@ impl<'a> Parser<'a> {
                         .try_into()
                         .map_err(|_| self.error("A operand exceeds 8 bits"))?;
                     if let Some(label) = t[2].strip_prefix('@') {
-                        fixups.push((code.len(), label.to_owned()));
+                        fixups.push((code.len(), label.to_owned(), source_line));
                         Instruction::abx(op, a, 0xffff)?
                     } else {
                         let offset: i32 = t[2]
@@ -303,13 +328,13 @@ impl<'a> Parser<'a> {
             }
             code.push(word.0);
         }
-        for (pc, label) in fixups {
+        for (pc, label, source_line) in fixups {
             let target = *labels
                 .get(&label)
-                .ok_or_else(|| self.error(&format!("undefined label {label}")))?;
+                .ok_or_else(|| Self::error_at(source_line, &format!("undefined label {label}")))?;
             let bx = target as i64 - pc as i64 - 1 + 0xffff;
             if !(0..=0x1ffff).contains(&bx) {
-                return Err(self.error("jump label out of range"));
+                return Err(Self::error_at(source_line, "jump label out of range"));
             }
             let old = Instruction(code[pc]);
             code[pc] = Instruction::abx(old.opcode(), old.a(), bx as u32)?.0;
@@ -411,6 +436,7 @@ pub fn assemble(text: &str) -> Result<Chunk> {
     let mut p = Parser {
         lines,
         pos: 0,
+        source_line: 1,
         auto_padding: Default::default(),
         prototypes: 0,
     };
@@ -418,13 +444,13 @@ pub fn assemble(text: &str) -> Result<Chunk> {
     if t[1] != "1" {
         return Err(p.error("unsupported assembly version or target"));
     }
-    let target = bytecode::Target::parse(t[2])?;
+    let target = bytecode::Target::parse(t[2]).map_err(|e| p.error(&e.to_string()))?;
     let mut types = Vec::new();
     while p.peek() == ".type" {
         let t = p.expect(".type", 3)?;
         types.push(TypeEntry {
-            id: num(t[1])?,
-            name: unhex(t[2])?,
+            id: num(t[1]).map_err(|e| p.error(&e.to_string()))?,
+            name: unhex(t[2]).map_err(|e| p.error(&e.to_string()))?,
         });
     }
     let main = p.prototype(0)?;

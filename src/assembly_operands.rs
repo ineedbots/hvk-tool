@@ -1,4 +1,4 @@
-//! Operand roles for the configured T6 PC instruction set.
+//! Operand roles for the shared T6 instruction set.
 use crate::{
     Error, Result,
     bytecode::{

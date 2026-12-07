@@ -1,5 +1,9 @@
 # DLL coverage and generated compiler inputs
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 The development tools measure the supplied Windows x64 HavokScript DLL while
 compiling source, then compare bytecode and decompiler round trips. They do not
 execute the compiled Lua. They do not add dependencies to the portable CLI.
@@ -70,7 +74,7 @@ are `artifacts/windows/havok-dll-compiler.exe` and
 ## Baseline collection
 
 ```powershell
-python tools/havok-coverage.py --dll 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --golden-root artifacts/golden --dump-root 'C:\Users\NewBuilt\source\repos\cod\OpenAssetTools\build\bin\Release_x86\zone_dump\t6' --output artifacts/coverage-baseline-final --jobs 8
+python tools/havok-coverage.py --dll 'C:/path/to/HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --golden-root artifacts/golden --dump-root 'C:/path/to/t6-pc-dump' --output artifacts/coverage-baseline-final --jobs 8
 ```
 
 Both `native` and `t6-experimental` profiles run separately by default. Select
@@ -90,7 +94,7 @@ round-trip DLL compilation is deliberately outside the coverage collection.
 
 ```powershell
 python tools/generate-havok-stress.py --output artifacts/havok-stress-final --seed 1412845635 --count 256
-python tools/havok-coverage.py --dll 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --inputs artifacts/havok-stress-final/manifest.json --baseline artifacts/coverage-baseline-final --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/coverage-stress-final --jobs 8
+python tools/havok-coverage.py --dll 'C:/path/to/HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --inputs artifacts/havok-stress-final/manifest.json --baseline artifacts/coverage-baseline-final --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/coverage-stress-final --jobs 8
 ```
 
 The generator emits 53 fixed cases plus the requested number of deterministic
@@ -267,7 +271,7 @@ generated inputs (1,623 cases). Run from the repository root with new output
 directories:
 
 ```powershell
-python tools/havok-coverage.py --dll 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --golden-root artifacts/golden --dump-root artifacts/full-pc-verified-inputs --inputs artifacts/havok-stress-final/manifest.json --profiles t6-experimental --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/decompiler-complete-oracle --jobs 8
+python tools/havok-coverage.py --dll 'C:/path/to/HavokScript_Release.dll' --drrun artifacts/coverage-tools/dr-fixed-build/bin64/drrun.exe --map artifacts/coverage-tools/havok-map.json --golden-root artifacts/golden --dump-root artifacts/full-pc-verified-inputs --inputs artifacts/havok-stress-final/manifest.json --profiles t6-experimental --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/decompiler-complete-oracle --jobs 8
 python tools/verify-recovered-c.py --report artifacts/decompiler-complete-oracle --compiler ../hksc/build/windows/hksc.exe --output artifacts/decompiler-complete-c-proof --expected-count 1623 --jobs 8
 ```
 

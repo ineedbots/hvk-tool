@@ -1,6 +1,28 @@
 use hvk_tool::compiler::parser::{Expr, Statement, parse};
 
 #[test]
+fn non_prefix_expression_can_be_followed_by_parenthesized_statement() {
+    for expression in ["5", "true", "nil", "{}", "function() end", "'text'"] {
+        let source = format!("local x = {expression}\n(print)(x)");
+        let separated = format!("local x = {expression}; (print)(x)");
+        let actual = hvk_tool::compiler::codegen::compile(source.as_bytes(), "test.lua").unwrap();
+        let expected =
+            hvk_tool::compiler::codegen::compile(separated.as_bytes(), "test.lua").unwrap();
+        assert_eq!(
+            hvk_tool::bytecode::write(&actual).unwrap(),
+            hvk_tool::bytecode::write(&expected).unwrap()
+        );
+    }
+    for source in [
+        b"return 5.x".as_slice(),
+        b"return {}[1]",
+        b"return true:method()",
+    ] {
+        assert!(parse(source, false).is_err());
+    }
+}
+
+#[test]
 fn precedence_grouping_and_tables() {
     let block = parse(b"return -2^2, (f()), a..b..c, {x=1,[2]=3,4}", false).unwrap();
     let Statement::Return(values) = &block[0] else {

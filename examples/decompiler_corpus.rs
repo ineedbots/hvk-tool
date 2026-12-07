@@ -12,10 +12,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut files = vec![];
     while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(dir)? {
-            let path = entry?.path();
-            if path.is_dir() {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
                 dirs.push(path);
-            } else if path.extension().is_some_and(|e| e == "lua") {
+            } else if file_type.is_file() && path.extension().is_some_and(|e| e == "lua") {
                 files.push(path);
             }
         }

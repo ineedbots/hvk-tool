@@ -99,6 +99,41 @@ fn malformed_inputs_do_not_panic() {
 }
 
 #[test]
+fn assembly_diagnostics_point_to_the_offending_line() {
+    let base = ".hvk 1 t6-pc\n.prototype 0 0 2 2\n.padding 5f\n.code\nRETURN 0 1 0\n.constants\n.hash none\n.children\n.end\n";
+    for (text, line) in [
+        (base.replace(".prototype 0 0 2 2", ".prototype 0"), 2),
+        (
+            base.replace(".prototype 0 0 2 2", ".prototype nope 0 2 2"),
+            2,
+        ),
+        (base.replace(".padding 5f", ".padding zz"), 3),
+        (base.replace("RETURN 0 1 0", "BOGUS 0 1 0"), 5),
+        (base.replace("RETURN 0 1 0", "RETURN 0 1 512"), 5),
+        (base.replace("RETURN 0 1 0", "JMP 0 @missing"), 5),
+        (base.replace(".constants", ".constants\nnumber nope"), 7),
+    ] {
+        let error = assembly::assemble(&text).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("assembly line {line}:")),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn oversized_disassembly_is_rejected_instead_of_emitting_unreadable_text() {
+    let mut chunk = bytecode::read(&golden()).unwrap();
+    chunk.main.code = vec![0x12020000; 500_001];
+    assert!(bytecode::write(&chunk).is_ok());
+    assert!(assembly::disassemble(&chunk).is_err());
+    chunk.main.code.truncate(1);
+    chunk.main.constants = vec![Constant::String(Some(vec![0; bytecode::MAX_BYTES / 2]))];
+    assert!(bytecode::write(&chunk).is_ok());
+    assert!(assembly::disassemble(&chunk).is_err());
+}
+
+#[test]
 fn nested_alignment_and_type_table() {
     let mut child = bytecode::read(&golden()).unwrap().main;
     child.code_padding = vec![0x11, 0x22, 0x33];

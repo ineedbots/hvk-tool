@@ -209,14 +209,14 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
     })
 }
 
-struct Writer {
+struct Writer<'a> {
     target: Target,
     bytes: Vec<u8>,
     items_left: usize,
-    auto_padding: std::collections::HashSet<usize>,
+    auto_padding: &'a std::collections::HashSet<usize>,
     prototypes: usize,
 }
-impl Writer {
+impl Writer<'_> {
     fn charge(&mut self, n: usize) -> Result<()> {
         self.items_left = self
             .items_left
@@ -364,7 +364,7 @@ pub(crate) fn write_with_auto_padding(
         target: chunk.target,
         bytes: Vec::new(),
         items_left: MAX_ITEMS,
-        auto_padding: auto_padding.clone(),
+        auto_padding,
         prototypes: 0,
     };
     w.put(&chunk.target.header())?;

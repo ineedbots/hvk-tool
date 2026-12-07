@@ -287,7 +287,7 @@ impl Parser<'_> {
                     Expr::Name(_) | Expr::Group(_) | Expr::Index(..) | Expr::Call { .. }
                 )
             {
-                return Err(self.error("suffix requires a prefix expression"));
+                break;
             }
             if self.eat(".")? {
                 value = Expr::Index(Box::new(value), Box::new(Expr::String(self.name()?)));

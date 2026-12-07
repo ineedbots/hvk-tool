@@ -4,14 +4,7 @@ use hvk_tool::{
 };
 use std::{fs, path::PathBuf, process::Command};
 
-#[test]
-fn c_reference_cases() {
-    let Some(exe) = std::env::var_os("HVK_HKSC") else {
-        return;
-    };
-    let exe = fs::canonicalize(exe).unwrap();
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("artifacts/differential");
-    fs::create_dir_all(&dir).unwrap();
+fn reference_cases() -> Vec<String> {
     let mut cases: Vec<String> = [
         "",
         "return 1, 'x', nil, true, false",
@@ -65,6 +58,43 @@ fn c_reference_cases() {
             "local a,b,c=1,2,3 if (a {op} b) and not c then a=b else b=a end return a {op} b"
         ));
     }
+    cases
+}
+
+#[test]
+fn pinned_reference_cases_without_external_tools() {
+    use sha2::{Digest, Sha256};
+    let hashes: Vec<_> = include_str!("fixtures/compiler-reference.tsv")
+        .lines()
+        .skip(1)
+        .collect();
+    let cases = reference_cases();
+    assert_eq!(hashes.len(), cases.len());
+    for (source, row) in cases.iter().zip(hashes) {
+        let fields: Vec<_> = row.split('\t').collect();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(source.as_bytes())),
+            fields[1]
+        );
+        let chunk = codegen::compile(source.as_bytes(), "test.lua").unwrap();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(bytecode::write(&chunk).unwrap())),
+            fields[2],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn c_reference_cases() {
+    let Some(exe) = std::env::var_os("HVK_HKSC") else {
+        eprintln!("SKIP: live C oracle unavailable; pinned reference hashes still run");
+        return;
+    };
+    let exe = fs::canonicalize(exe).unwrap();
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("artifacts/differential");
+    fs::create_dir_all(&dir).unwrap();
+    let cases = reference_cases();
     let mut failures = vec![];
     for (i, source) in cases.iter().enumerate() {
         fs::write(dir.join("input.lua"), source).unwrap();
@@ -126,6 +156,7 @@ fn scoreboard_native_compilation() {
 #[test]
 fn reference_source_corpus() {
     let Some(exe) = std::env::var_os("HVK_HKSC") else {
+        eprintln!("SKIP: live C oracle unavailable; pinned reference hashes still run");
         return;
     };
     let exe = fs::canonicalize(exe).unwrap();
@@ -190,6 +221,7 @@ fn reference_source_corpus() {
 #[test]
 fn c_error_corpus() {
     let Some(exe) = std::env::var_os("HVK_HKSC") else {
+        eprintln!("SKIP: live C oracle unavailable; pinned reference hashes still run");
         return;
     };
     let exe = fs::canonicalize(exe).unwrap();
@@ -249,6 +281,7 @@ fn portable_c_golden_files() {
 #[test]
 fn integer_literal_c_reference() {
     let Some(exe) = std::env::var_os("HVK_HKSC") else {
+        eprintln!("SKIP: live C oracle unavailable; pinned reference hashes still run");
         return;
     };
     let exe = fs::canonicalize(exe).unwrap();

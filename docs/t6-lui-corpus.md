@@ -1,5 +1,9 @@
 # T6 LUI game-bytecode comparison
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 On December 6, 2026, the native Rust compiler reproduced **369 of 369 available
 source/target pairs byte for byte**, with zero compilation errors or mismatches.
 This compares complete serialized bytecode, including instructions, constant
@@ -8,7 +12,7 @@ ordering, function hashes, padding and headers.
 Source: <https://github.com/B2ORG/t6-lui>, pinned commit
 `34ddae931623b3d14d8ef9afbbf83dd254eba3a0`.
 Targets: local game dump at
-`D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw`.
+`C:/path/to/zone_raw`.
 The compiled targets have a `.lua` extension.
 
 | Fastfile | Exact | Missing target |
@@ -42,7 +46,7 @@ git -C .references/t6-lui checkout 34ddae931623b3d14d8ef9afbbf83dd254eba3a0
 New-Item -ItemType Directory -Force artifacts | Out-Null
 cargo run --release --locked --example corpus_compare -- `
   .references/t6-lui `
-  D:/Games/BO2/t6staging/mods/zm_perks/zone_dump/zone_raw `
+  C:/path/to/zone_raw `
   artifacts/t6-lui-corpus.tsv
 ```
 

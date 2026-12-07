@@ -1,5 +1,9 @@
 # HavokScript DLL compiler harness
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 `tools/havok-dll-compiler.rs` is a standalone Windows x64 development executable
 that loads a user-supplied HavokScript DLL. It compiles source without executing
 the resulting Lua function. It is separate from the portable hvk-tool runtime.
@@ -14,7 +18,7 @@ Run from the repository root using the installed Windows x64 Rust toolchain:
 
 ```powershell
 rustc --edition 2024 -C opt-level=2 -C target-feature=+crt-static tools/havok-dll-compiler.rs -o artifacts/windows/havok-dll-compiler.exe
-artifacts/windows/havok-dll-compiler.exe 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' input.lua output.luac ui/test.lua
+artifacts/windows/havok-dll-compiler.exe 'C:/path/to/HavokScript_Release.dll' input.lua output.luac ui/test.lua
 ```
 
 The four positional arguments are the DLL path, source file, new output file,
@@ -76,7 +80,7 @@ does not convert the underlying serialization or compilation behavior.
 ## Experimental runtime T6 patches
 
 ```powershell
-artifacts/windows/havok-dll-compiler.exe 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' input.lua output.luac ui/test.lua --profile t6-experimental
+artifacts/windows/havok-dll-compiler.exe 'C:/path/to/HavokScript_Release.dll' input.lua output.luac ui/test.lua --profile t6-experimental
 ```
 
 This mode modifies only the DLL image loaded into the harness process. It does
@@ -114,7 +118,7 @@ behavior, because its source-loading entry point accepts buffers.
 With the local C golden fixtures and native release executable available:
 
 ```powershell
-tools/verify-havok-dll.ps1 -DllPath 'E:\Shows\temp\temp\CIV6\HavokScript_Release.dll' -DumpRoot 'C:\Users\NewBuilt\source\repos\cod\OpenAssetTools\build\bin\Release_x86\zone_dump\t6'
+tools/verify-havok-dll.ps1 -DllPath 'C:/path/to/HavokScript_Release.dll' -DumpRoot 'C:/path/to/t6-pc-dump'
 ```
 
 Omit `-DumpRoot` to run only the C golden cases. `-GoldenRoot` overrides the

@@ -1,5 +1,9 @@
 # T6 Wii U
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 Select `--target t6-wiiu` for compile, decompile, disassemble and assemble.
 The Wii U profile is big-endian PowerPC with 32-bit size/address fields,
 32-bit instruction words and float32 numbers. Host executable architecture does
@@ -41,7 +45,7 @@ a hand-authored big-endian fixture, ambiguous-header handling, rejection of
 PC/PS4 target mismatches, all CLI commands and output protection.
 
 ```powershell
-$env:HVK_WIIU_ROOT = 'C:/Users/NewBuilt/source/repos/cod/FFDumper/obj/platform-verification/assets/WIIU_SHIP'
+$env:HVK_WIIU_ROOT = 'C:/path/to/WIIU_SHIP'
 $env:HVK_REQUIRE_WIIU = '1'
 cargo test --release --locked --test wiiu
 python tools/verify-console.py --target t6-wiiu --root $env:HVK_WIIU_ROOT --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/wiiu-c-oracle --jobs 4

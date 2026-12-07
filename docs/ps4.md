@@ -1,5 +1,9 @@
 # T6 PS4 (Orbis)
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 Select `--target t6-ps4` for compile, decompile, disassemble or assemble.
 PC64 shares the binary header/layout; select its identity explicitly with
 `--target t6-pc64` (see [PC64 verification](pc64.md)). The PS4 target is
@@ -15,7 +19,7 @@ The shared in-memory lightuserdata representation is now u64; serialization
 rejects values that exceed a 32-bit target's width. Explicit `--integer-literals`
 accepts 64-bit `hi` values on PS4 and retains the PC/Xbox 360 width checks.
 
-The supplied `E:/Shows/temp/temp/dump` contains 324 compiled `.lua` files,
+The supplied `C:/path/to/ps4-dump` contains 324 compiled `.lua` files,
 organized by fastfile. All 324 pass codec, raw/editable assembly, and native
 source recovery/recompilation with complete byte equality. Each recovered source
 also compiles with the pinned C reference's `-morbis` target to bytes identical
@@ -33,10 +37,10 @@ lightuserdata to PC or Xbox 360. CLI tests cover all commands and reject target
 mismatches without publishing output.
 
 ```powershell
-$env:HVK_PS4_ROOT = 'E:/Shows/temp/temp/dump'
+$env:HVK_PS4_ROOT = 'C:/path/to/ps4-dump'
 $env:HVK_REQUIRE_PS4 = '1'
 cargo test --release --locked --test ps4
-python tools/verify-console.py --target t6-ps4 --root E:/Shows/temp/temp/dump --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/ps4-c-oracle --jobs 4
+python tools/verify-console.py --target t6-ps4 --root C:/path/to/ps4-dump --native artifacts/windows/hvk-tool.exe --c-compiler ../hksc/build/windows/hksc.exe --output artifacts/ps4-c-oracle --jobs 4
 ```
 
 The verifier's output directory must be new. Logical chunk paths omit the

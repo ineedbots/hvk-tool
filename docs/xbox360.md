@@ -1,5 +1,9 @@
 # T6 Xbox 360 (Xenon)
 
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
+
 The Xbox 360 target is `t6-xbox360`: PowerPC, big endian, 32-bit serialized
 integers/addresses/instruction words and float32 numbers. This is a bytecode
 target, independent of the host executable architecture. PC remains the default.

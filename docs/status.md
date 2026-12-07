@@ -1,16 +1,20 @@
 # Implementation status
 
-Updated 2026-12-06.
+> Paths under `artifacts/` describe local development outputs. They are ignored
+> by Git and are not included in release archives; regenerate them using the
+> documented tools and your own reference inputs.
 
-## Native T6 PC compiler implemented
+Updated 2026-12-07.
+
+## Native T6 compiler implemented
 
 The compiler now covers the configured T6 PC Lua dialect: lexical analysis,
 number/string literals, syntax trees, scopes/upvalues, functions and closures,
 multiple returns/varargs, calls and methods, table construction, assignment,
 branches, while/repeat/numeric-for/generic-for loops, break handling, numeric
 constant folding, RK operands and the final T6/R1 opcode specialization pass.
-Output is stripped format 13, little endian, with 32-bit fields and float32
-numbers regardless of the host's word size.
+Output is stripped format 13 with float32 numbers. Seven profiles select
+32/64-bit size fields and little/big endian layouts independently of the host.
 
 The native CLI compiles the supplied scoreboard source into all 37,947 original
 bytes. The target SHA-256 remains:
@@ -52,12 +56,12 @@ baseline in each DLL profile. These measurements cover tested configurations,
 not a proof of complete compiler or decompiler coverage.
 
 This is tested corpus coverage, not a proof that every possible source exactly
-matches every original compiler version. The upstream claim of 1,169 vanilla
-T6 chunks has not been independently reproduced with the native compiler.
+matches every original compiler version. The supplied 1,170-chunk PC corpus
+has been independently reproduced through the pinned C compiler.
 
 ## Other commands
 
-Native binary read/write and experimental .hvka assembly/disassembly work.
+Native binary read/write and .hvka assembly/disassembly work.
 Disassembly now includes function identities, instruction positions/raw words,
 escaped strings and operand annotations. All 369 compiled chunks in the supplied
 game dump pass byte-identical disassembly/assembly roundtrips; see assembly.md.
@@ -88,7 +92,7 @@ syntax and broader VM semantic validation remain follow-up improvements.
 
 ## Constraints and follow-up
 
-The T6 PC x86/x64, Xbox 360, PS3, Wii U and PS4 stripped profiles are supported; see
+The T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped profiles are supported; see
 [PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md). Structures, T7 extensions,
 other games, other console profiles and non-stripped debug/profiling output are not
 implemented. Logical chunk identities currently require ASCII and an explicit
