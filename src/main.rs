@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
     about = "Native Rust T6 HavokScript tools (compiler/decompiler ports in progress)"
 )]
 struct Cli {
-    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc", "t6-xbox360", "t6-ps4", "t6-ps3", "t6-wiiu"], global = true)]
+    #[arg(long, default_value = "t6-pc", value_parser = ["t6-pc", "t6-xbox360", "t6-ps4", "t6-ps3", "t6-wiiu", "t6-pc64"], global = true)]
     target: String,
     #[command(subcommand)]
     command: Command,

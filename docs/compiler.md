@@ -15,7 +15,8 @@ address fields, float32 numbers. `--target t6-xbox360` selects the big-endian
 Xbox 360 profile with the same field widths and float32 code generation.
 `--target t6-ps3` and `--target t6-wiiu` select the shared big-endian 32-bit
 wire format for PS3 and Wii U.
-`--target t6-ps4` selects little endian with 64-bit size/address fields.
+`--target t6-pc64` selects PC x64; `--target t6-ps4` selects PS4. Both are
+little endian with 64-bit size/address fields.
 There is no host-size-dependent default.
 Optional --integer-literals enables the reference's hi/hl hexadecimal suffixes;
 hi values must fit the selected target address width and hl values must have four low zero
@@ -63,7 +64,7 @@ Set HVK_HKSC to the pinned reference executable to run C comparisons. Generated
 golden sources/binaries are ignored artifacts, not runtime dependencies.
 Set HVK_GOLDEN_DIR to their directory to verify the same output on another host.
 
-The configured stripped T6 PC, Xbox 360, PS3, Wii U and PS4 profiles are implemented.
+The configured stripped T6 PC x86/x64, Xbox 360, PS3, Wii U and PS4 profiles are implemented.
 Other consoles and games, structure extensions, T7 operators, debug/profiling
 bytecode and non-ASCII logical identities are outside the current profile. See status.md
 for explicit resource limits and measured corpus coverage.

@@ -1,7 +1,9 @@
 # T6 PS4 (Orbis)
 
 Select `--target t6-ps4` for compile, decompile, disassemble or assemble.
-The target is x64, little endian, format 13, with 32-bit instructions and float32
+PC64 shares the binary header/layout; select its identity explicitly with
+`--target t6-pc64` (see [PC64 verification](pc64.md)). The PS4 target is
+x64, little endian, format 13, with 32-bit instructions and float32
 numbers. The supported header is `1b4c7561510d0104080404000000`.
 Host executable architecture does not affect the bytecode profile.
 

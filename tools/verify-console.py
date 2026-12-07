@@ -1,4 +1,4 @@
-"""Independently compile native-recovered console sources with the C oracle."""
+"""Independently compile native-recovered target sources with the C oracle."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -13,7 +13,7 @@ def sha(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=['t6-xbox360', 't6-ps4', 't6-ps3', 't6-wiiu'], default='t6-xbox360')
+    parser.add_argument('--target', choices=['t6-xbox360', 't6-ps4', 't6-ps3', 't6-wiiu', 't6-pc64'], default='t6-xbox360')
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--native', type=Path, required=True)
     parser.add_argument('--c-compiler', type=Path, required=True)
@@ -27,6 +27,7 @@ def main():
         't6-xbox360': ('xbox360', 1033, 'xenon'),
         't6-ps3': ('ps3', 1033, 'ps3'),
         't6-wiiu': ('wiiu', 1129, 'wiiu'),
+        't6-pc64': ('pc64', 1169, 'windows'),
     }[args.target]
     manifest = Path(__file__).resolve().parents[1] / f'tests/fixtures/{fixture}/manifest.tsv'
     rows = [line.split('\t') for line in manifest.read_text().splitlines()[1:]]
@@ -51,7 +52,7 @@ def main():
             source = case / 'input.lua'
             commands = [
                 [str(native), '--target', args.target, 'decompile', str(target), '--chunk-path', logical, '-o', str(source)],
-                [str(compiler), '-a', '-c', '-m' + platform, '--file-prefix-map=input.lua=' + logical, '-o', 'output.lua', 'input.lua'],
+                [str(compiler), '-a', '-c', '-m' + platform, *(['-m64'] if args.target == 't6-pc64' else []), '--file-prefix-map=input.lua=' + logical, '-o', 'output.lua', 'input.lua'],
             ]
             for number, command in enumerate(commands):
                 process = subprocess.run(command, cwd=case, capture_output=True, timeout=120)
@@ -71,7 +72,7 @@ def main():
         results = list(pool.map(verify, enumerate(rows)))
     if any(sha(path) != identities[key] for key, path in [('native', native), ('c_compiler', compiler), ('manifest', manifest), ('verifier', Path(__file__))]):
         raise RuntimeError('verification tool identity changed during run')
-    report = {'identities': identities, 'target': args.target, 'commands': [f'hvk-tool --target {args.target} decompile', f'hksc -a -c -m{platform} --file-prefix-map=input.lua=<logical> -o output.lua input.lua'], 'count': len(results), 'exact': sum(row['status'] == 'exact' for row in results), 'cases': results}
+    report = {'identities': identities, 'target': args.target, 'commands': [f'hvk-tool --target {args.target} decompile', f'hksc -a -c -m{platform} ' + ('-m64 ' if args.target == 't6-pc64' else '') + '--file-prefix-map=input.lua=<logical> -o output.lua input.lua'], 'count': len(results), 'exact': sum(row['status'] == 'exact' for row in results), 'cases': results}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(f"{report['exact']}/{report['count']} C compiler outputs match {args.target} bytes")
     return int(report['exact'] != report['count'])

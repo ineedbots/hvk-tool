@@ -32,12 +32,12 @@ impl<'a> Reader<'a> {
     fn u32(&mut self) -> Result<u32> {
         let bytes = self.take(4)?.try_into().unwrap();
         Ok(match self.target {
-            Target::Pc | Target::Ps4 => u32::from_le_bytes(bytes),
+            Target::Pc | Target::Ps4 | Target::Pc64 => u32::from_le_bytes(bytes),
             Target::Xbox360 | Target::Ps3 | Target::WiiU => u32::from_be_bytes(bytes),
         })
     }
     fn size(&mut self) -> Result<u64> {
-        if self.target == Target::Ps4 {
+        if self.target.size_width() == 8 {
             Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
         } else {
             Ok(u64::from(self.u32()?))
@@ -116,7 +116,7 @@ impl<'a> Reader<'a> {
                 11 => {
                     let bytes = self.take(8)?.try_into().unwrap();
                     Constant::Ui64(match self.target {
-                        Target::Pc | Target::Ps4 => u64::from_le_bytes(bytes),
+                        Target::Pc | Target::Ps4 | Target::Pc64 => u64::from_le_bytes(bytes),
                         Target::Xbox360 | Target::Ps3 | Target::WiiU => u64::from_be_bytes(bytes),
                     })
                 }
@@ -158,7 +158,8 @@ impl<'a> Reader<'a> {
 /// Decode a complete stripped chunk and detect its binary profile from the header.
 /// PS3, Wii U and Xbox 360 have identical headers; this function labels their shared
 /// profile Xbox 360 for compatibility. Use [`read_for_target`] to retain a
-/// caller-supplied PS3 or Wii U identity.
+/// caller-supplied platform identity. PS4 and PC64 also share a header; `read`
+/// labels that profile PS4 for compatibility. Select PC64 with `read_for_target`.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -233,12 +234,12 @@ impl Writer {
     }
     fn u32(&mut self, x: u32) -> Result<()> {
         self.put(&match self.target {
-            Target::Pc | Target::Ps4 => x.to_le_bytes(),
+            Target::Pc | Target::Ps4 | Target::Pc64 => x.to_le_bytes(),
             Target::Xbox360 | Target::Ps3 | Target::WiiU => x.to_be_bytes(),
         })
     }
     fn size(&mut self, n: u64) -> Result<()> {
-        if self.target == Target::Ps4 {
+        if self.target.size_width() == 8 {
             self.put(&n.to_le_bytes())
         } else {
             self.u32(u32::try_from(n).map_err(|_| Error::new("size exceeds 32-bit target width"))?)
@@ -321,7 +322,7 @@ impl Writer {
                 Constant::Ui64(x) => {
                     self.byte(11)?;
                     self.put(&match self.target {
-                        Target::Pc | Target::Ps4 => x.to_le_bytes(),
+                        Target::Pc | Target::Ps4 | Target::Pc64 => x.to_le_bytes(),
                         Target::Xbox360 | Target::Ps3 | Target::WiiU => x.to_be_bytes(),
                     })?;
                 }
@@ -382,7 +383,8 @@ pub(crate) fn write_with_auto_padding(
 ///
 /// Requires the input header to match `target`, then preserves that identity in
 /// the returned chunk. PS3, Wii U and Xbox 360 are wire-compatible and cannot be
-/// distinguished from their headers. Other read errors are the same as [`read`].
+/// distinguished from their headers. PS4 and PC64 likewise share a header.
+/// Other read errors are the same as [`read`].
 pub fn read_for_target(bytes: &[u8], target: Target) -> Result<Chunk> {
     let mut chunk = read(bytes)?;
     if chunk.target.header() != target.header() {

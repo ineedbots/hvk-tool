@@ -14,10 +14,10 @@ multi-byte scalar fields in big-endian order, including instruction words,
 counts, lengths, hashes, float32 bits and UI64 values. Strings and padding
 remain byte sequences. The codec detects and preserves `Chunk.target`;
 unknown headers are rejected. PC and Xbox 360 use 32-bit size fields and float32.
-PS4 (Orbis) uses header `1B 4C 75 61 51 0D 01 04 08 04 04 00 00 00`.
-It is little endian with 64-bit size_t fields. Instruction counts, constant string
+PS4 (Orbis) and PC64 (Microsoft Store) use header `1B 4C 75 61 51 0D 01 04 08 04 04 00 00 00`.
+They are little endian with 64-bit size_t fields. Instruction counts, constant string
 lengths and lightuserdata values use size_t; integer fields, type-name lengths,
-instruction words, float32 values and hashes stay 32-bit. All five profiles
+instruction words, float32 values and hashes stay 32-bit. All six profiles
 align instruction data to 4 bytes. Other flags/layouts require separate support.
 
 After the header: u32 type count, then ordered entries containing u32 ID,
@@ -30,7 +30,7 @@ follows. Type entries are preserved rather than regenerated or sorted.
 | Parameters | u32 |
 | Vararg flags | u8 |
 | Max stack size | u32 |
-| Instruction count | size_t: u32 PC/Xbox 360/PS3/Wii U, u64 PS4 |
+| Instruction count | size_t: u32 PC/Xbox 360/PS3/Wii U, u64 PS4/PC64 |
 | Alignment | Exact bytes to align absolute stream position to 4 |
 | Code | Count * u32 |
 | Constant count | u32 |
@@ -62,3 +62,8 @@ continues labeling this shared profile Xbox 360; `read_for_target(bytes,
 Target::Ps3)` or `read_for_target(bytes, Target::WiiU)` validates the matching
 header and retains the caller's platform identity.
 CLI binary input uses the explicit `--target`; assembly retains its `.hvk` target.
+
+PC64 and PS4 also share their header and mixed 32/64-bit field layout. `read`
+retains its PS4 label for that shared wire format. Use
+`read_for_target(bytes, Target::Pc64)` to validate and retain PC x64 identity.
+PC x86 remains `Target::Pc`, with a distinct 32-bit size-field header.

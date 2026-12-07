@@ -1,4 +1,4 @@
-//! Stripped T6 PC, Xbox 360, PS3, Wii U and PS4 format 13; see docs/bytecode.md.
+//! Stripped T6 PC x86/x64, Xbox 360, PS3, Wii U and PS4 format 13; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -32,7 +32,7 @@ pub enum Constant {
     Nil,
     /// Preserve the serialized byte, rather than normalizing nonzero to true.
     Boolean(u8),
-    /// Address-sized integer: u32 on PC/Xbox 360 and u64 on PS4.
+    /// Address-sized integer: u32 on PC/Xbox 360 and u64 on PS4/PC64.
     /// Writing an out-of-range value to a 32-bit target fails.
     LightUserData(u64),
     /// IEEE-754 float32 bits; no host float conversion on the I/O path.
@@ -93,12 +93,15 @@ pub enum Target {
     Ps3,
     /// T6 Wii U: big endian, 32-bit size/address fields, float32.
     WiiU,
+    /// T6 PC x64: little endian, 64-bit size/address fields, float32.
+    Pc64,
 }
 impl Target {
     /// Return the canonical target name used by the CLI and `.hvka` directives.
     pub fn name(self) -> &'static str {
         match self {
             Self::Pc => "t6-pc",
+            Self::Pc64 => "t6-pc64",
             Self::Xbox360 => "t6-xbox360",
             Self::Ps4 => "t6-ps4",
             Self::Ps3 => "t6-ps3",
@@ -111,20 +114,25 @@ impl Target {
         if matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU) {
             header[6] = 0;
         }
-        if self == Self::Ps4 {
+        if self.size_width() == 8 {
             header[8] = 8;
         }
         header
     }
     /// Return the serialized size_t/address width in bytes, not instruction width.
     pub fn size_width(self) -> usize {
-        if self == Self::Ps4 { 8 } else { 4 }
+        if matches!(self, Self::Ps4 | Self::Pc64) {
+            8
+        } else {
+            4
+        }
     }
-    /// Parse an exact canonical name: `t6-pc`, `t6-xbox360`, `t6-ps3`, `t6-wiiu`, or `t6-ps4`.
+    /// Parse a canonical CLI name, including `t6-pc` (x86) and `t6-pc64` (x64).
     /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
         match name {
             "t6-pc" => Ok(Self::Pc),
+            "t6-pc64" => Ok(Self::Pc64),
             "t6-xbox360" => Ok(Self::Xbox360),
             "t6-ps4" => Ok(Self::Ps4),
             "t6-ps3" => Ok(Self::Ps3),

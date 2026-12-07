@@ -118,11 +118,11 @@ tokens before comments. Binary model budgets are applied before output.
 ## Platform profiles
 
 The first directive is `.hvk 1 t6-pc`, `.hvk 1 t6-xbox360`,
-`.hvk 1 t6-ps3`, `.hvk 1 t6-wiiu`, or `.hvk 1 t6-ps4`.
+`.hvk 1 t6-ps3`, `.hvk 1 t6-wiiu`, `.hvk 1 t6-ps4`, or `.hvk 1 t6-pc64`.
 Disassembly preserves the input profile. Assembly uses that profile for scalar
 byte order; numeric instruction operands and hexadecimal constant bit patterns
 have identical meanings across these platforms. Pass `--target t6-xbox360` to the
 CLI for Xbox 360 operations, `--target t6-ps3` for PS3, `--target t6-wiiu` for
-Wii U, or `--target t6-ps4` for PS4. Binary headers must match the selected wire format; PS3, Wii U and Xbox 360
-share that format. Assembly declarations must match the selected target
+Wii U, `--target t6-ps4` for PS4, or `--target t6-pc64` for PC x64. Binary headers must match the selected wire format; PS3, Wii U and Xbox 360
+share that format, as do PC64 and PS4. Assembly declarations must match the selected target
 identity before output is published.
