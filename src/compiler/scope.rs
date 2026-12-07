@@ -41,13 +41,18 @@ pub struct Analysis {
     /// Functions in analysis traversal order, with the main function first.
     pub functions: Vec<Function>,
 }
+#[derive(Default)]
+struct Scope {
+    bindings: Vec<BindingId>,
+    locals: usize,
+}
 struct Frame {
     id: usize,
-    scopes: Vec<Vec<BindingId>>,
+    scopes: Vec<Scope>,
     loops: usize,
     vararg: bool,
 }
-struct Analyzer {
+struct Analyzer<const RECORD: bool> {
     result: Analysis,
     frames: Vec<Frame>,
     depth: usize,
@@ -57,7 +62,7 @@ struct Analyzer {
 /// Rejects invalid break/vararg uses, excessive active locals and nesting
 /// limits. Consumes no bytecode and does not allocate runtime registers.
 pub fn analyze(block: &Block) -> Result<Analysis> {
-    let mut a = Analyzer {
+    let mut a = Analyzer::<true> {
         result: Analysis::default(),
         frames: Vec::new(),
         depth: 0,
@@ -65,24 +70,38 @@ pub fn analyze(block: &Block) -> Result<Analysis> {
     a.function(&[], true, block)?;
     Ok(a.result)
 }
-impl Analyzer {
+/// Check lexical legality without building binding, capture or name-use tables.
+/// Uses the same traversal and limits as [`analyze`], retaining only function
+/// context and local counts. The code generator resolves names independently.
+pub fn validate(block: &Block) -> Result<()> {
+    let mut a = Analyzer::<false> {
+        result: Analysis::default(),
+        frames: Vec::new(),
+        depth: 0,
+    };
+    a.function(&[], true, block)
+}
+impl<const RECORD: bool> Analyzer<RECORD> {
     fn frame(&mut self) -> &mut Frame {
         self.frames.last_mut().unwrap()
     }
     fn declare(&mut self, name: &[u8]) -> Result<()> {
         let f = self.frames.last().unwrap();
-        if f.scopes.iter().map(Vec::len).sum::<usize>() >= 200 {
+        if f.scopes.iter().map(|s| s.locals).sum::<usize>() >= 200 {
             return Err(Error::new("more than 200 active local variables"));
         }
-        let function = f.id;
-        let id = self.result.bindings.len();
-        self.result.bindings.push(Binding {
-            id,
-            name: name.to_vec(),
-            function,
-        });
-        self.result.functions[function].locals.push(id);
-        self.frame().scopes.last_mut().unwrap().push(id);
+        if RECORD {
+            let function = f.id;
+            let id = self.result.bindings.len();
+            self.result.bindings.push(Binding {
+                id,
+                name: name.to_vec(),
+                function,
+            });
+            self.result.functions[function].locals.push(id);
+            self.frame().scopes.last_mut().unwrap().bindings.push(id);
+        }
+        self.frame().scopes.last_mut().unwrap().locals += 1;
         Ok(())
     }
     fn name(&mut self, name: &[u8]) {
@@ -90,6 +109,7 @@ impl Analyzer {
         for (frame_index, f) in self.frames.iter().enumerate().rev() {
             for scope in f.scopes.iter().rev() {
                 if let Some(&binding) = scope
+                    .bindings
                     .iter()
                     .rev()
                     .find(|&&id| self.result.bindings[id].name == name)
@@ -121,13 +141,15 @@ impl Analyzer {
             return Err(Error::new("function nesting limit exceeded"));
         }
         let id = self.result.functions.len();
-        self.result.functions.push(Function {
-            parent: self.frames.last().map(|f| f.id),
-            ..Function::default()
-        });
+        if RECORD {
+            self.result.functions.push(Function {
+                parent: self.frames.last().map(|f| f.id),
+                ..Function::default()
+            });
+        }
         self.frames.push(Frame {
             id,
-            scopes: vec![vec![]],
+            scopes: vec![Scope::default()],
             loops: 0,
             vararg,
         });
@@ -145,7 +167,7 @@ impl Analyzer {
         self.depth += 1;
         let result = (|| {
             match e {
-                Expr::Name(n) => self.name(n),
+                Expr::Name(n) if RECORD => self.name(n),
                 Expr::Vararg if !self.frames.last().unwrap().vararg => {
                     return Err(Error::new("cannot use ... outside a vararg function"));
                 }
@@ -192,7 +214,7 @@ impl Analyzer {
         }
         self.depth += 1;
         if scoped {
-            self.frame().scopes.push(vec![]);
+            self.frame().scopes.push(Scope::default());
         }
         for s in body {
             self.statement(s)?;
@@ -243,7 +265,7 @@ impl Analyzer {
             }
             Statement::Repeat(body, condition) => {
                 self.frame().loops += 1;
-                self.frame().scopes.push(vec![]);
+                self.frame().scopes.push(Scope::default());
                 self.block(body, false)?;
                 self.expr(condition)?;
                 self.frame().scopes.pop();
@@ -264,14 +286,14 @@ impl Analyzer {
                 if let Some(e) = step {
                     self.expr(e)?;
                 }
-                self.frame().scopes.push(vec![]);
+                self.frame().scopes.push(Scope::default());
                 self.declare(name)?;
                 self.loop_block(body)?;
                 self.frame().scopes.pop();
             }
             Statement::GenericFor(names, values, body) => {
                 self.expressions(values)?;
-                self.frame().scopes.push(vec![]);
+                self.frame().scopes.push(Scope::default());
                 for n in names {
                     self.declare(n)?;
                 }
@@ -280,5 +302,28 @@ impl Analyzer {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validation_does_not_retain_analysis_tables() {
+        let tree = super::super::parser::parse(
+            b"local x=x local function f() return function() return x,f end end",
+            false,
+        )
+        .unwrap();
+        let mut validator = Analyzer::<false> {
+            result: Analysis::default(),
+            frames: Vec::new(),
+            depth: 0,
+        };
+        validator.function(&[], true, &tree).unwrap();
+        assert!(validator.result.bindings.is_empty());
+        assert!(validator.result.functions.is_empty());
+        assert!(validator.frames.is_empty());
     }
 }

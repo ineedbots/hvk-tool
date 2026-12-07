@@ -16,7 +16,7 @@ sync with origin, and the most recent hosted CI and release runs were green.
 | [4](https://github.com/ineedbots/hvk-tool/issues/4) | Reject disassembly exceeding the assembler's physical-line or byte budget; tests for instruction-count and hex-expansion cases. |
 | [5](https://github.com/ineedbots/hvk-tool/issues/5) | End non-prefix expressions before a following statement. Six literal/constructor/function cases match their semicolon-separated equivalents; all six also match independent C bytecode exactly with the same logical chunk path. Documented the retained expression-depth cap. |
 | [6](https://github.com/ineedbots/hvk-tool/issues/6) | Checked ABC/ABx and field patching ranges, limited BK encoding to RK-B operations, replaced the two reported table unwraps with errors. Public overflow unit tests and bytecode mutation checks. |
-| [7](https://github.com/ineedbots/hvk-tool/issues/7) | Deferred allocator/scope/layout consolidation. Removing public APIs or the existing legality pass requires a dedicated change that preserves validation and codec alignment. |
+| [7](https://github.com/ineedbots/hvk-tool/issues/7) | Removed the unused public `codegen::Registers` helper; the engine retains its existing allocator. Compilation uses a non-recording mode of the same scope traversal, preserving legality checks without building discarded binding/name-use/capture tables. The codec counting writer now initializes compiler padding using the serialization traversal, replacing duplicated layout arithmetic. Library API removal is documented in [compiler notes](compiler.md). |
 | [8](https://github.com/ineedbots/hvk-tool/issues/8) | Defined named physical opcodes and mnemonic names from one explicit numeric table; shared BK/call classification across assembly and analysis; replaced numeric opcode uses in compiler emission, specialization and operand validation. Canonical target names generate the CLI value enum and assembly parser, and the codec uses `Target::is_big_endian()`. Public tests pin all physical mappings, semantic IDs, RK-B bits and CLI target behavior. |
 | [9](https://github.com/ineedbots/hvk-tool/issues/9) | Removed duplicate serialization in editable disassembly and decompilation; borrowed auto-padding sets. Added a first-use-preserving constant fingerprint index with collision equality checks and incremental expression-depth metadata; see [compiler performance](compiler-performance.md) for benchmarks and compatibility checks. |
 | [10](https://github.com/ineedbots/hvk-tool/issues/10) | Split recovery into focused control, loops, Boolean, values, tables, calls/closures, snapshots and dispatch modules. Extracted long dispatch arms while preserving preparation and constructor/assignment sequencing. All six platform suites share fixture, exact-recovery, corpus and CLI helpers, with unique temporary directories cleaned on unwind. Snapshot cloning remains explicit; no allocation improvement is claimed. |
@@ -187,3 +187,45 @@ Each used a 120-second budget, 10-second per-input timeout, 2 GiB RSS limit and
 16 KiB input ceiling. Two initial launches failed during concurrent toolchain
 installation before executing tests; reruns passed after verifying the installed
 nightly toolchain. These bounded campaigns do not establish full coverage.
+
+## Compiler validation and layout follow-up
+
+Issue #7 removes the unused public register allocator and documents the library
+API change; engine register allocation and compile entry points are unchanged.
+`scope::validate` shares the analysis visitor with recording disabled, retaining
+local counts, function/loop/vararg context and the original depth/error order.
+Full binding analysis remains available. Public boundary regressions compare
+validation and analysis on active locals, parameters, lexical scopes, function,
+block and expression depth, break and vararg uses. A unit check verifies that
+validation retains no binding or function-analysis tables.
+
+Compiler padding now uses the codec writer in counting mode, which records
+prototype padding lengths without copying payloads into a serialized buffer.
+The ordinary writer uses the same traversal and keeps exact-padding semantics.
+The counting pass validates codec limits before modifying a chunk. Tests cover
+all seven targets, every constant kind, null strings, hashes, nested siblings,
+all absolute alignment residues, repeated initialization and failure handling.
+This also means oversized compiler-created chunks fail during compilation
+rather than waiting for a subsequent serialization call.
+
+Validation passes for the full required Windows and static Linux suites,
+including all 6,892 platform inputs, 144 golden fixtures, 309 stress cases,
+scoreboard and the earlier 369-input subset. Logs are ignored local evidence:
+`artifacts/issue7-windows-tests.log` and `artifacts/issue7-linux-tests.log`.
+ARM64 Cortex-A53 emulation passes scope/layout unit and integration boundaries,
+codec/assembly, pinned compiler comparisons, all required public stress cases
+and constrained-stack tests (`artifacts/issue7-arm64-tests.log`). Private
+platform corpora were not supplied to the ARM64 run. Workspace Clippy passes
+on Windows and static Linux; formatting, rustdoc and diff checks pass.
+
+AddressSanitizer campaigns used the previously pinned toolchain and 120-second
+budget per harness, timeout 10 seconds, RSS limit 2 GiB and max input 16 KiB.
+Bytecode completed 113,519 executions in 121 seconds; assembly 50,164 in 123;
+source 34,668 in 123. All 198,351 executions passed without crashes, sanitizer
+reports, timeouts or round-trip assertion failures. Logs are
+`artifacts/issue7-fuzz-{bytecode,assembly,source}.log`. These bounded campaigns
+do not establish complete coverage. No pinned hashes or private inputs changed.
+
+All currently open issues have implementations in PR #19 (#15/#17) or PR #20
+(#7/#8/#9/#10/#11). They remain open pending review and merge; no release tag
+or published artifact was changed by these follow-ups.

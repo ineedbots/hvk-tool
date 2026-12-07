@@ -1,6 +1,6 @@
 use hvk_tool::{
     bytecode::{self, Constant, opcode::Instruction},
-    compiler::codegen::{self, Constants, Registers},
+    compiler::codegen::{self, Constants},
 };
 
 #[test]
@@ -26,14 +26,7 @@ fn native_literal_return_compiles() {
     assert!(codegen::compile(b"local x=1", "test.lua").is_ok());
 }
 #[test]
-fn register_constant_and_jump_invariants() {
-    let mut r = Registers::default();
-    assert_eq!(r.reserve(3).unwrap(), 0);
-    r.release_to(1).unwrap();
-    assert_eq!(r.reserve(1).unwrap(), 1);
-    assert_eq!(r.max_stack(), 3);
-    assert!(r.release_to(3).is_err());
-    assert!(r.reserve(248).is_err());
+fn constant_and_jump_invariants() {
     let mut k = Constants::default();
     assert_eq!(k.intern(Constant::Number(0)).unwrap(), 0);
     assert_eq!(k.intern(Constant::Number(0x80000000)).unwrap(), 0);

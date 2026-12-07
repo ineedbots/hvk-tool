@@ -7,54 +7,12 @@ use super::{
 use crate::{
     Error, Result,
     bytecode::{
-        Chunk, Constant, Prototype, TypeEntry,
+        Chunk, Constant, TypeEntry,
         opcode::{self as op, Instruction},
     },
     hash,
 };
 use std::{collections::HashMap, hash::BuildHasher};
-
-/// A stack-like temporary register allocator retaining the peak stack size.
-#[derive(Debug)]
-pub struct Registers {
-    next: u8,
-    high_water: u8,
-}
-impl Default for Registers {
-    fn default() -> Self {
-        Self {
-            next: 0,
-            high_water: 2,
-        }
-    }
-}
-impl Registers {
-    /// Reserve contiguous registers and return their first index.
-    /// Fails if the resulting register count reaches the compiler limit of 250.
-    pub fn reserve(&mut self, count: u8) -> Result<u8> {
-        let end = u16::from(self.next) + u16::from(count);
-        if end >= 250 {
-            return Err(Error::new("function requires too many registers"));
-        }
-        let base = self.next;
-        self.next = end as u8;
-        self.high_water = self.high_water.max(self.next);
-        Ok(base)
-    }
-    /// Release registers starting at `base`, preserving the recorded peak.
-    /// Fails if `base` exceeds the current allocation.
-    pub fn release_to(&mut self, base: u8) -> Result<()> {
-        if base > self.next {
-            return Err(Error::new("cannot release unallocated registers"));
-        }
-        self.next = base;
-        Ok(())
-    }
-    /// Return the peak allocated register count, with a minimum of two.
-    pub fn max_stack(&self) -> u8 {
-        self.high_water
-    }
-}
 
 /// First-use-ordered constant pool with compiler-compatible numeric equality.
 #[derive(Debug, Default)]
@@ -171,27 +129,6 @@ pub fn compile_with_options(
         crate::bytecode::Target::Pc,
     )
 }
-fn layout(p: &mut Prototype, position: &mut usize, target: crate::bytecode::Target) {
-    *position += 13 + target.size_width();
-    let n = (4 - *position % 4) % 4;
-    p.code_padding = vec![b'_'; n];
-    *position += n + p.code.len() * 4 + 4;
-    for c in &p.constants {
-        *position += 1 + match c {
-            Constant::Nil => 0,
-            Constant::Boolean(_) => 1,
-            Constant::LightUserData(_) => target.size_width(),
-            Constant::Number(_) => 4,
-            Constant::String(s) => target.size_width() + s.as_ref().map_or(0, Vec::len),
-            Constant::Ui64(_) => 8,
-        };
-    }
-    *position += if p.hash.is_some() { 8 } else { 4 };
-    *position += 4;
-    for child in &mut p.children {
-        layout(child, position, target);
-    }
-}
 fn canonical_types() -> Vec<TypeEntry> {
     [
         "TNIL",
@@ -248,15 +185,14 @@ fn compile_inner(
 ) -> Result<Chunk> {
     let identity = hash::source_identity(chunk_path)?;
     let tree = parser::parse_for_target(source, integer_literals, target)?;
-    scope::analyze(&tree)?;
+    scope::validate(&tree)?;
     let mut main = super::engine::Engine::main(&tree, identity)?;
     super::optimize::specialize(&mut main)?;
-    let types = canonical_types();
-    let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
-    layout(&mut main, &mut position, target);
-    Ok(Chunk {
+    let mut chunk = Chunk {
         target,
-        types,
+        types: canonical_types(),
         main,
-    })
+    };
+    crate::bytecode::initialize_padding(&mut chunk)?;
+    Ok(chunk)
 }

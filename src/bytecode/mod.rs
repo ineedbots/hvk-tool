@@ -4,7 +4,7 @@ mod codec;
 pub mod compare;
 /// Raw instruction bit fields and opcode names.
 pub mod opcode;
-pub(crate) use codec::write_with_auto_padding;
+pub(crate) use codec::{initialize_padding, write_with_auto_padding};
 pub use codec::{read, read_for_target, write};
 
 /// Canonical PC header; use [`Target::header`] for another platform.

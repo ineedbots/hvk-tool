@@ -212,6 +212,9 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
 struct Writer<'a> {
     target: Target,
     bytes: Vec<u8>,
+    // Counting uses the exact writer traversal without copying payloads.
+    position: usize,
+    padding_layout: Option<Vec<usize>>,
     items_left: usize,
     auto_padding: &'a std::collections::HashSet<usize>,
     prototypes: usize,
@@ -225,10 +228,13 @@ impl Writer<'_> {
         Ok(())
     }
     fn put(&mut self, bytes: &[u8]) -> Result<()> {
-        if bytes.len() > MAX_BYTES - self.bytes.len() {
+        if bytes.len() > MAX_BYTES - self.position {
             return Err(Error::new("chunk exceeds 64 MiB limit"));
         }
-        self.bytes.extend_from_slice(bytes);
+        self.position += bytes.len();
+        if self.padding_layout.is_none() {
+            self.bytes.extend_from_slice(bytes);
+        }
         Ok(())
     }
     fn byte(&mut self, x: u8) -> Result<()> {
@@ -272,7 +278,8 @@ impl Writer<'_> {
         self.put(bytes)
     }
     fn prototype(&mut self, p: &Prototype, depth: usize) -> Result<()> {
-        let auto_padding = self.auto_padding.contains(&self.prototypes);
+        let auto_padding =
+            self.padding_layout.is_some() || self.auto_padding.contains(&self.prototypes);
         self.prototypes += 1;
         if depth >= MAX_DEPTH {
             return Err(Error::new("prototype nesting limit exceeded"));
@@ -286,7 +293,10 @@ impl Writer<'_> {
         self.u32(p.max_stack)?;
         self.size(p.code.len() as u64)?;
         self.charge(p.code.len())?;
-        let padding = (4 - self.bytes.len() % 4) % 4;
+        let padding = (4 - self.position % 4) % 4;
+        if let Some(layout) = &mut self.padding_layout {
+            layout.push(padding);
+        }
         if !auto_padding && p.code_padding.len() != padding {
             return Err(Error::new(format!(
                 "code padding requires {padding} bytes, got {}; layout changed",
@@ -294,7 +304,7 @@ impl Writer<'_> {
             )));
         }
         if auto_padding {
-            self.put(&vec![b'_'; padding])?;
+            self.put(&[b'_'; 3][..padding])?;
         } else {
             self.put(&p.code_padding)?;
         }
@@ -365,22 +375,57 @@ pub(crate) fn write_with_auto_padding(
     let mut w = Writer {
         target: chunk.target,
         bytes: Vec::new(),
+        position: 0,
+        padding_layout: None,
         items_left: MAX_ITEMS,
         auto_padding,
         prototypes: 0,
     };
-    w.put(&chunk.target.header())?;
-    w.count(chunk.types.len())?;
-    w.charge(chunk.types.len())?;
-    for t in &chunk.types {
-        if t.name.is_empty() {
-            return Err(Error::new("empty type name"));
-        }
-        w.u32(t.id)?;
-        w.string(Some(&t.name), true)?;
-    }
-    w.prototype(&chunk.main, 0)?;
+    w.chunk(chunk)?;
     Ok(w.bytes)
+}
+
+impl Writer<'_> {
+    fn chunk(&mut self, chunk: &Chunk) -> Result<()> {
+        self.put(&chunk.target.header())?;
+        self.count(chunk.types.len())?;
+        self.charge(chunk.types.len())?;
+        for t in &chunk.types {
+            if t.name.is_empty() {
+                return Err(Error::new("empty type name"));
+            }
+            self.u32(t.id)?;
+            self.string(Some(&t.name), true)?;
+        }
+        self.prototype(&chunk.main, 0)
+    }
+}
+
+/// Initialize compiler-created padding through the codec's counting writer.
+/// Raw write paths still require exact stored padding and never normalize it.
+pub(crate) fn initialize_padding(chunk: &mut Chunk) -> Result<()> {
+    let auto_padding = Default::default();
+    let mut writer = Writer {
+        target: chunk.target,
+        bytes: Vec::new(),
+        position: 0,
+        padding_layout: Some(Vec::new()),
+        items_left: MAX_ITEMS,
+        auto_padding: &auto_padding,
+        prototypes: 0,
+    };
+    writer.chunk(chunk)?;
+    fn apply(p: &mut Prototype, padding: &mut impl Iterator<Item = usize>) {
+        p.code_padding = vec![b'_'; padding.next().unwrap()];
+        for child in &mut p.children {
+            apply(child, padding);
+        }
+    }
+    apply(
+        &mut chunk.main,
+        &mut writer.padding_layout.unwrap().into_iter(),
+    );
+    Ok(())
 }
 
 /// Decode a stripped chunk for an explicitly selected platform.
@@ -396,4 +441,93 @@ pub fn read_for_target(bytes: &[u8], target: Target) -> Result<Chunk> {
     }
     chunk.target = target;
     Ok(chunk)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prototype() -> Prototype {
+        Prototype {
+            upvalues: 0,
+            parameters: 0,
+            vararg: 2,
+            max_stack: 2,
+            code_padding: vec![0xff; 9],
+            code: vec![0x12020000],
+            constants: vec![
+                Constant::Nil,
+                Constant::Boolean(2),
+                Constant::Number(0x80000000),
+                Constant::LightUserData(0x12345678),
+                Constant::Ui64(u64::MAX),
+                Constant::String(None),
+                Constant::String(Some(b"x\0".to_vec())),
+            ],
+            hash: None,
+            children: vec![],
+        }
+    }
+
+    #[test]
+    fn counting_layout_covers_all_payloads_and_absolute_alignment() {
+        for target in [
+            Target::Pc,
+            Target::Xbox360,
+            Target::Ps4,
+            Target::Ps3,
+            Target::WiiU,
+            Target::Pc64,
+            Target::Ps5,
+        ] {
+            for residue in 0..4 {
+                let mut main = prototype();
+                main.hash = Some(0);
+                main.children = vec![prototype(), prototype()];
+                main.children[0].constants.push(Constant::String(Some(
+                    vec![b'a'; residue].into_iter().chain([0]).collect(),
+                )));
+                main.children[1].children.push(prototype());
+                let mut chunk = Chunk {
+                    target,
+                    types: vec![TypeEntry {
+                        id: 0,
+                        name: vec![b't'; residue].into_iter().chain([0]).collect(),
+                    }],
+                    main,
+                };
+                assert!(write(&chunk).is_err());
+                let expected = write_with_auto_padding(&chunk, &(0..4).collect()).unwrap();
+                initialize_padding(&mut chunk).unwrap();
+                assert_eq!(write(&chunk).unwrap(), expected);
+                assert_eq!(read_for_target(&expected, target).unwrap(), chunk);
+                let before = chunk.clone();
+                initialize_padding(&mut chunk).unwrap();
+                assert_eq!(before, chunk);
+            }
+        }
+    }
+
+    #[test]
+    fn counting_layout_checks_limits_before_modifying_padding() {
+        let mut chunk = Chunk {
+            target: Target::Pc,
+            types: vec![],
+            main: prototype(),
+        };
+        chunk.main.constants.push(Constant::LightUserData(u64::MAX));
+        let before = chunk.clone();
+        assert_eq!(
+            initialize_padding(&mut chunk).unwrap_err().message,
+            "size exceeds 32-bit target width"
+        );
+        assert_eq!(chunk, before);
+        chunk.main.constants.pop();
+        chunk.main.code = vec![0; MAX_ITEMS + 1];
+        assert_eq!(
+            initialize_padding(&mut chunk).unwrap_err().message,
+            "serialized item budget exceeded"
+        );
+        assert_eq!(chunk.main.code_padding, before.main.code_padding);
+    }
 }

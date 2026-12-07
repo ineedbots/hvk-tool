@@ -32,11 +32,25 @@ to binary64 explicitly before narrowing, including large significands.
 | lexer.rs | Byte strings, tokens, comments, BOM and shebang handling | llex.c, hksclib.c |
 | literal.rs | Numeric conversion and integer suffixes | lobject.c, llex.c |
 | parser.rs | Ordered AST, grouping, precedence and method syntax | lparser.c |
-| scope.rs | Binding identity, captures, break/vararg legality | lparser.c |
+| scope.rs | Shared lexical validation and optional binding/capture analysis | lparser.c |
 | engine.rs | Expression descriptors, registers, jumps, closures and statements | lcode.c, lparser.c |
 | optimize.rs | Specialize table/call opcodes and R1 variants | lcode.c |
-| codegen.rs | Compile options, canonical type table and recursive layout | ldump.c |
+| codegen.rs | Compile options and canonical type table | ldump.c |
+| ../bytecode/codec.rs | Shared serialization and counting layout traversal | ldump.c |
 | hash.rs | Signed-byte stride-two hash with wrapping arithmetic | lstring.c, lfunc.c |
+
+Compilation calls `scope::validate`, which checks the same lexical limits and
+errors as `scope::analyze` without recording identifier copies, bindings,
+name uses or captures. Full analysis remains available to library callers.
+The engine owns register allocation; the unused public `codegen::Registers`
+helper has been removed. Library clients using that standalone helper must
+provide their own allocator; compilation entry points are unchanged.
+
+Compiler padding is initialized by the codec's counting writer. It follows the
+same scalar, constant, type-table and nested-prototype paths as serialization,
+without constructing a serialized byte buffer. This also checks codec size,
+item and metadata limits before returning a compiler-created chunk. Ordinary
+`bytecode::write` still preserves stored padding and rejects stale lengths.
 
 The engine retains relocatable expressions until their destination is known.
 Pending jumps are patched when the next instruction is emitted. Closure
