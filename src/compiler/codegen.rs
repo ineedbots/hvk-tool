@@ -20,7 +20,28 @@ pub struct Constants {
     values: Vec<Constant>,
     // Fingerprints index candidates without retaining a second copy of strings.
     // Compare candidates below so even hash collisions preserve exact equality.
-    index: HashMap<u64, Vec<u32>>,
+    index: HashMap<u64, Candidates>,
+}
+
+// Most fingerprints have one value: allocate collision storage only when needed.
+#[derive(Debug)]
+enum Candidates {
+    One(u32),
+    Collisions(Vec<u32>),
+}
+impl Candidates {
+    fn indices(&self) -> &[u32] {
+        match self {
+            Self::One(index) => std::slice::from_ref(index),
+            Self::Collisions(indices) => indices,
+        }
+    }
+    fn push(&mut self, index: u32) {
+        match self {
+            Self::One(first) => *self = Self::Collisions(vec![*first, index]),
+            Self::Collisions(indices) => indices.push(index),
+        }
+    }
 }
 
 #[derive(Hash)]
@@ -51,8 +72,11 @@ impl Constants {
     /// are rejected; this differs from the bit-preserving raw bytecode codec.
     pub fn intern(&mut self, value: Constant) -> Result<u32> {
         let fingerprint = self.index.hasher().hash_one(ConstantKey::from(&value));
+        self.intern_fingerprint(value, fingerprint)
+    }
+    fn intern_fingerprint(&mut self, value: Constant, fingerprint: u64) -> Result<u32> {
         if let Some(candidates) = self.index.get(&fingerprint) {
-            for &index in candidates {
+            for &index in candidates.indices() {
                 let old = &self.values[index as usize];
                 let equal = match (old, &value) {
                     (Constant::Number(a), Constant::Number(b)) => {
@@ -73,7 +97,10 @@ impl Constants {
         }
         let index = self.values.len() as u32;
         self.values.push(value);
-        self.index.entry(fingerprint).or_default().push(index);
+        self.index
+            .entry(fingerprint)
+            .and_modify(|candidates| candidates.push(index))
+            .or_insert(Candidates::One(index));
         Ok(index)
     }
     /// Borrow the pool in serialized index order.
@@ -195,4 +222,31 @@ fn compile_inner(
     };
     crate::bytecode::initialize_padding(&mut chunk)?;
     Ok(chunk)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_candidates_allocate_only_for_unequal_fingerprint_collisions() {
+        let mut pool = Constants::default();
+        let first = Constant::String(Some(b"first\0".to_vec()));
+        let second = Constant::String(Some(b"second\0".to_vec()));
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert!(matches!(pool.index[&42], Candidates::One(0)));
+        assert_eq!(pool.intern_fingerprint(second.clone(), 42).unwrap(), 1);
+        assert_eq!(pool.index[&42].indices(), [0, 1]);
+        assert_eq!(
+            pool.intern_fingerprint(Constant::Number(0x80000000), 42)
+                .unwrap(),
+            2
+        );
+        assert_eq!(pool.intern_fingerprint(Constant::Number(0), 42).unwrap(), 2);
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert_eq!(pool.intern_fingerprint(second.clone(), 42).unwrap(), 1);
+        assert_eq!(pool.index[&42].indices(), [0, 1, 2]);
+        assert_eq!(pool.values(), [first, second, Constant::Number(0x80000000)]);
+    }
 }

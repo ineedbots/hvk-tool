@@ -10,35 +10,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-struct TempDir(PathBuf);
-impl TempDir {
-    fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        loop {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir()
-                .join(format!("hvk-platform-{}-{stamp}-{id}", std::process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => panic!("cannot create temporary directory {}: {e}", path.display()),
-            }
-        }
-    }
-}
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+mod temp_dir;
+use temp_dir::TempDir;
 
 pub fn fixture(bytes: &[u8], target: Target, constants: &[bytecode::Constant]) {
     let chunk = bytecode::read_for_target(bytes, target).unwrap();
@@ -56,6 +31,9 @@ pub fn fixture(bytes: &[u8], target: Target, constants: &[bytecode::Constant]) {
     );
     for n in 0..bytes.len() {
         assert!(bytecode::read_for_target(&bytes[..n], target).is_err());
+        if matches!(target, Target::Xbox360 | Target::Ps4) {
+            assert!(bytecode::read(&bytes[..n]).is_err());
+        }
     }
 }
 
@@ -211,26 +189,4 @@ pub fn cli(target: Target) {
         .success()
     );
     assert_eq!(fs::read(&binary).unwrap(), expected);
-}
-
-#[test]
-fn temporary_directories_are_unique_and_cleaned_up_during_unwind() {
-    let first = TempDir::new();
-    let second = TempDir::new();
-    assert_ne!(first.0, second.0);
-    let path = first.0.clone();
-    let first_path = path.clone();
-    let result = std::panic::catch_unwind(move || {
-        let _directory = first;
-        fs::create_dir(path.join("nested")).unwrap();
-        fs::write(path.join("nested/file"), b"temporary").unwrap();
-        panic!("exercise cleanup");
-    });
-    assert!(result.is_err());
-    assert!(!first_path.exists());
-    // The second directory must survive cleanup of its neighbor.
-    assert!(second.0.is_dir());
-    let second_path = second.0.clone();
-    drop(second);
-    assert!(!second_path.exists());
 }

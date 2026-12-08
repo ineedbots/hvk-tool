@@ -3,8 +3,9 @@
 The constant pool keeps serialized values in first-use order. A randomized
 fingerprint index selects candidates, then full compiler equality resolves
 collisions. Fingerprints borrow string bytes during hashing, so the index
-does not retain a second copy of string payloads. It does add a hash table and
-candidate-index vectors. Lookups are expected constant time plus the cost of
+does not retain a second copy of string payloads. Each fingerprint stores its
+first candidate inline; only unequal fingerprint collisions allocate an overflow
+vector. It does add a hash table. Lookups are expected constant time plus the cost of
 hashing a payload, rather than scanning the full pool on every insertion.
 
 Numeric keys normalize positive and negative float32 zero for lookup, while
@@ -21,6 +22,9 @@ keep their independent checks and do not contribute to their enclosing
 function expression's tree depth. No completed tree is rescanned for depth.
 
 ## Local measurement
+
+The measurements below predate inline candidate storage. They describe the
+original indexing/depth change; this allocation follow-up has not been benchmarked.
 
 Run `cargo run --release --locked --example compiler_bench` from a checkout.
 The probe performs one warm-up and reports the median of five timed operations,

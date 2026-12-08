@@ -229,3 +229,55 @@ do not establish complete coverage. No pinned hashes or private inputs changed.
 All currently open issues have implementations in PR #19 (#15/#17) or PR #20
 (#7/#8/#9/#10/#11). They remain open pending review and merge; no release tag
 or published artifact was changed by these follow-ups.
+
+## PR review follow-ups
+
+PR #19 now asserts the actual compilation limits for grouped expressions
+(126 groups), additive chains (128 operands), indexed chains (127 suffixes)
+and returned nested functions (63 levels), plus the specific error one step
+above each limit. Supported deep compiler fixtures must recover and recompile
+byte for byte. At the deepest accepted additive/indexed shapes, recovery must
+report its explicit method-resolution depth limit. The synthetic prototype
+fixture asserts its explicit unsupported implicit-return diagnostic instead of
+silently discarding errors. Direct `--include-ignored` invocation skips the
+child driver when `HVK_STACK_CASE` is absent. Raw chunks with `hmake` and
+`hstructure` globals test both reads and assignments and require the explicit
+unsupported-global diagnostic.
+
+PR fuzz jobs now replay restored/public corpora with `-runs=0 -seed=1`; mutation
+campaigns run on master, scheduled and manually dispatched jobs. PR jobs only
+restore corpus caches; successful master jobs save them. Weekly jobs minimize
+restored corpora first. A pinned cargo-fuzz binary cache avoids repeated tool
+compilation. Static/release CI exposes `SKIP:` output. The assembly harness also
+checks checked-assembly parity whenever that entry point accepts an input.
+Windows and static Linux targeted tests pass in debug and release, including
+`--include-ignored`; ARM64 Cortex-A53 emulation passes release regressions.
+Actionlint 1.7.12 and formatting pass. The corpus-minimization command passes
+on a copied 20-input public-derived assembly corpus. The assembly ASAN harness
+passes replay and 48,316 mutation executions (124 seconds); logs are ignored
+`artifacts/review19-*` outputs. The optional batch-stack API is deferred.
+
+PR #20 restores auto-detected truncated-prefix checks for Xbox 360/PS4 fixtures.
+The temporary-directory guard is shared in `tests/common/temp_dir.rs`; its
+unwind/uniqueness test now runs once in `tests/temp_dir.rs`. Constant index
+entries store a single candidate inline and allocate a vector only on an
+unequal fingerprint collision. A forced-collision regression pins equality,
+signed-zero behavior, candidate reuse and serialized first-use order. Earlier
+benchmark figures predate this allocation change and have not been refreshed.
+
+The updated constant/storage tests, pinned compiler comparisons, required
+public stress cases, stack tests and Xbox 360/PS4 fixtures pass under ARM64
+Cortex-A53 release emulation (`artifacts/review20-arm64.log`); private platform
+roots were not supplied to that run. Workspace Clippy passes on Windows and
+static Linux; formatting, actionlint, rustdoc and diff checks pass. All three
+ASAN corpus replays pass (709 bytecode, 1,437 assembly and 1,319 source
+executions), followed by 30,298 source mutation executions in 121 seconds.
+No crashes, sanitizer reports, timeouts or round-trip assertion failures were
+reported (`artifacts/review20-fuzz.log`). These bounded runs are not complete
+coverage proofs.
+
+Full required Windows and static Linux suites pass after the allocation/helper
+changes: all 6,892 platform inputs, 144 golden fixtures, 309 stress cases,
+scoreboard, earlier 369-input subset and public regressions. No pinned expected
+hashes changed. Logs are ignored `artifacts/review20-windows-tests.log` and
+`artifacts/review20-linux-tests.log`. PR #19 hosted checks also pass at a5d696e.
