@@ -9,7 +9,7 @@ pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
-/// Validate a stripped T6 chunk and build control-flow/register-use analysis.
+/// Validate a stripped T6/T7 PC chunk and build control-flow/register-use analysis.
 /// The raw chunk is never modified; all normalization lives in this view.
 /// Rejects serialization errors, invalid instruction references/control flow,
 /// unsupported opcodes and analysis resource-limit violations.
@@ -21,14 +21,9 @@ pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
 }
 
 fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
-    if chunk.target == crate::bytecode::Target::T7Pc {
-        return Err(crate::Error::new(
-            "T7 decompiler analysis is not implemented",
-        ));
-    }
-    crate::assembly_operands::validate(&chunk.main, "main")?;
+    crate::assembly_operands::validate_for_target(&chunk.main, "main", chunk.target)?;
     let mut work = analysis::Work::default();
-    analysis::Function::build(&chunk.main, "main", &mut work)
+    analysis::Function::build(&chunk.main, "main", &mut work, chunk.target)
 }
 
 /// Recover supported source and require a complete byte-for-byte native roundtrip.

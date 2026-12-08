@@ -262,3 +262,27 @@ pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
         mode(op)
     }
 }
+
+/// Return the T6 opcode with the shared operand/analysis semantics, when known.
+/// This is an analysis view only: callers must retain the original raw word.
+/// Disabled T7 structure/intrinsic operations have no supported mapping.
+pub(crate) fn common_opcode(op: u8, target: super::Target) -> Option<u8> {
+    if target != super::Target::T7Pc {
+        return (usize::from(op) < NAMES.len()).then_some(op);
+    }
+    match op {
+        0..=30 | 37..=59 => Some(op),
+        68..=82 | 84 => Some(op - 8),
+        96 => Some(GETFIELD),
+        99 => Some(GETGLOBAL),
+        _ => None,
+    }
+}
+
+/// Whether an RK-B constant is carried by this target's physical opcode.
+pub fn is_bk_for_target(op: u8, target: super::Target) -> bool {
+    if target == super::Target::T7Pc && (60..=67).contains(&op) {
+        return op % 2 == 1;
+    }
+    common_opcode(op, target).is_some_and(is_bk)
+}

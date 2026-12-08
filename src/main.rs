@@ -5,10 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(
-    version,
-    about = "Native Rust HavokScript tools (T6; T7 PC raw assembly)"
-)]
+#[command(version, about = "Native Rust HavokScript tools (T6; T7 PC assembly)")]
 struct Cli {
     #[arg(long, value_enum, default_value = "t6-pc", global = true)]
     target: bytecode::Target,

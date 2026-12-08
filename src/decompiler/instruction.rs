@@ -5,7 +5,8 @@ use crate::{
 };
 
 /// Semantic operation after normalizing physical opcode variants.
-/// Discriminants follow the reference operation IDs, not a dense opcode table.
+/// Existing discriminants retain T6 reference IDs; T7-only operations add new
+/// semantic IDs. These values are not a physical opcode table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Op {
@@ -57,6 +58,11 @@ pub enum Op {
     Vararg = 67,
     NewStruct = 75,
     Data = 76,
+    /// T7 semantic IDs; these discriminants are not physical opcode numbers.
+    ShiftLeft = 100,
+    ShiftRight = 101,
+    BitwiseAnd = 102,
+    BitwiseOr = 103,
 }
 
 /// Decoded instruction retaining raw bits alongside normalized operand fields.
@@ -147,6 +153,37 @@ impl Instruction {
             bx: i.bx(),
             sbx: i.sbx(),
         })
+    }
+
+    /// Decode for a specific generation while retaining original physical bits.
+    /// T7 bitwise variants have distinct semantic operations. Disabled structure
+    /// and intrinsic opcodes are rejected rather than treated as executable code.
+    pub fn decode_for_target(raw: u32, target: crate::bytecode::Target) -> Result<Self> {
+        if target != crate::bytecode::Target::T7Pc {
+            return Self::decode(raw);
+        }
+        let physical = Raw(raw).opcode();
+        let bitwise = match physical {
+            60 | 61 => Some(Op::ShiftLeft),
+            62 | 63 => Some(Op::ShiftRight),
+            64 | 65 => Some(Op::BitwiseAnd),
+            66 | 67 => Some(Op::BitwiseOr),
+            _ => None,
+        };
+        // Bitwise operations share arithmetic operand fields, but not semantics.
+        let form = if bitwise.is_some() {
+            op::ADD + u8::from(op::is_bk_for_target(physical, target))
+        } else {
+            op::common_opcode(physical, target)
+                .ok_or_else(|| Error::new(format!("unsupported T7 opcode {physical}")))?
+        };
+        let mut decoded = Self::decode((raw & 0x1ffffff) | (u32::from(form) << 25))?;
+        if let Some(bitwise) = bitwise {
+            decoded.op = bitwise;
+        }
+        decoded.raw = raw;
+        decoded.raw_opcode = physical;
+        Ok(decoded)
     }
 
     /// Test bit 8 of an RK operand to distinguish constants from registers.

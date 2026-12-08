@@ -41,19 +41,9 @@ fn t7_physical_opcode_layout_and_unknown_words_roundtrip() {
         bytecode::write(&assembly::assemble(&text).unwrap()).unwrap(),
         bytes
     );
-    assert!(
-        assembly::assemble_checked(&text)
-            .unwrap_err()
-            .message
-            .contains("T7 semantic")
-    );
+    assert!(assembly::assemble_checked(&text).is_err());
     assert!(assembly::disassemble_editable(&chunk).is_err());
-    assert!(
-        decompiler::analyze(&chunk)
-            .unwrap_err()
-            .message
-            .contains("T7")
-    );
+    assert!(decompiler::analyze(&chunk).is_err());
     assert!(
         decompiler::decompile(&chunk, "test.lua")
             .unwrap_err()
@@ -111,12 +101,24 @@ fn shipping_corpus_lossless_roundtrip() {
         );
         let result = (|| -> hvk_tool::Result<()> {
             let chunk = bytecode::read_for_target(&bytes, Target::T7Pc)?;
+            // Independent observed T7 rule; native source hashing is still T6.
+            let logical = relative.strip_suffix('c').unwrap();
+            let main_hash = format!("@{logical}(main chunk)")
+                .bytes()
+                .fold(5381u32, |h, byte| {
+                    h.wrapping_mul(33).wrapping_add(u32::from(byte))
+                });
+            assert_eq!(chunk.main.hash, Some(main_hash), "{}", path.display());
             assert_eq!(bytecode::write(&chunk)?, bytes, "{}", path.display());
             count(&chunk.main, &mut histogram);
             let text = assembly::disassemble(&chunk)?;
             let restored = assembly::assemble(&text)?;
             assert_eq!(restored, chunk, "{}", path.display());
             assert_eq!(bytecode::write(&restored)?, bytes, "{}", path.display());
+            decompiler::analyze(&chunk)?;
+            let editable = assembly::disassemble_editable(&chunk)?;
+            let edited = assembly::assemble_checked(&editable)?;
+            assert_eq!(bytecode::write(&edited)?, bytes, "{}", path.display());
             Ok(())
         })();
         if let Err(e) = result {
@@ -176,7 +178,7 @@ fn independent_format14_fixture_and_truncation() {
 }
 
 #[test]
-fn t7_cli_roundtrip_and_semantic_commands_fail_without_outputs() {
+fn t7_cli_checked_roundtrip_and_source_commands_fail_without_outputs() {
     let dir = temp_dir::TempDir::new();
     let input = dir.0.join("input.luac");
     let text = dir.0.join("script.hvka");
@@ -212,29 +214,43 @@ fn t7_cli_roundtrip_and_semantic_commands_fail_without_outputs() {
     ]);
     assert!(result.status.success(), "{:?}", result);
     assert_eq!(fs::read(&output).unwrap(), bytes);
-    for (command, from, extra) in [
-        ("disassemble", input.as_path(), vec!["--editable"]),
-        ("assemble", text.as_path(), vec!["--check"]),
-        (
-            "decompile",
-            input.as_path(),
-            vec!["--chunk-path", "test.lua"],
-        ),
-    ] {
-        let mut args = vec![
-            "--target",
-            "t7-pc",
-            command,
-            from.to_str().unwrap(),
-            "-o",
-            source.to_str().unwrap(),
-        ];
-        args.extend(extra);
-        let result = run(&args);
-        assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("T7"));
-        assert!(!source.exists());
-    }
+
+    let editable = dir.0.join("editable.hvka");
+    let checked = dir.0.join("checked.luac");
+    let result = run(&[
+        "--target",
+        "t7-pc",
+        "disassemble",
+        input.to_str().unwrap(),
+        "--editable",
+        "-o",
+        editable.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "{:?}", result);
+    let result = run(&[
+        "--target",
+        "t7-pc",
+        "assemble",
+        editable.to_str().unwrap(),
+        "--check",
+        "-o",
+        checked.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "{:?}", result);
+    assert_eq!(fs::read(checked).unwrap(), bytes);
+    let result = run(&[
+        "--target",
+        "t7-pc",
+        "decompile",
+        input.to_str().unwrap(),
+        "-o",
+        source.to_str().unwrap(),
+        "--chunk-path",
+        "test.lua",
+    ]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("T7"));
+    assert!(!source.exists());
     fs::write(&source, "return 1").unwrap();
     let missing = dir.0.join("missing.luac");
     let result = run(&[

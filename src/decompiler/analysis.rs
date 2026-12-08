@@ -1,6 +1,9 @@
 //! Bounded CFG and register def/use analysis, matching the T6 reference algorithm.
 use super::instruction::{Instruction, Op};
-use crate::{Error, Result, bytecode::Prototype};
+use crate::{
+    Error, Result,
+    bytecode::{Prototype, Target},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Keep adversarial quadratic graphs from monopolizing decompilation.
@@ -96,11 +99,16 @@ impl Function {
             .filter(|&t| t < self.code.len())
     }
 
-    pub(crate) fn build(p: &Prototype, path: &str, work: &mut Work) -> Result<Self> {
+    pub(crate) fn build(
+        p: &Prototype,
+        path: &str,
+        work: &mut Work,
+        target: Target,
+    ) -> Result<Self> {
         let code = p
             .code
             .iter()
-            .map(|&word| Instruction::decode(word))
+            .map(|&word| Instruction::decode_for_target(word, target))
             .collect::<Result<Vec<_>>>()?;
         let n = code.len();
         work.charge(n)?;
@@ -187,8 +195,12 @@ impl Function {
             }
         }
         for (index, child) in p.children.iter().enumerate() {
-            f.children
-                .push(Self::build(child, &format!("{path}.{index}"), work)?);
+            f.children.push(Self::build(
+                child,
+                &format!("{path}.{index}"),
+                work,
+                target,
+            )?);
         }
         Ok(f)
     }
@@ -220,7 +232,8 @@ impl Function {
                     }
                 }
             }
-            Add | Sub | Mul | Div | Mod | Pow | Eq | Lt | Le => {
+            Add | Sub | Mul | Div | Mod | Pow | ShiftLeft | ShiftRight | BitwiseAnd | BitwiseOr
+            | Eq | Lt | Le => {
                 for value in [b, c] {
                     if !Instruction::is_constant(value) {
                         r.push(value);
@@ -276,7 +289,8 @@ impl Function {
         let (a, b, c) = (i.a, i.b, i.c);
         match i.op {
             Move | LoadK | LoadBool | GetUpvalue | GetGlobal | GetTable | GetField | Add | Sub
-            | Mul | Div | Mod | Pow | Unm | Not | Len | Concat | Closure | NewTable | ForPrep => {
+            | Mul | Div | Mod | Pow | ShiftLeft | ShiftRight | BitwiseAnd | BitwiseOr | Unm
+            | Not | Len | Concat | Closure | NewTable | ForPrep => {
                 vec![a]
             }
             LoadNil => (a..=b).collect(),

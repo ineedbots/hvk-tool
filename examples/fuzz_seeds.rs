@@ -62,5 +62,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         root.join("assembly/t7-physical"),
         assembly::disassemble(&t7)?,
     )?;
+    // Hand-authored semantic fixtures; still not a compiler-parity oracle.
+    for (name, text) in [
+        (
+            "bitwise",
+            ".hvk 1 t7-pc\n.prototype 0 0 2 4\n.padding auto\n.code\nLOADK R0 K0\nLOADK R1 K1\nSHIFT_LEFT R2 R0 K1\nSHIFT_RIGHT_BK R2 K0 R1\nBITWISE_AND R2 R0 R1\nBITWISE_OR_BK R2 K0 K1\nRETURN R2 2 0\n.constants\nnumber 0x3f800000\nnumber 0x40000000\n.hash none\n.children\n.end\n",
+        ),
+        (
+            "cache",
+            ".hvk 1 t7-pc\n.prototype 0 0 2 2\n.padding auto\n.code\nGETGLOBAL_MEM R0 K0\nGETFIELD_MM R1 R0 K1\nDATA 0 0\nDATA 0 0\nRETURN R1 2 0\n.constants\nstring 456e67696e6500\nstring 7800\n.hash none\n.children\n.end\n",
+        ),
+        (
+            "closure",
+            ".hvk 1 t7-pc\n.prototype 0 0 2 2\n.padding auto\n.code\nLOADBOOL R0 1 0\nCLOSURE R1 P0\nDATA 1 0\nRETURN R1 2 0\n.constants\n.hash none\n.children\n.prototype 1 0 0 2\n.padding auto\n.code\nGETUPVAL R0 U0 0\nRETURN R0 2 0\nRETURN R0 1 0\n.constants\n.hash none\n.children\n.end\n.end\n",
+        ),
+    ] {
+        let chunk = assembly::assemble_checked(text)?;
+        fs::write(
+            root.join("bytecode").join(format!("t7-{name}")),
+            bytecode::write(&chunk)?,
+        )?;
+        fs::write(root.join("assembly").join(format!("t7-{name}")), text)?;
+    }
     Ok(())
 }

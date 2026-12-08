@@ -140,12 +140,13 @@ would exceed these budgets is rejected by disassembly before publication.
 reject values above `0xffffffff`. The CLI requires `--target` to match the
 `.hvk` declaration, including for `assemble`; it defaults to `t6-pc`.
 
-## T7 PC raw assembly
+## T7 PC assembly
 
 Use `--target t7-pc` and `.hvk 1 t7-pc` for format-14 PC chunks.
 Physical opcode names and layouts use the T7 table, including the eight
 bitwise variants and shifted CONCAT through DATA. Raw unknown words preserve
 all bits. Numeric operands, constants, labels and explicit padding work as
-for T6 raw assembly. T7 `--editable` and `--check` currently return an
-unsupported error; T6 operand semantics are not applied to T7 instructions.
+for T6 raw assembly. T7 `--editable` and `--check` validate target-specific RK operands, register
+spans, closure references, DATA ownership and execution edges. Disabled or
+unknown opcodes remain available through raw assembly and fail checked mode.
 See [T7 PC investigation and verification](t7-pc.md).

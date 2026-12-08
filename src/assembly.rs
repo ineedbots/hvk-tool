@@ -61,8 +61,7 @@ fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
 fn disassemble_inner(chunk: &Chunk, editable: bool) -> Result<String> {
     bytecode::write(chunk)?;
     if editable {
-        require_t6_semantics(chunk.target)?;
-        crate::assembly_operands::validate(&chunk.main, "main")?;
+        validate_operands(chunk)?;
     }
     let mut text = format!(".hvk 1 {}\n", chunk.target.name());
     text.push_str(if editable {
@@ -125,18 +124,14 @@ fn print_proto(
         writeln!(
             text,
             "# pc={pc:04} raw=0x{raw:08x} {}",
-            if target == bytecode::Target::T7Pc {
-                "T7 physical operands".into()
-            } else {
-                crate::assembly_annotations::instruction(p, i, path)
-            }
+            crate::assembly_annotations::instruction_for_target(p, i, path, target)
         )
         .unwrap();
         write!(text, "L{pc}: ").unwrap();
         if let Some(name) = names_for_target(target).get(i.opcode() as usize) {
             let operand = |field, value| {
                 if editable {
-                    crate::assembly_operands::symbolic(i.opcode(), field, value)
+                    crate::assembly_operands::symbolic(i.opcode(), field, value, target)
                 } else {
                     value.to_string()
                 }
@@ -298,17 +293,13 @@ impl<'a> Parser<'a> {
                 .iter()
                 .position(|&n| n == t[0])
                 .ok_or_else(|| self.error("unknown opcode"))? as u8;
-            if self.target != bytecode::Target::T7Pc && t.len() >= 3 {
-                op = crate::assembly_operands::select_b(op, t[2]);
+            if t.len() >= 3 {
+                op = crate::assembly_operands::select_b(op, t[2], self.target);
             }
             let mut refs = Vec::new();
             let mut operand = |field: usize| {
-                if self.target == bytecode::Target::T7Pc {
-                    num(t[field + 1])
-                } else {
-                    crate::assembly_operands::operand(op, field, t[field + 1], &mut refs)
-                }
-                .map_err(|e| Error::new(format!("assembly line {source_line}: {e}")))
+                crate::assembly_operands::operand(op, field, t[field + 1], &mut refs, self.target)
+                    .map_err(|e| Error::new(format!("assembly line {source_line}: {e}")))
             };
             let word = match mode_for_target(op, self.target) {
                 Mode::Abc if t.len() == 4 => {
@@ -503,17 +494,16 @@ fn assemble_inner(text: &str) -> Result<Chunk> {
 pub fn assemble_checked(text: &str) -> Result<Chunk> {
     crate::stack::run(|| {
         let chunk = assemble(text)?;
-        require_t6_semantics(chunk.target)?;
-        crate::assembly_operands::validate(&chunk.main, "main")?;
+        validate_operands(&chunk)?;
         Ok(chunk)
     })
 }
 
-fn require_t6_semantics(target: bytecode::Target) -> Result<()> {
-    if target == bytecode::Target::T7Pc {
-        return Err(Error::new(
-            "T7 semantic operand validation is not implemented; use raw assembly",
-        ));
+fn validate_operands(chunk: &Chunk) -> Result<()> {
+    if chunk.target == bytecode::Target::T7Pc {
+        // T7 additionally checks execution edges and payload ownership.
+        crate::decompiler::analyze(chunk).map(|_| ())
+    } else {
+        crate::assembly_operands::validate(&chunk.main, "main")
     }
-    Ok(())
 }
