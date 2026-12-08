@@ -21,6 +21,11 @@ pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
 }
 
 fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
+    if chunk.target == crate::bytecode::Target::T7Pc {
+        return Err(crate::Error::new(
+            "T7 decompiler analysis is not implemented",
+        ));
+    }
     crate::assembly_operands::validate(&chunk.main, "main")?;
     let mut work = analysis::Work::default();
     analysis::Function::build(&chunk.main, "main", &mut work)
@@ -38,6 +43,11 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
 }
 
 fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
+    if chunk.target == crate::bytecode::Target::T7Pc {
+        return Err(crate::Error::new(
+            "T7 source decompilation is not implemented",
+        ));
+    }
     let identity = crate::hash::source_identity(chunk_path)?;
     let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));
     if chunk.main.hash != Some(expected_hash) {

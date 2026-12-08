@@ -210,6 +210,9 @@ fn compile_inner(
     integer_literals: bool,
     target: crate::bytecode::Target,
 ) -> Result<Chunk> {
+    if target == crate::bytecode::Target::T7Pc {
+        return Err(Error::new("T7 source compilation is not implemented"));
+    }
     let identity = hash::source_identity(chunk_path)?;
     let tree = parser::parse_for_target(source, integer_literals, target)?;
     scope::validate(&tree)?;

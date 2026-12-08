@@ -40,5 +40,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?;
         }
     }
+    // Synthetic wire-format seed, not canonical compiler output. Include all
+    // physical values so shifted T7 names, modes and unknown words get replayed.
+    let t7 = bytecode::Chunk {
+        target: bytecode::Target::T7Pc,
+        types: vec![],
+        main: bytecode::Prototype {
+            upvalues: 0,
+            parameters: 0,
+            vararg: 2,
+            max_stack: 2,
+            code_padding: vec![b'_'],
+            code: (0..128u32).map(|op| op << 25).collect(),
+            constants: vec![],
+            hash: None,
+            children: vec![],
+        },
+    };
+    fs::write(root.join("bytecode/t7-physical"), bytecode::write(&t7)?)?;
+    fs::write(
+        root.join("assembly/t7-physical"),
+        assembly::disassemble(&t7)?,
+    )?;
     Ok(())
 }

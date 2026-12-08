@@ -1,6 +1,10 @@
-# T6 stripped binary profiles
+# Stripped binary profiles
 
-Derived from pinned hksc ldump.c/lundump.c and dedicated C# HksChunk.cs.
+T7 PC format 14 uses header `1b4c7561510e0104080404000000` with the same
+mixed-width serialized fields as T6 PC64, and a different opcode table. See
+[T7 PC](t7-pc.md) for evidence, current raw I/O support and remaining work.
+
+The T6 profiles below are derived from pinned hksc ldump.c/lundump.c and dedicated C# HksChunk.cs.
 PC uses little-endian multi-byte fields. Header:
 
 ~~~text

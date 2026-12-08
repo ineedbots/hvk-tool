@@ -198,3 +198,67 @@ impl Instruction {
         Ok(Self((u32::from(op) << 25) | u32::from(a) | (bx << 8)))
     }
 }
+
+/// Physical T7 PC opcode names. The table covers the shipping dispatch range, including
+/// entries routed to its unsupported handler. Later unverified opcodes stay raw words.
+pub const T7_NAMES: [&str; 100] = {
+    let mut names = [""; 100];
+    let mut i = 0;
+    while i < 60 {
+        names[i] = NAMES[i];
+        i += 1;
+    }
+    names[60] = "SHIFT_LEFT";
+    names[61] = "SHIFT_LEFT_BK";
+    names[62] = "SHIFT_RIGHT";
+    names[63] = "SHIFT_RIGHT_BK";
+    names[64] = "BITWISE_AND";
+    names[65] = "BITWISE_AND_BK";
+    names[66] = "BITWISE_OR";
+    names[67] = "BITWISE_OR_BK";
+    i = 60;
+    while i < 77 {
+        names[i + 8] = NAMES[i];
+        i += 1;
+    }
+    names[85] = "SETSLOTN";
+    names[86] = "SETSLOTI";
+    names[87] = "SETSLOT";
+    names[88] = "SETSLOTS";
+    names[89] = "SETSLOTMT";
+    names[90] = "CHECKTYPE";
+    names[91] = "CHECKTYPES";
+    names[92] = "GETSLOT";
+    names[93] = "GETSLOTMT";
+    names[94] = "SELFSLOT";
+    names[95] = "SELFSLOTMT";
+    names[96] = "GETFIELD_MM";
+    names[97] = "CHECKTYPE_D";
+    names[98] = "GETSLOT_D";
+    names[99] = "GETGLOBAL_MEM";
+    names
+};
+
+/// Physical names for a specific bytecode generation. Unknown words are retained.
+pub fn names_for_target(target: super::Target) -> &'static [&'static str] {
+    if target == super::Target::T7Pc {
+        &T7_NAMES
+    } else {
+        &NAMES
+    }
+}
+
+/// Physical operand layout for a specific bytecode generation.
+/// T7 inserts eight ABC bitwise variants before the T6 CONCAT opcode.
+pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
+    if target == super::Target::T7Pc {
+        match op {
+            0..=59 => mode(op),
+            68..=84 => mode(op - 8),
+            99 => Mode::Abx,
+            _ => Mode::Abc,
+        }
+    } else {
+        mode(op)
+    }
+}

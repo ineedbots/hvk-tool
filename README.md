@@ -2,6 +2,10 @@
 
 Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, PS4 (Orbis), and PS5 HavokScript on Windows and Linux.
 
+[T7 PC format 14](docs/t7-pc.md) now supports lossless raw disassembly/assembly
+with `--target t7-pc`; all 2,318 supplied originals round-trip exactly. T7 source
+compilation, decompilation and semantic operand checks remain unsupported.
+
 Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation supports closures,

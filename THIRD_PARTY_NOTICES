@@ -6,7 +6,7 @@ afa5ace6b2d11891b094ca637ccc772b9ef4ea59
 Copyright (C) 1994-2008 Lua.org, PUC-Rio.
 Full license: docs/HKSC-LICENSE.txt
 
-CoDLuaDecompiler dedicated T6 implementation
+CoDLuaDecompiler dedicated T6 implementation and T7 physical opcode metadata
 https://github.com/Zi0MIX/CoDLuaDecompiler/tree/t6-fix
 734d9d857a01b9bcf0999adac637958450e43f67
 Copyright (c) 2019 katalash

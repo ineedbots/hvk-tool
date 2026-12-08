@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
     version,
-    about = "Native Rust T6 HavokScript compiler, decompiler, disassembler and assembler"
+    about = "Native Rust HavokScript tools (T6; T7 PC raw assembly)"
 )]
 struct Cli {
     #[arg(long, value_enum, default_value = "t6-pc", global = true)]
@@ -27,7 +27,7 @@ struct Files {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Disassemble a stripped T6 chunk into lossless assembly.
+    /// Disassemble a stripped T6 or T7 PC chunk into lossless assembly.
     Disassemble {
         #[command(flatten)]
         files: Files,
@@ -35,7 +35,7 @@ enum Command {
         #[arg(long)]
         editable: bool,
     },
-    /// Assemble lossless .hvka text into a stripped T6 chunk.
+    /// Assemble lossless .hvka text into a stripped T6 or T7 PC chunk.
     Assemble {
         #[command(flatten)]
         files: Files,
