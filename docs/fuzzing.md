@@ -40,12 +40,16 @@ workflow. Corpus, build, coverage and crash directories are ignored by Git.
 
 The bytecode target checks lossless read/write and raw assembly round trips,
 then exercises analysis and recovery. Assembly checks decoding and binary
-round trips for accepted text. Source drives parsing/codegen and recovery.
+round trips for accepted text, and parity with checked assembly when accepted. Source drives parsing/codegen and recovery.
 Successful decompilation must recompile exactly; unsupported recovery may
 return an error. No panic is caught or suppressed by the harnesses.
 
-Pull requests and master changes run two minutes per target. Weekly runs use
-15 minutes per target and restore previously discovered corpora. Failed jobs
+Pull requests replay the restored corpus and generated public seeds with
+`-runs=0 -seed=1`; they do not explore new mutations or save corpus caches.
+Master changes explore for two minutes per target; weekly runs explore for
+15 minutes and minimize restored corpora with `cargo fuzz cmin` first. Only
+successful master runs save corpus caches. The pinned cargo-fuzz binary is
+cached separately to avoid rebuilding it for every matrix job. Failed jobs
 upload reproducer artifacts. Reproduce an input with:
 
 ```sh
@@ -57,3 +61,12 @@ and add a small ordinary regression before resuming the campaign. Successful
 bounded runs are evidence for those inputs and budgets, not full code/path
 coverage or a universal safety proof. Independent compiler hashes and private
 corpus gates remain necessary to establish bytecode accuracy.
+
+The subprocess stack test uses a 1 MiB caller stack in debug and release builds.
+It asserts shape-specific compile boundaries, exact recovery for supported deep
+compiler fixtures and explicit diagnostics for deeper unsupported recovery.
+Release checks do not reproduce debug frame sizes; the Windows/Linux
+`generated-fixtures` CI jobs run debug tests to cover the original overflow.
+Static and release CI jobs also expose optional-fixture `SKIP:` messages.
+The optional batch worker-stack API remains a future performance consideration;
+this review follow-up does not change the public processing-stack interface.

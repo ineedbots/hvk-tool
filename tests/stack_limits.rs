@@ -23,44 +23,66 @@ fn constrained_stack_subprocesses() {
 #[test]
 #[ignore = "only run by constrained_stack_subprocesses"]
 fn stack_child() {
-    let case = std::env::var("HVK_STACK_CASE").unwrap();
+    let Ok(case) = std::env::var("HVK_STACK_CASE") else {
+        eprintln!(
+            "SKIP: HVK_STACK_CASE is unset; stack_child is driven by constrained_stack_subprocesses"
+        );
+        return;
+    };
     std::thread::Builder::new()
         .name(format!("1MiB-{case}"))
         .stack_size(1024 * 1024)
         .spawn(move || match case.as_str() {
             "expressions" => {
-                for depth in [8, 64, 127, 128, 129, 256] {
-                    for source in [
-                        format!("return {}x{}", "(".repeat(depth), ")".repeat(depth)),
-                        format!("return {}", vec!["x"; depth].join("+")),
-                        format!("return x{}", ".x".repeat(depth)),
-                    ] {
+                // Each shape has its own syntax/tree budget. Assert both sides
+                // of the actual boundary instead of allowing arbitrary errors.
+                for (shape, maximum, error) in [
+                    (0, 126, "syntax nesting limit exceeded"),
+                    (1, 128, "expression tree depth limit exceeded"),
+                    (2, 127, "expression tree depth limit exceeded"),
+                ] {
+                    for depth in [8, maximum - 1, maximum, maximum + 1] {
+                        let source = match shape {
+                            0 => format!("return {}x{}", "(".repeat(depth), ")".repeat(depth)),
+                            1 => format!("return {}", vec!["x"; depth].join("+")),
+                            _ => format!("return x{}", ".x".repeat(depth)),
+                        };
                         let result = codegen::compile(source.as_bytes(), "test.lua");
-                        if depth == 8 {
+                        if depth > maximum {
+                            assert!(result.unwrap_err().message.contains(error));
+                        } else {
                             let chunk = result.unwrap();
-                            decompiler::decompile(&chunk, "test.lua").unwrap();
-                        } else if depth == 256 {
-                            assert!(result.is_err());
-                        } else if let Ok(chunk) = result {
-                            let _ = decompiler::decompile(&chunk, "test.lua");
+                            if shape != 0 && depth == maximum {
+                                assert_eq!(
+                                    decompiler::decompile(&chunk, "test.lua")
+                                        .unwrap_err()
+                                        .message,
+                                    "method resolution nesting limit exceeded"
+                                );
+                            } else {
+                                exact_recovery(&chunk);
+                            }
                         }
                     }
                 }
             }
             "functions" => {
-                for depth in [8, 32, 64, 127, 128, 129] {
+                for depth in [8, 32, 62, 63, 64] {
                     let source = format!(
                         "{}return x{}",
                         "return function() ".repeat(depth),
                         " end".repeat(depth)
                     );
                     let result = codegen::compile(source.as_bytes(), "test.lua");
-                    if depth == 8 {
-                        decompiler::decompile(&result.unwrap(), "test.lua").unwrap();
-                    } else if depth == 129 {
-                        assert!(result.is_err());
-                    } else if let Ok(chunk) = result {
-                        let _ = decompiler::decompile(&chunk, "test.lua");
+                    if depth == 64 {
+                        assert!(
+                            result
+                                .unwrap_err()
+                                .message
+                                .contains("syntax nesting limit exceeded")
+                        );
+                    } else {
+                        exact_recovery(&result.unwrap());
                     }
                 }
             }
@@ -88,13 +110,23 @@ fn stack_child() {
                     text.push_str(&".end\n".repeat(depth));
                     let result = assembly::assemble(&text);
                     if depth == 129 {
-                        assert!(result.is_err());
+                        assert!(
+                            result
+                                .unwrap_err()
+                                .message
+                                .contains("nesting limit exceeded")
+                        );
                     } else {
                         let chunk = result.unwrap();
                         let bytes = bytecode::write(&chunk).unwrap();
                         let chunk = bytecode::read(&bytes).unwrap();
                         decompiler::analyze(&chunk).unwrap();
-                        let _ = decompiler::decompile(&chunk, "test.lua");
+                        assert_eq!(
+                            decompiler::decompile(&chunk, "test.lua")
+                                .unwrap_err()
+                                .message,
+                            "function must end with an implicit zero-value RETURN"
+                        );
                     }
                 }
             }
@@ -103,4 +135,13 @@ fn stack_child() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+fn exact_recovery(chunk: &bytecode::Chunk) {
+    let source = decompiler::decompile(chunk, "test.lua").unwrap();
+    let rebuilt = codegen::compile(source.as_bytes(), "test.lua").unwrap();
+    assert_eq!(
+        bytecode::write(&rebuilt).unwrap(),
+        bytecode::write(chunk).unwrap()
+    );
 }

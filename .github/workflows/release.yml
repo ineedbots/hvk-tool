@@ -53,7 +53,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked --target "$BUILD_TARGET" -- -D warnings
       - name: Test public fixtures
-        run: cargo test --release --locked --target "$BUILD_TARGET"
+        run: cargo test --release --locked --target "$BUILD_TARGET" -- --show-output
       - run: cargo build --release --locked --target "$BUILD_TARGET"
       - name: Check executable version and package
         run: |

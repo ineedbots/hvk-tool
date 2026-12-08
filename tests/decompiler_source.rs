@@ -409,3 +409,28 @@ fn decompiler_cli_writes_only_verified_source() {
     assert_eq!(fs::read(&source).unwrap(), verified);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn reserved_global_names_report_unsupported_recovery() {
+    for keyword in ["hmake", "hstructure"] {
+        for source in [b"return ordinary".as_slice(), b"ordinary = 1"] {
+            let mut chunk = codegen::compile(source, "test.lua").unwrap();
+            let constant = chunk
+                .main
+                .constants
+                .iter_mut()
+                .find(|c| matches!(c, bytecode::Constant::String(Some(s)) if s == b"ordinary\0"))
+                .unwrap();
+            *constant = bytecode::Constant::String(Some(format!("{keyword}\0").into_bytes()));
+            let bytes = bytecode::write(&chunk).unwrap();
+            let raw = bytecode::read(&bytes).unwrap();
+            let error = decompiler::decompile(&raw, "test.lua").unwrap_err();
+            assert!(
+                error
+                    .message
+                    .contains("global name is not a Lua identifier"),
+                "{error}"
+            );
+        }
+    }
+}
