@@ -378,6 +378,19 @@ impl Engine<'_, '_> {
         for pc in from..self.analysis.code.len() {
             self.charge(1)?;
             let i = self.analysis.code[pc];
+            // A method name outside RK's constant window is loaded above the
+            // SELF pair before SELF writes its lower call base. That scratch
+            // register does not mark the next statement's local-variable floor.
+            if i.op == Op::LoadK
+                && self.analysis.use_count(pc, i.a) == 1
+                && self
+                    .analysis
+                    .code
+                    .get(self.analysis.next(pc))
+                    .is_some_and(|next| next.op == Op::SelfOp && next.c == i.a && next.a < i.a)
+            {
+                continue;
+            }
             if i.op == Op::Data
                 || i.is_test()
                 || matches!(i.op, Op::Jump | Op::Return | Op::TailCall | Op::Close)
@@ -503,7 +516,22 @@ impl Engine<'_, '_> {
                 Op::GetTable | Op::SelfOp => r == i.c && constant,
                 Op::Unm => matches!(p.expression, Expr::Number(_)),
                 Op::Not => constant || matches!(p.expression, Expr::Unary(Unary::Not, _)),
-                Op::Test => constant && !self.value_mode,
+                Op::Test => {
+                    !self.value_mode
+                        && (constant
+                            || matches!(
+                                p.expression,
+                                Expr::Binary(
+                                    Binary::Eq
+                                        | Binary::Ne
+                                        | Binary::Lt
+                                        | Binary::Le
+                                        | Binary::Gt
+                                        | Binary::Ge,
+                                    ..
+                                )
+                            ))
+                }
                 _ => false,
             };
             if self.pending.keys().any(|&u| u > r && !reads.contains(&u))

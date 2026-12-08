@@ -5,7 +5,7 @@ Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, PS4 (Orbis), an
 [T7 PC format 14](docs/t7-pc.md) supports lossless raw and editable/checked
 assembly, native source compilation and byte-verified source recovery with
 `--target t7-pc`. All 2,318 supplied originals round-trip through assembly;
-2,286 also pass exact decompile/compile checks. The remaining 32 source-recovery
+2,308 also pass exact decompile/compile checks. The remaining 10 source-recovery
 cases fail explicitly and are tracked in a pinned backlog.
 
 Native compilation, checked bytecode I/O and versioned lossless assembly/
@@ -62,7 +62,7 @@ cargo run -- decompile simple.luac --chunk-path ui/test.lua -o recovered.lua
 
 Stripped T6 format 13 is supported for PC x86/x64 (little endian), Xbox 360,
 PS3 and Wii U (PowerPC, big endian), and PS4/PS5 (x64, little endian). PC64, PS4 and PS5
-use 64-bit size/address fields and 32-bit instructions/numbers. Select `--target t6-xbox360`,
+use 64-bit size/address fields and 10-bit instructions/numbers. Select `--target t6-xbox360`,
 `--target t6-ps3`, `--target t6-wiiu`, `--target t6-ps4`, `--target t6-pc64`, or `--target t6-ps5`;
 `t6-pc` (x86) remains the default.
 Host architecture does not affect the bytecode profile. Existing output requires --force.

@@ -33,8 +33,8 @@ hvk-tool --target t7-pc decompile compiled.luac --chunk-path ui/example.lua -o r
 
 T7 source compilation includes `<<`, `>>`, `&` and `|`, target-specific function
 hashes and physical opcode emission. Recovery recompiles and compares the
-complete original bytes before returning Lua. It succeeds on 2,286 of the 2,318
-supplied shipping files; the remaining 32 return explicit errors. Their paths
+complete original bytes before returning Lua. It succeeds on 2,308 of the 2,318
+supplied shipping files; the remaining 10 return explicit errors. Their paths
 and failure categories are pinned in
 [`source-unsupported.tsv`](../tests/fixtures/t7-pc/source-unsupported.tsv).
 These are control-flow/register recovery cases and parity mismatches, not
@@ -168,27 +168,28 @@ masked shifts, nested captures, name aliases and T6 rejection of T7 syntax.
 All 2,318 originals pass semantic analysis and exact binary, raw assembly and
 editable/checked assembly round-trips. This proves
 assembly preservation of the supplied files. Source parity is separately
-asserted for the 2,286 successful source reconstructions.
+asserted for the 2,308 successful source reconstructions.
 Local investigation and verification outputs are ignored under `artifacts/t7/`.
 
 The source milestone passed the full release suite on Windows x64 and static
 Linux x64, with all seven T6 private corpora (6,892 inputs), 144 C goldens,
 309 stress cases, scoreboard and the T7 collection required. Each run passed
 33 test-suite summaries. T7 checks require all 2,318 assembly matches and
-2,286 complete source matches plus the 32 pinned explicit errors
-(`source-windows-full.log`, `source-linux-full.log`). The required T7 source
-suite also passed in Windows debug mode (`source-windows-debug.log`).
+2,308 complete source matches plus the 10 pinned explicit errors
+(`recovery-windows-full.log`, `recovery-linux-full.log`). The required T7 source
+suite also passed in Windows debug mode (`recovery-windows-debug.log`).
 
 ARM64 public analysis, source, metadata and assembly checks passed under
 Cortex-A53 emulation; its private T7 corpora explicitly skipped
-(`source-arm64.log`). Formatting, workspace all-targets Clippy and rustdoc
-with warnings denied passed (`source-clippy.log`, `source-rustdoc.log`).
-Three AddressSanitizer campaigns with public seeds completed 93,552 binary,
-80,561 assembly and 40,263 source executions without failures
-(`source-fuzz-bytecode.log`, `source-fuzz-assembly.log`,
-`source-fuzz-source.log`). The source harness now exercises T6 PC and T7 PC;
-seeds include bitwise syntax/folding, nested closures and mixed CONCAT/shift
-binding. These campaigns are input-handling checks, not exhaustive compiler
+(`recovery-arm64.log`). Formatting, workspace all-targets Clippy and rustdoc
+with warnings denied passed (`recovery-clippy.log`, `recovery-rustdoc.log`).
+Three AddressSanitizer campaigns with public seeds completed 75,094 binary,
+55,279 assembly and 18,279 source executions without failures
+(`recovery-fuzz-bytecode.log`, `recovery-fuzz-assembly.log`,
+`recovery-fuzz-source.log`). The source harness now exercises T6 PC and T7 PC;
+seeds include bitwise syntax/folding, nested closures, 88 captures, spilled
+method keys, constructor arguments and conditional local/evaluation-order
+cases. These campaigns are input-handling checks, not exhaustive compiler
 coverage. Public CI does not reproduce private corpus verification.
 
 ## Source compiler evidence
@@ -228,18 +229,53 @@ No game executable, DLL or C/C# reference runs in the tool.
 The beta/compiler and shipping/VM inspection informs implementation; the beta
 PS4 build is not an executable canonical PC compiler oracle. New public cases
 assert independently transcribed instruction words and numeric outcomes. The
-2,286 full original-byte matches provide a distinct shipping corpus gate.
+2,308 full original-byte matches provide a distinct shipping corpus gate.
 Reciprocal tests on native-generated inputs alone do not establish parity.
+
+## Recovery improvements
+
+Public reduced cases now reproduce the following shared T6/T7 recovery fixes:
+
+- Short-circuit value bounds use the instruction owning trailing DATA cache or
+  capture words, including that producer's writes and use counts.
+- Reused tested values retain local identities; single-use intermediate tests
+  can still share their result register. Materialized comparisons tested later
+  remain local values instead of losing their LOADBOOL/TEST instructions.
+- A tested local overwritten by both conditional arms retains its identity
+  when it is read after their join.
+- Condition scanning distinguishes constructor stores in call arguments from
+  statements. Pending prefix computations prevent combining atoms when that
+  would move an earlier computation across a short-circuit edge.
+- A spilled method-name LOADK preceding SELF is a scratch value, rather than
+  evidence that the preceding call's SELF pair needs local declarations.
+
+The shipping collection contains closures with up to 88 upvalues. T7 source
+compilation now accepts the existing codec's supported bound of 255; T6 retains
+its source limit of 60. Public cases exercise 88 captures, accumulation from
+multiple lexical levels and the tool's 255/256 boundary. This boundary is a
+supported tool limit, not a claim that the canonical T7 compiler limit was
+measured. Read-only beta `FunctionGenerationState::resolveUpvalue` at
+`0xadddf0` also lacks the inherited T6 60-upvalue check.
+
+T7 name recovery now enumerates three suffix bytes and solves the remaining
+five/six base-33 digits with bounded pruning and modular inversion. Candidate
+names must still satisfy every original hash constraint. The shared work limit
+remains unchanged. A public regression solves 100 locals with two constraints
+each within one million work units; T6 keeps its existing search algorithm.
+
+These changes raise the complete source corpus result from 2,286 to 2,308
+matches. All 22 newly supported inputs remain pinned by their original hashes.
+The ten remaining failures are still explicit, with their current diagnostic
+categories recorded in the backlog.
 
 ## Remaining implementation
 
-1. Resolve the 32 pinned source-recovery failures: TESTSET Boolean/control-flow
-   shapes, backward conditionals, SELF temporaries, active-local/call boundaries,
-   unknown-register recovery and eight byte-parity mismatches. Add reduced
-   public cases as each shape is understood; keep the complete-byte gate.
+1. Resolve the ten pinned failures: three condition-graph cases, four
+   register/call/Boolean recovery cases and three complete-byte mismatches.
+   Reduce each shape to public input and retain the complete-byte gate.
 2. Validate canonical T7 compiler behavior beyond the shipping corpus, including
-   arithmetic folding boundaries, literals, long names and optimizer choices.
-   The T6-oriented DLL does not establish T7 compiler parity.
+   arithmetic folding boundaries, literals, long names, capture limits and
+   optimizer choices. The T6-oriented DLL does not establish T7 compiler parity.
 3. Extend only from evidence for unsupported structures/intrinsics, debug data,
    runtime-patched cache forms or additional platforms. Raw preservation already
    handles unnamed instructions; semantic support must remain explicit.

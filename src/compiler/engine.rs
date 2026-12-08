@@ -537,7 +537,10 @@ impl Engine {
         let i = if let Some(i) = up.iter().position(|u| u.name == name) {
             i
         } else {
-            if up.len() >= 60 {
+            // T7 shipping closures exceed T6's 60-upvalue source limit. Use
+            // the existing codec's supported bound of 255 for this target.
+            let limit = if self.target == Target::T7Pc { 255 } else { 60 };
+            if up.len() >= limit {
                 return Err(Error::new("upvalue limit exceeded"));
             }
             up.push(Up {

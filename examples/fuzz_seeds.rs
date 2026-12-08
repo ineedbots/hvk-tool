@@ -19,6 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "local function f(a,...) return a,... end return f(1,2)",
         "while x do x=x-1 end repeat x=x+1 until x>2 return x",
         "function t:m(x) self.x=x end return t:m(1)",
+        "local x=f() return x and x.field",
+        "local m=f() local v=g(m) if v==0 then v=1 else v=0 end h(m,v)",
+        "return function(o,k,x) if not o.callbacks[k] or not o.callbacks[k](o,{field=x}) then o:remove(k) end end",
+        "return function(x) return (A.flag or A.flag2) and x or '$white' end",
+        "return function(o,k,event) for i=1,3 do local name='slot'..i local m=o:get(k,name..'.item') if m then local v=E.get(m) if event and v==event then return name end end end end",
     ];
     for (i, source) in sources.iter().enumerate() {
         fs::write(root.join("source").join(i.to_string()), source)?;
@@ -41,14 +46,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?;
         }
     }
+    let captures: Vec<_> = (0..88).map(|i| format!("v{i}")).collect();
+    let captures = format!(
+        "local {} return function() return {} end",
+        captures.join(","),
+        captures.join(",")
+    );
+    let methods: String = (0..140)
+        .map(|i| format!("o:method{i}('value{i}');"))
+        .collect();
+    let methods = format!("return function(o) {methods} end");
     for (i, source) in [
         "return function(a,b) return a << b, a >> 3, 4 & b, a | b end",
         "return -3.75 >> 1.9, 1 << -1, 1e40 & 1",
         "local function OriginalName(a) return function(b) return a | b & 3 end end return OriginalName",
         "return function(a,b,c) return a .. b << c, a << b .. c end",
-    ].iter().enumerate() {
+    ].into_iter().map(str::to_owned).chain([captures, methods]).enumerate() {
         let name = format!("t7-source-{i}");
-        fs::write(root.join("source").join(&name), source)?;
+        fs::write(root.join("source").join(&name), &source)?;
         let chunk = codegen::compile_for_target(source.as_bytes(), "test.lua", false, bytecode::Target::T7Pc)?;
         fs::write(root.join("bytecode").join(&name), bytecode::write(&chunk)?)?;
         fs::write(root.join("assembly").join(&name), assembly::disassemble_editable(&chunk)?)?;

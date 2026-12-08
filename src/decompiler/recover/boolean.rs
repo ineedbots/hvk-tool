@@ -110,9 +110,12 @@ impl Engine<'_, '_> {
 
     pub(super) fn condition_test(&mut self, start: usize, end: usize) -> Result<Option<usize>> {
         let mut test = start;
+        let mut constructors: BTreeSet<_> = self.tables.keys().copied().collect();
         while test < end && !self.analysis.code[test].is_test() {
             self.charge(1)?;
             let i = self.analysis.code[test];
+            let constructor_store = matches!(i.op, Op::SetField | Op::SetTable | Op::SetList)
+                && constructors.contains(&i.a);
             if matches!(
                 i.op,
                 Op::Jump
@@ -127,10 +130,25 @@ impl Engine<'_, '_> {
                     | Op::SetField
                     | Op::SetTable
                     | Op::SetList
-            ) || (i.op == Op::Call && i.c == 1)
+            ) && !constructor_store
+                || (i.op == Op::Call && i.c == 1)
                 || (i.op == Op::LoadBool && i.c != 0)
             {
                 return Ok(None);
+            }
+            // Constructor stores in an expression's call arguments are not
+            // statements. Stop treating a register as a constructor when its
+            // value is overwritten or passed to a call.
+            self.charge(self.analysis.writes[test].len() + self.analysis.reads[test].len())?;
+            for r in &self.analysis.writes[test] {
+                constructors.remove(r);
+            }
+            if i.op == Op::NewTable {
+                constructors.insert(i.a);
+            } else if i.op == Op::Call {
+                for r in &self.analysis.reads[test] {
+                    constructors.remove(r);
+                }
             }
             test = self.analysis.next(test);
         }
@@ -201,6 +219,13 @@ impl Engine<'_, '_> {
         if final_pc > end || final_pc < pc + 3 {
             return Ok(None);
         }
+        // Cache and closure capture DATA words belong to the preceding value
+        // producer. Inspect its writes and use counts, not its final payload.
+        let mut result_pc = final_pc - 1;
+        while result_pc > pc && self.analysis.code[result_pc].op == Op::Data {
+            self.charge(1)?;
+            result_pc -= 1;
+        }
         let no = self.analysis.code[final_pc - 2];
         let yes = self.analysis.code[final_pc - 1];
         let labels = no.op == Op::LoadBool
@@ -213,8 +238,8 @@ impl Engine<'_, '_> {
         let (register, leaf_end) = if labels {
             (yes.a, final_pc - 2)
         } else {
-            let writes = &self.analysis.writes[final_pc - 1];
-            let last = self.analysis.code[final_pc - 1];
+            let writes = &self.analysis.writes[result_pc];
+            let last = self.analysis.code[result_pc];
             if matches!(last.op, Op::SetList | Op::SetField | Op::SetTable)
                 && self.analysis.code[pc..final_pc]
                     .iter()
@@ -262,6 +287,7 @@ impl Engine<'_, '_> {
             }
         }
         if let Some(previous) = self.pending.get(&register)
+            && (previous.uses > 1 || !self.analysis.reads[pc].contains(&register))
             && self.analysis.code[pc..leaf_end]
                 .iter()
                 .any(|i| i.op == Op::TestSet && i.a == register)
@@ -320,6 +346,18 @@ impl Engine<'_, '_> {
                 self.promote(top)?;
             }
         }
+        // A tested definition read again on the value's fallthrough is a
+        // surviving local. Taking it as a temporary would consume it at the
+        // first test and lose the later operand (including assignment RHSs
+        // whose result register lies below that local).
+        if let Some(top) = self.analysis.reads[pc]
+            .iter()
+            .copied()
+            .filter(|r| *r != register && self.pending.get(r).is_some_and(|p| p.uses > 1))
+            .max()
+        {
+            self.promote(top)?;
+        }
         let initial = self.save()?;
         self.value_mode = true;
         self.value_target = Some(register);
@@ -328,7 +366,7 @@ impl Engine<'_, '_> {
         self.value_target = initial.value_target;
         match result {
             Ok(expression) if self.statements.len() == initial.statements.len() => {
-                self.push(register, expression, final_pc - 1, pc, false, false)?;
+                self.push(register, expression, result_pc, pc, false, false)?;
                 Ok(Some(final_pc))
             }
             _ => {
@@ -574,6 +612,13 @@ impl Engine<'_, '_> {
                     q = self.exec(q)?;
                 }
                 let fall_expr = self.condition_expr(test)?;
+                if self.pending.values().any(|p| p.start >= start) {
+                    // A computation preceding this atom is used by a later
+                    // atom, rather than by this test. Combining the graph
+                    // would move it across a short-circuit edge. Keep the
+                    // preceding atom as a branch and recover the local there.
+                    return Err(Error::new("condition leaves an untested prefix value"));
+                }
                 if self.statements.len() != initial.statements.len() {
                     return Err(Error::new("statement in condition"));
                 }

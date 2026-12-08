@@ -170,6 +170,137 @@ fn t7_hashes_and_recovered_named_closures_use_every_byte() {
 }
 
 #[test]
+fn short_circuit_values_end_at_payload_owners() {
+    for target in [Target::Pc, Target::T7Pc] {
+        for source in [
+            "return function(o) local x=o:get() local y=x and x.field f(y,false) end",
+            "return function(o,k) local x=o:get(k) return x or o.field end",
+            "return function(x) return x or Global.a.b end",
+            "return function(x,k) return x and Global[k] end",
+            "return function(x) local y=3 return x or function() return y end end",
+            "return function(f,a,b) local x=f(nil,b) return x~=0 and x or a end",
+            "return function(x) return (A.flag or A.flag2) and x or '$white' end",
+        ] {
+            let original =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            let recovered = decompiler::decompile(&original, "test.lua")
+                .unwrap_or_else(|e| panic!("{target:?}: {source}: {e}"));
+            let rebuilt =
+                codegen::compile_for_target(recovered.as_bytes(), "test.lua", false, target)
+                    .unwrap();
+            assert_eq!(
+                bytecode::write(&rebuilt).unwrap(),
+                bytecode::write(&original).unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn method_key_spills_do_not_declare_self_temporaries() {
+    let calls: String = (0..140)
+        .map(|i| format!("o:method{i}('value{i}');"))
+        .collect();
+    let source = format!("return function(o) {calls} end");
+    for target in [Target::Pc, Target::T7Pc] {
+        let original =
+            codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+        let recovered = decompiler::decompile(&original, "test.lua").unwrap();
+        let rebuilt =
+            codegen::compile_for_target(recovered.as_bytes(), "test.lua", false, target).unwrap();
+        assert_eq!(
+            bytecode::write(&rebuilt).unwrap(),
+            bytecode::write(&original).unwrap()
+        );
+    }
+}
+
+#[test]
+fn conditional_calls_can_build_table_arguments() {
+    for target in [Target::Pc, Target::T7Pc] {
+        for source in [
+            "return function(o,k,x) if not o.callbacks[k] or not o.callbacks[k](o,o,{controller=x}) then o:remove(k,o) end end",
+            "return function(o,k,x) if not o.callbacks[k] or not o.callbacks[k](o,{{x},field=x}) then o:remove(k) end end",
+            "return function(a,b,c) local v=f(a,b,c) if v=='medium' then local enabled=g('x')=='1' if not enabled then v='none' end end return v end",
+            "local m=f() local v=g(m) if v==0 then v=1 else v=0 end h(m,v)",
+            "return function(x,event) if x then local v=f(x) if event and v==event then return 1 end end end",
+            "return function(o,k,event) for i=1,3 do local name='slot'..i local m=o:get(k,name..'.item') if m then local v=E.get(m) if event and v==event then return name end end end end",
+        ] {
+            let original =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            let recovered = decompiler::decompile(&original, "test.lua")
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            let rebuilt =
+                codegen::compile_for_target(recovered.as_bytes(), "test.lua", false, target)
+                    .unwrap();
+            assert_eq!(
+                bytecode::write(&rebuilt).unwrap(),
+                bytecode::write(&original).unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn t7_closures_support_more_than_sixty_upvalues() {
+    let names: Vec<_> = (0..88).map(|i| format!("v{i}")).collect();
+    let values: Vec<_> = (0..88).map(|i| i.to_string()).collect();
+    let source = format!(
+        "local {}={} return function() return {} end",
+        names.join(","),
+        values.join(","),
+        names.join(",")
+    );
+    let chunk = compile(&source);
+    assert_eq!(chunk.main.children[0].upvalues, 88);
+    assert_eq!(chunk.main.children[0].code.len(), 90); // 88 reads and two returns
+    assert_eq!(
+        chunk
+            .main
+            .code
+            .iter()
+            .filter(|w| Instruction(**w).opcode() == 84)
+            .count(),
+        88
+    );
+    decompiler::analyze(&chunk).unwrap();
+    decompiler::decompile(&chunk, "test.lua").unwrap();
+    assert!(
+        codegen::compile(source.as_bytes(), "test.lua")
+            .unwrap_err()
+            .message
+            .contains("upvalue limit")
+    );
+
+    // Tool's supported metadata bound: accumulate captures from two lexical
+    // levels, avoiding the separate 200-local and 250-register limits.
+    for count in [255, 256] {
+        let outer: Vec<_> = (0..127).map(|i| format!("a{i}")).collect();
+        let inner: Vec<_> = (0..count - 127).map(|i| format!("b{i}")).collect();
+        let uses: String = outer
+            .iter()
+            .chain(&inner)
+            .map(|n| format!("out={n};"))
+            .collect();
+        let source = format!(
+            "local {} return function() local {} return function() {uses} end end",
+            outer.join(","),
+            inner.join(",")
+        );
+        let result =
+            codegen::compile_for_target(source.as_bytes(), "test.lua", false, Target::T7Pc);
+        if count == 255 {
+            let c = result.unwrap();
+            assert_eq!(c.main.children[0].children[0].upvalues, 255);
+            decompiler::analyze(&c).unwrap();
+            bytecode::write(&c).unwrap();
+        } else {
+            assert!(result.unwrap_err().message.contains("upvalue limit"));
+        }
+    }
+}
+
+#[test]
 fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
     let Some(root) = std::env::var_os("HVK_T7_PC_ROOT") else {
         assert!(
@@ -187,7 +318,7 @@ fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
     };
     let mut backlog: BTreeMap<_, _> =
         rows(include_str!("fixtures/t7-pc/source-unsupported.tsv")).collect();
-    assert_eq!(backlog.len(), 32);
+    assert_eq!(backlog.len(), 10);
     let mut exact = 0;
     let mut unsupported = 0;
     for (digest, relative) in rows(include_str!("fixtures/t7-pc/manifest.tsv")) {
@@ -220,7 +351,7 @@ fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
         }
     }
     assert!(backlog.is_empty());
-    assert_eq!((exact, unsupported), (2286, 32));
+    assert_eq!((exact, unsupported), (2308, 10));
     println!(
         "T7 source: {exact}/2318 complete byte matches; {unsupported} pinned explicit failures"
     );
