@@ -6,67 +6,88 @@ use super::{
 };
 use crate::{
     Error, Result,
-    bytecode::{Chunk, Constant, Prototype, TypeEntry, opcode::Instruction},
+    bytecode::{
+        Chunk, Constant, TypeEntry,
+        opcode::{self as op, Instruction},
+    },
     hash,
 };
-
-/// A stack-like temporary register allocator retaining the peak stack size.
-#[derive(Debug)]
-pub struct Registers {
-    next: u8,
-    high_water: u8,
-}
-impl Default for Registers {
-    fn default() -> Self {
-        Self {
-            next: 0,
-            high_water: 2,
-        }
-    }
-}
-impl Registers {
-    /// Reserve contiguous registers and return their first index.
-    /// Fails if the resulting register count reaches the compiler limit of 250.
-    pub fn reserve(&mut self, count: u8) -> Result<u8> {
-        let end = u16::from(self.next) + u16::from(count);
-        if end >= 250 {
-            return Err(Error::new("function requires too many registers"));
-        }
-        let base = self.next;
-        self.next = end as u8;
-        self.high_water = self.high_water.max(self.next);
-        Ok(base)
-    }
-    /// Release registers starting at `base`, preserving the recorded peak.
-    /// Fails if `base` exceeds the current allocation.
-    pub fn release_to(&mut self, base: u8) -> Result<()> {
-        if base > self.next {
-            return Err(Error::new("cannot release unallocated registers"));
-        }
-        self.next = base;
-        Ok(())
-    }
-    /// Return the peak allocated register count, with a minimum of two.
-    pub fn max_stack(&self) -> u8 {
-        self.high_water
-    }
-}
+use std::{collections::HashMap, hash::BuildHasher};
 
 /// First-use-ordered constant pool with compiler-compatible numeric equality.
 #[derive(Debug, Default)]
 pub struct Constants {
     values: Vec<Constant>,
+    // Fingerprints index candidates without retaining a second copy of strings.
+    // Compare candidates below so even hash collisions preserve exact equality.
+    index: HashMap<u64, Candidates>,
+}
+
+// Most fingerprints have one value: allocate collision storage only when needed.
+#[derive(Debug)]
+enum Candidates {
+    One(u32),
+    Collisions(Vec<u32>),
+}
+impl Candidates {
+    fn indices(&self) -> &[u32] {
+        match self {
+            Self::One(index) => std::slice::from_ref(index),
+            Self::Collisions(indices) => indices,
+        }
+    }
+    fn push(&mut self, index: u32) {
+        match self {
+            Self::One(first) => *self = Self::Collisions(vec![*first, index]),
+            Self::Collisions(indices) => indices.push(index),
+        }
+    }
+}
+
+#[derive(Hash)]
+enum ConstantKey<'a> {
+    Nil,
+    Boolean(u8),
+    LightUserData(u64),
+    Number(u32),
+    String(Option<&'a [u8]>),
+    Ui64(u64),
+}
+
+impl<'a> From<&'a Constant> for ConstantKey<'a> {
+    fn from(value: &'a Constant) -> Self {
+        match value {
+            Constant::Nil => Self::Nil,
+            Constant::Boolean(value) => Self::Boolean(*value),
+            Constant::LightUserData(value) => Self::LightUserData(*value),
+            Constant::Number(bits) => Self::Number(if bits & 0x7fff_ffff == 0 { 0 } else { *bits }),
+            Constant::String(value) => Self::String(value.as_deref()),
+            Constant::Ui64(value) => Self::Ui64(*value),
+        }
+    }
 }
 impl Constants {
     /// Return an existing index or append the constant.
     /// Float32 positive/negative zero compare equal. NaN and an overflowing pool
     /// are rejected; this differs from the bit-preserving raw bytecode codec.
     pub fn intern(&mut self, value: Constant) -> Result<u32> {
-        if let Some(i) = self.values.iter().position(|old| match (old, &value) {
-            (Constant::Number(a), Constant::Number(b)) => f32::from_bits(*a) == f32::from_bits(*b),
-            _ => old == &value,
-        }) {
-            return Ok(i as u32);
+        let fingerprint = self.index.hasher().hash_one(ConstantKey::from(&value));
+        self.intern_fingerprint(value, fingerprint)
+    }
+    fn intern_fingerprint(&mut self, value: Constant, fingerprint: u64) -> Result<u32> {
+        if let Some(candidates) = self.index.get(&fingerprint) {
+            for &index in candidates.indices() {
+                let old = &self.values[index as usize];
+                let equal = match (old, &value) {
+                    (Constant::Number(a), Constant::Number(b)) => {
+                        f32::from_bits(*a) == f32::from_bits(*b)
+                    }
+                    _ => old == &value,
+                };
+                if equal {
+                    return Ok(index);
+                }
+            }
         }
         if self.values.len() >= 0x1ffff {
             return Err(Error::new("constant table overflow"));
@@ -76,6 +97,10 @@ impl Constants {
         }
         let index = self.values.len() as u32;
         self.values.push(value);
+        self.index
+            .entry(fingerprint)
+            .and_modify(|candidates| candidates.push(index))
+            .or_insert(Candidates::One(index));
         Ok(index)
     }
     /// Borrow the pool in serialized index order.
@@ -93,7 +118,7 @@ pub fn patch_jump(code: &mut [u32], pc: usize, destination: usize) -> Result<()>
         .get(pc)
         .ok_or_else(|| Error::new("jump instruction index out of range"))?;
     let instruction = Instruction(word);
-    if !matches!(instruction.opcode(), 28 | 62 | 63) {
+    if !matches!(instruction.opcode(), op::JMP | op::FORPREP | op::FORLOOP) {
         return Err(Error::new("instruction is not a relative jump"));
     }
     let offset = destination as i128 - pc as i128 - 1;
@@ -130,27 +155,6 @@ pub fn compile_with_options(
         integer_literals,
         crate::bytecode::Target::Pc,
     )
-}
-fn layout(p: &mut Prototype, position: &mut usize, target: crate::bytecode::Target) {
-    *position += 13 + target.size_width();
-    let n = (4 - *position % 4) % 4;
-    p.code_padding = vec![b'_'; n];
-    *position += n + p.code.len() * 4 + 4;
-    for c in &p.constants {
-        *position += 1 + match c {
-            Constant::Nil => 0,
-            Constant::Boolean(_) => 1,
-            Constant::LightUserData(_) => target.size_width(),
-            Constant::Number(_) => 4,
-            Constant::String(s) => target.size_width() + s.as_ref().map_or(0, Vec::len),
-            Constant::Ui64(_) => 8,
-        };
-    }
-    *position += if p.hash.is_some() { 8 } else { 4 };
-    *position += 4;
-    for child in &mut p.children {
-        layout(child, position, target);
-    }
 }
 fn canonical_types() -> Vec<TypeEntry> {
     [
@@ -208,15 +212,41 @@ fn compile_inner(
 ) -> Result<Chunk> {
     let identity = hash::source_identity(chunk_path)?;
     let tree = parser::parse_for_target(source, integer_literals, target)?;
-    scope::analyze(&tree)?;
+    scope::validate(&tree)?;
     let mut main = super::engine::Engine::main(&tree, identity)?;
     super::optimize::specialize(&mut main)?;
-    let types = canonical_types();
-    let mut position = 18 + types.iter().map(|t| 8 + t.name.len()).sum::<usize>();
-    layout(&mut main, &mut position, target);
-    Ok(Chunk {
+    let mut chunk = Chunk {
         target,
-        types,
+        types: canonical_types(),
         main,
-    })
+    };
+    crate::bytecode::initialize_padding(&mut chunk)?;
+    Ok(chunk)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_candidates_allocate_only_for_unequal_fingerprint_collisions() {
+        let mut pool = Constants::default();
+        let first = Constant::String(Some(b"first\0".to_vec()));
+        let second = Constant::String(Some(b"second\0".to_vec()));
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert!(matches!(pool.index[&42], Candidates::One(0)));
+        assert_eq!(pool.intern_fingerprint(second.clone(), 42).unwrap(), 1);
+        assert_eq!(pool.index[&42].indices(), [0, 1]);
+        assert_eq!(
+            pool.intern_fingerprint(Constant::Number(0x80000000), 42)
+                .unwrap(),
+            2
+        );
+        assert_eq!(pool.intern_fingerprint(Constant::Number(0), 42).unwrap(), 2);
+        assert_eq!(pool.intern_fingerprint(first.clone(), 42).unwrap(), 0);
+        assert_eq!(pool.intern_fingerprint(second.clone(), 42).unwrap(), 1);
+        assert_eq!(pool.index[&42].indices(), [0, 1, 2]);
+        assert_eq!(pool.values(), [first, second, Constant::Number(0x80000000)]);
+    }
 }

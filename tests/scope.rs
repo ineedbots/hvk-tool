@@ -68,3 +68,83 @@ fn scoreboard_bindings_are_valid() {
         Err(e) => panic!("{e}"),
     }
 }
+
+#[test]
+fn validation_matches_analysis_at_context_and_depth_boundaries() {
+    use hvk_tool::compiler::{
+        parser::{Block, Expr, Statement},
+        scope::validate,
+    };
+    fn check(tree: &Block, error: Option<&str>) {
+        let full = analyze(tree).map(|_| ()).map_err(|e| e.message);
+        let light = validate(tree).map_err(|e| e.message);
+        assert_eq!(light, full);
+        assert_eq!(light.as_ref().err().map(String::as_str), error);
+    }
+    for source in [
+        "break",
+        "function f() return ... end",
+        "while true do local f=function() break end end",
+        "local function f(...) return ... end while true do break end",
+        "repeat local x=1 until x",
+        "local x=x local function f() return function() return x,f end end",
+    ] {
+        let tree = parse(source.as_bytes(), false).unwrap();
+        assert_eq!(
+            validate(&tree).map_err(|e| e.message),
+            analyze(&tree).map(|_| ()).map_err(|e| e.message)
+        );
+    }
+    let locals = |n| {
+        Statement::Local(
+            (0..n).map(|i| format!("v{i}").into_bytes()).collect(),
+            vec![],
+        )
+    };
+    check(&vec![locals(200)], None);
+    check(
+        &vec![locals(201)],
+        Some("more than 200 active local variables"),
+    );
+    check(&vec![Statement::Do(vec![locals(200)]), locals(200)], None);
+    check(
+        &vec![locals(200), Statement::Do(vec![locals(1)])],
+        Some("more than 200 active local variables"),
+    );
+    check(
+        &vec![Statement::Call(Expr::Function {
+            params: (0..201).map(|i| format!("p{i}").into_bytes()).collect(),
+            vararg: false,
+            body: vec![],
+        })],
+        Some("more than 200 active local variables"),
+    );
+    for (depth, error) in [
+        (254, None),
+        (255, Some("expression nesting limit exceeded")),
+    ] {
+        let mut expr = Expr::Name(b"x".to_vec());
+        for _ in 0..depth {
+            expr = Expr::Group(Box::new(expr));
+        }
+        check(&vec![Statement::Return(vec![expr])], error);
+    }
+    for (depth, error) in [(255, None), (256, Some("block nesting limit exceeded"))] {
+        let mut tree = vec![];
+        for _ in 0..depth {
+            tree = vec![Statement::Do(tree)];
+        }
+        check(&tree, error);
+    }
+    for (depth, error) in [(127, None), (128, Some("function nesting limit exceeded"))] {
+        let mut tree = vec![];
+        for _ in 0..depth {
+            tree = vec![Statement::Call(Expr::Function {
+                params: vec![],
+                vararg: false,
+                body: tree,
+            })];
+        }
+        check(&tree, error);
+    }
+}

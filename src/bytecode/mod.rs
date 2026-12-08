@@ -4,7 +4,7 @@ mod codec;
 pub mod compare;
 /// Raw instruction bit fields and opcode names.
 pub mod opcode;
-pub(crate) use codec::write_with_auto_padding;
+pub(crate) use codec::{initialize_padding, write_with_auto_padding};
 pub use codec::{read, read_for_target, write};
 
 /// Canonical PC header; use [`Target::header`] for another platform.
@@ -79,42 +79,52 @@ pub struct Chunk {
     pub main: Prototype,
 }
 
-/// T6 serialized platform profile. Instruction words use the same logical fields.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Target {
+macro_rules! targets {
+    ($($(#[$meta:meta])* $variant:ident = $name:literal),+ $(,)?) => {
+        /// T6 serialized platform profile. Instruction words use the same logical fields.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+        pub enum Target {
+            $(
+                $(#[$meta])*
+                #[value(name = $name)]
+                $variant,
+            )+
+        }
+        impl Target {
+            /// Return the canonical target name used by the CLI and `.hvka` directives.
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$variant => $name),+ }
+            }
+        }
+    };
+}
+
+targets! {
     /// T6 PC: little endian, 32-bit size/address fields, float32 numbers.
     #[default]
-    Pc,
+    Pc = "t6-pc",
     /// T6 Xbox 360 (Xenon): big endian, 32-bit size/address fields, float32.
-    Xbox360,
+    Xbox360 = "t6-xbox360",
     /// T6 PS4 (Orbis): little endian, 64-bit size/address fields, float32.
-    Ps4,
+    Ps4 = "t6-ps4",
     /// T6 PS3: big endian, 32-bit size/address fields, float32.
-    Ps3,
+    Ps3 = "t6-ps3",
     /// T6 Wii U: big endian, 32-bit size/address fields, float32.
-    WiiU,
+    WiiU = "t6-wiiu",
     /// T6 PC x64: little endian, 64-bit size/address fields, float32.
-    Pc64,
+    Pc64 = "t6-pc64",
     /// T6 PS5: little endian, 64-bit size/address fields, float32.
-    Ps5,
+    Ps5 = "t6-ps5",
 }
 impl Target {
-    /// Return the canonical target name used by the CLI and `.hvka` directives.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Pc => "t6-pc",
-            Self::Pc64 => "t6-pc64",
-            Self::Ps5 => "t6-ps5",
-            Self::Xbox360 => "t6-xbox360",
-            Self::Ps4 => "t6-ps4",
-            Self::Ps3 => "t6-ps3",
-            Self::WiiU => "t6-wiiu",
-        }
+    /// Whether multibyte serialized fields use big-endian byte order.
+    pub const fn is_big_endian(self) -> bool {
+        matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU)
     }
     /// Return the exact supported 14-byte stripped format 13 header.
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
-        if matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU) {
+        if self.is_big_endian() {
             header[6] = 0;
         }
         if self.size_width() == 8 {
@@ -133,15 +143,7 @@ impl Target {
     /// Parse a canonical CLI name, including `t6-pc` (x86) and `t6-pc64` (x64).
     /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
-        match name {
-            "t6-pc" => Ok(Self::Pc),
-            "t6-pc64" => Ok(Self::Pc64),
-            "t6-ps5" => Ok(Self::Ps5),
-            "t6-xbox360" => Ok(Self::Xbox360),
-            "t6-ps4" => Ok(Self::Ps4),
-            "t6-ps3" => Ok(Self::Ps3),
-            "t6-wiiu" => Ok(Self::WiiU),
-            _ => Err(crate::Error::new("unsupported T6 target")),
-        }
+        <Self as clap::ValueEnum>::from_str(name, false)
+            .map_err(|_| crate::Error::new("unsupported T6 target"))
     }
 }

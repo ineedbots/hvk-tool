@@ -185,3 +185,14 @@ Run cargo build --release --locked --target x86_64-unknown-linux-musl inside
 that image with this project mounted at /work. Windows builds statically link
 the C runtime via .cargo/config.toml. C and C# reference engines are not part
 of either executable.
+
+Development checks cover the unpublished Cargo tools package as well:
+
+~~~text
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+~~~
+
+Default builds select `hvk-tool`. Build the optional Windows x64 DLL harness
+with `cargo build --release --locked -p hvk-dev-tools`; see the
+[DLL harness documentation](docs/havok-dll-oracle.md) for invocation details.

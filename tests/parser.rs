@@ -77,3 +77,52 @@ fn excessive_left_associative_depth_is_rejected_without_stack_overflow() {
     let source = format!("return {}", vec!["x"; 10000].join("+"));
     assert!(parse(source.as_bytes(), false).is_err());
 }
+
+#[test]
+fn expression_depth_boundary_includes_keys_arguments_and_suffixes() {
+    let chain = |suffixes| format!("x{}", ".x".repeat(suffixes));
+    for source in [
+        format!("return {}", chain(127)),
+        format!("return {}", vec!["x"; 128].join("+")),
+        format!("return -{}", chain(126)),
+        format!("return 1+{}", chain(126)),
+        format!("return ({})", chain(126)),
+        format!("return {{[{}]=1}}", chain(126)),
+        format!("return {{{}}}", chain(126)),
+        format!("return {{key={}}}", chain(126)),
+        format!("return f({})", chain(126)),
+        format!("return f({},1)", chain(126)),
+        format!("return x:m({})", chain(126)),
+        format!("return f{{{}}}", chain(125)),
+        format!("return f'string'{}", ".x".repeat(126)),
+        format!(
+            "return (function() return {} end){}",
+            chain(126),
+            ".x".repeat(126)
+        ),
+    ] {
+        parse(source.as_bytes(), false).unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+    for source in [
+        format!("return {}", chain(128)),
+        format!("return {}", vec!["x"; 129].join("+")),
+        format!("return -{}", chain(127)),
+        format!("return 1+{}", chain(127)),
+        format!("return {{[{}]=1}}", chain(127)),
+        format!("return {{[{}]=1,shallow=2}}", chain(127)),
+        format!("return {{{}}}", chain(127)),
+        format!("return {{key={}}}", chain(127)),
+        format!("return f({})", chain(127)),
+        format!("return f({},1)", chain(127)),
+        format!("return x:m({})", chain(127)),
+        format!("return f{{{}}}", chain(126)),
+        format!("return f'string'{}", ".x".repeat(127)),
+        format!("return ({})", chain(127)),
+    ] {
+        assert_eq!(
+            parse(source.as_bytes(), false).unwrap_err().message,
+            "expression tree depth limit exceeded",
+            "{source}"
+        );
+    }
+}

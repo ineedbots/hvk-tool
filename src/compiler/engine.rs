@@ -5,7 +5,10 @@ use super::{
 };
 use crate::{
     Error, Result,
-    bytecode::{Constant, Prototype, opcode::Instruction},
+    bytecode::{
+        Constant, Prototype,
+        opcode::{self as op, Instruction},
+    },
     hash,
 };
 
@@ -162,13 +165,13 @@ impl Engine {
             return Ok(false);
         }
         let i = Instruction(self.f().code[j - 1]);
-        if i.opcode() != 61 {
+        if i.opcode() != op::TESTSET {
             return Ok(false);
         }
         self.f().code[j - 1] = if reg.is_some_and(|r| r != i.b() as usize) {
-            Instruction::abc(61, reg.unwrap() as u8, i.b(), i.c())?.0
+            Instruction::abc(op::TESTSET, reg.unwrap() as u8, i.b(), i.c())?.0
         } else {
-            Instruction::abc(1, i.b(), 0, i.c())?.0
+            Instruction::abc(op::TEST, i.b(), 0, i.c())?.0
         };
         Ok(true)
     }
@@ -224,7 +227,7 @@ impl Engine {
     }
     fn jump(&mut self) -> Result<Vec<usize>> {
         let pending = std::mem::take(&mut self.f().pending);
-        let pc = self.abx(28, 0, 65534)?;
+        let pc = self.abx(op::JMP, 0, 65534)?;
         let mut result = vec![pc];
         result.extend(pending);
         Ok(result)
@@ -281,34 +284,34 @@ impl Engine {
         let pc = self.pc();
         if pc > self.f().last_target && pc > 0 {
             let p = Instruction(self.f().code[pc - 1]);
-            if p.opcode() == 26 && p.a() as usize <= from && from <= p.b() as usize + 1 {
+            if p.opcode() == op::LOADNIL && p.a() as usize <= from && from <= p.b() as usize + 1 {
                 if from + n - 1 > p.b() as usize {
                     self.set_b(pc - 1, from + n - 1)?;
                 }
                 return Ok(());
             }
         }
-        self.abc(26, from, from + n - 1, 0)?;
+        self.abc(op::LOADNIL, from, from + n - 1, 0)?;
         Ok(())
     }
     fn discharge(&mut self, e: &mut E) -> Result<()> {
         match e.k {
             K::Local => e.k = K::Reg,
             K::Up => {
-                e.i = self.abc(38, 0, e.i, 0)?;
+                e.i = self.abc(op::GETUPVAL, 0, e.i, 0)?;
                 e.k = K::Reloc;
             }
             K::Global => {
-                e.i = self.abx(6, 0, e.i)?;
+                e.i = self.abx(op::GETGLOBAL, 0, e.i)?;
                 e.k = K::Reloc;
             }
             K::Index => {
                 self.free(e.a)?;
                 self.free(e.i)?;
-                e.i = self.abc(12, 0, e.i, e.a)?;
+                e.i = self.abc(op::GETTABLE, 0, e.i, e.a)?;
                 e.k = K::Reloc;
-                self.abx(76, 0, 0)?;
-                self.abx(76, 0, 0)?;
+                self.abx(op::DATA, 0, 0)?;
+                self.abx(op::DATA, 0, 0)?;
             }
             K::Call => {
                 e.i = Instruction(self.f().code[e.i]).a() as usize;
@@ -327,19 +330,19 @@ impl Engine {
         match e.k {
             K::Nil => self.nil(reg, 1)?,
             K::False | K::True => {
-                self.abc(13, reg, usize::from(e.k == K::True), 0)?;
+                self.abc(op::LOADBOOL, reg, usize::from(e.k == K::True), 0)?;
             }
             K::Const => {
-                self.abx(25, reg, e.i)?;
+                self.abx(op::LOADK, reg, e.i)?;
             }
             K::Num => {
                 let k = self.constant(Constant::Number(e.n))?;
-                self.abx(25, reg, k)?;
+                self.abx(op::LOADK, reg, k)?;
             }
             K::Reloc => self.set_a(e.i, reg)?,
             K::Reg => {
                 if reg != e.i {
-                    self.abc(7, reg, e.i, 0)?;
+                    self.abc(op::MOVE, reg, e.i, 0)?;
                 }
             }
             K::Jump => return Ok(()),
@@ -356,16 +359,17 @@ impl Engine {
         }
         if e.jumps() {
             let needs = e.t.iter().chain(&e.f).any(|&j| {
-                j == 0 || Instruction(self.frames.last().unwrap().code[j - 1]).opcode() != 61
+                j == 0
+                    || Instruction(self.frames.last().unwrap().code[j - 1]).opcode() != op::TESTSET
             });
             let mut pf = self.pc();
             let mut pt = self.pc();
             if needs {
                 let fj = if e.k != K::Jump { self.jump()? } else { vec![] };
                 self.label();
-                pf = self.abc(13, reg, 0, 1)?;
+                pf = self.abc(op::LOADBOOL, reg, 0, 1)?;
                 self.label();
-                pt = self.abc(13, reg, 1, 0)?;
+                pt = self.abc(op::LOADBOOL, reg, 1, 0)?;
                 self.here(fj);
             }
             let end = self.label();
@@ -434,9 +438,9 @@ impl Engine {
     fn jump_condition(&mut self, e: &mut E, cond: bool) -> Result<Vec<usize>> {
         if e.k == K::Reloc {
             let i = Instruction(self.f().code[e.i]);
-            if i.opcode() == 54 {
+            if i.opcode() == op::NOT {
                 self.f().code.pop();
-                self.abc(1, i.b() as usize, 0, usize::from(!cond))?;
+                self.abc(op::TEST, i.b() as usize, 0, usize::from(!cond))?;
                 return self.jump();
             }
         }
@@ -446,7 +450,7 @@ impl Engine {
             self.discharge_reg(e, r)?;
         }
         self.free_exp(e)?;
-        self.abc(61, 255, e.i, usize::from(cond))?;
+        self.abc(op::TESTSET, 255, e.i, usize::from(cond))?;
         self.jump()
     }
     fn invert(&mut self, e: &E) -> Result<()> {
@@ -526,7 +530,7 @@ impl Engine {
                 }
                 Ok(e)
             }
-            Expr::Vararg => Ok(E::new(K::Vararg, self.abc(67, 0, 1, 0)?)),
+            Expr::Vararg => Ok(E::new(K::Vararg, self.abc(op::VARARG, 0, 1, 0)?)),
             Expr::Group(e) => {
                 let mut e = self.expr(e)?;
                 self.discharge(&mut e)?;
@@ -559,7 +563,7 @@ impl Engine {
                     let base = self.f().next;
                     self.reserve(2)?;
                     let k = self.rk(&mut key)?;
-                    self.abc(8, base, r, k)?;
+                    self.abc(op::SELF, base, r, k)?;
                     self.free_exp(&key)?;
                     f = E::new(K::Reg, base);
                 } else {
@@ -585,7 +589,7 @@ impl Engine {
                     }
                 }
                 let n = if open { 0 } else { self.f().next - base };
-                let pc = self.abc(30, base, n, 2)?;
+                let pc = self.abc(op::CALL, base, n, 2)?;
                 self.f().next = base + 1;
                 Ok(E::new(K::Call, pc))
             }
@@ -599,14 +603,14 @@ impl Engine {
                             self.any_reg(&mut e)?;
                             let r = self.rk(&mut e)?;
                             self.free_exp(&e)?;
-                            e = E::new(K::Reloc, self.abc(53, 0, r, 0)?);
+                            e = E::new(K::Reloc, self.abc(op::UNM, 0, r, 0)?);
                         }
                     }
                     "#" => {
                         self.any_reg(&mut e)?;
                         let r = self.rk(&mut e)?;
                         self.free_exp(&e)?;
-                        e = E::new(K::Reloc, self.abc(55, 0, r, 0)?);
+                        e = E::new(K::Reloc, self.abc(op::LEN, 0, r, 0)?);
                     }
                     "not" => {
                         self.discharge(&mut e)?;
@@ -621,7 +625,7 @@ impl Engine {
                                     self.discharge_reg(&mut e, r)?;
                                 }
                                 self.free_exp(&e)?;
-                                e.i = self.abc(54, 0, e.i, 0)?;
+                                e.i = self.abc(op::NOT, 0, e.i, 0)?;
                                 e.k = K::Reloc;
                             }
                         }
@@ -668,7 +672,8 @@ impl Engine {
                         } else {
                             self.discharge(&mut r)?;
                         }
-                        if r.k == K::Reloc && Instruction(self.f().code[r.i]).opcode() == 60 {
+                        if r.k == K::Reloc && Instruction(self.f().code[r.i]).opcode() == op::CONCAT
+                        {
                             self.free_exp(&l)?;
                             self.set_b(r.i, l.i)?;
                             Ok(r)
@@ -678,7 +683,7 @@ impl Engine {
                             let c = r.i;
                             self.free_exp(&r)?;
                             self.free_exp(&l)?;
-                            Ok(E::new(K::Reloc, self.abc(60, 0, b, c)?))
+                            Ok(E::new(K::Reloc, self.abc(op::CONCAT, 0, b, c)?))
                         }
                     }
                     "+" | "-" | "*" | "/" | "%" | "^" => {
@@ -711,12 +716,12 @@ impl Engine {
                             self.free_exp(&l)?;
                         }
                         let op = match op.as_str() {
-                            "+" => 40,
-                            "-" => 42,
-                            "*" => 44,
-                            "/" => 46,
-                            "%" => 48,
-                            _ => 50,
+                            "+" => op::ADD,
+                            "-" => op::SUB,
+                            "*" => op::MUL,
+                            "/" => op::DIV,
+                            "%" => op::MOD,
+                            _ => op::POW,
                         };
                         Ok(E::new(K::Reloc, self.abc(op, 0, b, c)?))
                     }
@@ -726,15 +731,15 @@ impl Engine {
                         self.free_exp(&r)?;
                         self.free_exp(&l)?;
                         let (opcode, mut cond) = match op.as_str() {
-                            "==" => (4, 1),
-                            "~=" => (4, 0),
-                            "<" => (56, 1),
-                            "<=" => (58, 1),
-                            ">" => (56, 0),
-                            ">=" => (58, 0),
+                            "==" => (op::EQ, 1),
+                            "~=" => (op::EQ, 0),
+                            "<" => (op::LT, 1),
+                            "<=" => (op::LE, 1),
+                            ">" => (op::LT, 0),
+                            ">=" => (op::LE, 0),
                             _ => return Err(Error::new("unknown comparison")),
                         };
-                        if cond == 0 && opcode != 4 {
+                        if cond == 0 && opcode != op::EQ {
                             std::mem::swap(&mut b, &mut c);
                             cond = 1;
                         }
@@ -747,7 +752,7 @@ impl Engine {
                 }
             }
             Expr::Table(fields) => {
-                let pc = self.abc(52, 0, 0, 0)?;
+                let pc = self.abc(op::NEWTABLE, 0, 0, 0)?;
                 let mut table = E::new(K::Reloc, pc);
                 self.next_reg(&mut table)?;
                 let base = table.i;
@@ -769,7 +774,7 @@ impl Engine {
                         let b = self.rk(&mut key)?;
                         let mut value = self.expr(value)?;
                         let c = self.rk(&mut value)?;
-                        self.abc(20, base, b, c)?;
+                        self.abc(op::SETTABLE, base, b, c)?;
                         self.f().next = next;
                         nh += 1;
                     } else {
@@ -800,10 +805,10 @@ impl Engine {
         let c = (nelems - 1) / 50 + 1;
         let b = n.unwrap_or(0);
         if c <= 511 {
-            self.abc(64, base, b, c)?;
+            self.abc(op::SETLIST, base, b, c)?;
         } else {
-            self.abc(64, base, b, 0)?;
-            self.abx(76, 0, c)?;
+            self.abc(op::SETLIST, base, b, 0)?;
+            self.abx(op::DATA, 0, c)?;
         }
         self.f().next = base + 1;
         Ok(())
@@ -827,14 +832,14 @@ impl Engine {
         let (proto, up) = self.finish()?;
         let index = self.f().children.len();
         self.f().children.push(proto);
-        let pc = self.abx(66, 0, index)?;
+        let pc = self.abx(op::CLOSURE, 0, index)?;
         for u in up {
-            self.abx(76, if u.local { 1 } else { 2 }, u.index)?;
+            self.abx(op::DATA, if u.local { 1 } else { 2 }, u.index)?;
         }
         Ok(E::new(K::Reloc, pc))
     }
     fn finish(&mut self) -> Result<(Prototype, Vec<Up>)> {
-        self.abc(9, 0, 1, 0)?;
+        self.abc(op::RETURN, 0, 1, 0)?;
         let f = self.frames.pop().unwrap();
         let mut name = f.name;
         if let Some(name) = &mut name {
@@ -869,7 +874,7 @@ impl Engine {
             .pop()
             .ok_or_else(|| Error::new("missing lexical scope"))?;
         if self.f().locals[scope.base..].iter().any(|l| l.captured) {
-            self.abc(65, scope.base, 0, 0)?;
+            self.abc(op::CLOSE, scope.base, 0, 0)?;
         }
         self.f().locals.truncate(scope.base);
         self.f().next = scope.base;
@@ -943,17 +948,17 @@ impl Engine {
             }
             K::Up => {
                 let reg = self.any_reg(value)?;
-                self.abc(39, reg, var.i, 0)?;
+                self.abc(op::SETUPVAL, reg, var.i, 0)?;
                 self.free_exp(value)?;
             }
             K::Global => {
                 let reg = self.any_reg(value)?;
-                self.abx(27, reg, var.i)?;
+                self.abx(op::SETGLOBAL, reg, var.i)?;
                 self.free_exp(value)?;
             }
             K::Index => {
                 let r = self.rk(value)?;
-                self.abc(20, var.i, var.a, r)?;
+                self.abc(op::SETTABLE, var.i, var.a, r)?;
                 self.free_exp(value)?;
             }
             _ => return Err(Error::new("invalid store target")),
@@ -977,7 +982,7 @@ impl Engine {
             .ok_or_else(|| Error::new("break outside loop"))?;
         let base = f.scopes[index].base;
         if f.locals[base..].iter().any(|l| l.captured) {
-            self.abc(65, base, 0, 0)?;
+            self.abc(op::CLOSE, base, 0, 0)?;
         }
         let list = self.jump()?;
         self.f().scopes[index].breaks.extend(list);
@@ -1052,7 +1057,7 @@ impl Engine {
                             }
                         }
                         if conflict {
-                            self.abc(7, next, var.i, 0)?;
+                            self.abc(op::MOVE, next, var.i, 0)?;
                             self.reserve(1)?;
                         }
                     }
@@ -1095,7 +1100,8 @@ impl Engine {
                         self.returns(&mut last, None)?;
                         if last.k == K::Call && values.len() == 1 {
                             let i = Instruction(self.f().code[last.i]);
-                            self.f().code[last.i] = (i.0 & 0x1ffffff) | (37 << 25);
+                            self.f().code[last.i] =
+                                (i.0 & 0x1ffffff) | (u32::from(op::TAILCALL) << 25);
                         }
                         first = self.active();
                         count = 0;
@@ -1109,7 +1115,7 @@ impl Engine {
                         count = values.len() + 1;
                     }
                 }
-                self.abc(9, first, count, 0)?;
+                self.abc(op::RETURN, first, count, 0)?;
             }
             Statement::Do(body) => self.scoped(body)?,
             Statement::Break => self.do_break()?,
@@ -1175,14 +1181,14 @@ impl Engine {
                 for hidden in [b"(for index)".as_slice(), b"(for limit)", b"(for step)"] {
                     self.declare(hidden)?;
                 }
-                let prep = self.abx(62, base, 65534)?;
+                let prep = self.abx(op::FORPREP, base, 65534)?;
                 self.enter_scope(false);
                 self.declare(name)?;
                 self.reserve(1)?;
                 self.scoped(body)?;
                 self.leave_scope()?;
                 self.here(vec![prep]);
-                let end = self.abx(63, base, 65534)?;
+                let end = self.abx(op::FORLOOP, base, 65534)?;
                 self.patch(vec![end], prep + 1)?;
                 self.leave_scope()?;
             }
@@ -1211,7 +1217,7 @@ impl Engine {
                 self.scoped(body)?;
                 self.leave_scope()?;
                 self.here(prep);
-                self.abc(14, base, 0, names.len())?;
+                self.abc(op::TFORLOOP, base, 0, names.len())?;
                 let back = self.jump()?;
                 self.patch(back, start)?;
                 self.leave_scope()?;
@@ -1256,13 +1262,13 @@ mod tests {
             frames: vec![F::new(0, true, None)],
             identity: "test.lua".into(),
         };
-        for op in [9, 26, 30, 64, 67] {
+        for op in [op::RETURN, op::LOADNIL, op::CALL, op::SETLIST, op::VARARG] {
             assert!(engine.abc(op, 0, 256, 0).is_err());
         }
-        assert!(engine.abc(40, 0, 256, 0).is_ok());
-        assert_eq!(Instruction(engine.f().code[0]).opcode(), 41);
-        assert!(engine.abx(25, 256, 0).is_err());
-        assert!(engine.abx(25, 0, 0x20000).is_err());
+        assert!(engine.abc(op::ADD, 0, 256, 0).is_ok());
+        assert_eq!(Instruction(engine.f().code[0]).opcode(), op::ADD_BK);
+        assert!(engine.abx(op::LOADK, 256, 0).is_err());
+        assert!(engine.abx(op::LOADK, 0, 0x20000).is_err());
         let before = engine.f().code.clone();
         assert!(engine.set_a(0, 256).is_err());
         assert!(engine.set_b(0, 256).is_err());
