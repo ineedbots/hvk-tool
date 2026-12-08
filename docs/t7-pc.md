@@ -14,6 +14,24 @@ type-name lengths and hashes are u32. Instructions and numbers remain 32 bits.
 The format byte distinguishes T7 PC from T6 PC64/PS4/PS5. `read` detects T7 PC;
 `read_for_target` rejects a T6 header when T7 PC is selected, and vice versa.
 
+## Expanded fastfile corpus
+
+The larger fastfile-organized export contains 8,149 compiled occurrences across
+18 fastfiles: 3,788 distinct chunks, including all 2,318 earlier inputs unchanged
+and 1,470 additional chunks. Each logical path has one distinct byte sequence.
+All headers match format 14 above. On this expanded corpus, all 3,788 pass codec,
+raw assembly, editable/checked assembly and analysis checks. Source recovery and
+native recompilation match every original byte for 3,745 chunks; 43 fail
+explicitly, including the earlier 10 and 33 newly exposed cases.
+
+The separate [fastfile corpus manifest and instructions](../tests/fixtures/t7-pc-fastfiles/README.md)
+preserve all occurrences and pin the 43 full failure diagnostics by input hash.
+Set `HVK_T7_PC_FASTFILES_ROOT` and `HVK_REQUIRE_T7_PC_FASTFILES=1` and run
+`cargo test --release --locked --test t7_fastfiles -- --show-output`.
+The original 2,318-input baseline remains unchanged; its counts below refer to
+that smaller corpus. This expansion changes verification data, not compiler or
+decompiler behavior.
+
 ## Current support
 
 `Target::T7Pc` and CLI `--target t7-pc` support binary read/write and lossless

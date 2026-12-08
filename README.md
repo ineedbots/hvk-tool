@@ -4,9 +4,10 @@ Native Rust CLI for T6 PC x86/x64, Xbox 360 (Xenon), PS3, Wii U, PS4 (Orbis), an
 
 [T7 PC format 14](docs/t7-pc.md) supports lossless raw and editable/checked
 assembly, native source compilation and byte-verified source recovery with
-`--target t7-pc`. All 2,318 supplied originals round-trip through assembly;
-2,308 also pass exact decompile/compile checks. The remaining 10 source-recovery
-cases fail explicitly and are tracked in a pinned backlog.
+`--target t7-pc`. All 3,788 distinct supplied originals round-trip through assembly;
+3,745 also pass exact decompile/compile checks. The remaining 43 source-recovery
+cases fail explicitly and are tracked in a pinned backlog. The expanded corpus
+pins 8,149 input occurrences across 18 fastfiles.
 
 Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
