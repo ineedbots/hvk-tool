@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f tools/Dockerfile.linux -t hvk-tool-linux-build:local .
-      - run: docker run --rm --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl
+      - run: docker run --rm --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl -- --show-output
   static-linux-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -35,5 +35,5 @@ jobs:
       - run: python --version
       - run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: cargo test --release --locked --target aarch64-unknown-linux-musl
+      - run: cargo test --release --locked --target aarch64-unknown-linux-musl -- --show-output
       - run: cargo build --release --locked --target aarch64-unknown-linux-musl
