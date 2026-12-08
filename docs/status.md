@@ -95,9 +95,10 @@ syntax and broader VM semantic validation remain follow-up improvements.
 The T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped profiles are supported; see
 [PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md).
 [T7 PC format 14](t7-pc.md) additionally supports native compilation and verified
-source recovery, with 3,745/3,788 distinct supplied files matching and 43 explicit
-recovery failures tracked separately. The expanded manifest pins all 8,149 input
-occurrences across 18 fastfiles; every distinct chunk passes structural roundtrips. Structures, other games, other console profiles
+source recovery, with all 3,788 distinct supplied files matching every original
+byte after decompile/compile. The expanded manifest pins all 8,149 input
+occurrences across 18 fastfiles; every distinct chunk also passes structural
+roundtrips, and no source failures are accepted by the corpus tests. Structures, other games, other console profiles
 and non-stripped debug/profiling output are not implemented. Logical chunk identities currently require ASCII and an explicit
 --chunk-path; the tool does not infer unique paths from hashes. Exactness
 depends on using the correct original logical path.

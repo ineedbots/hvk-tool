@@ -15,15 +15,13 @@ cargo test --release --locked --test t7_fastfiles -- --show-output
 
 The test checks every occurrence's original hash, then verifies each distinct
 chunk's independently calculated main hash, binary codec, raw assembly,
-editable/checked assembly and semantic analysis. It requires 3,745 exact source
-roundtrips and 43 explicit source failures pinned by hash and full diagnostic in
-`source-unsupported.tsv`. Successful recovery is compiled again and compared
-against every original byte. Unexpected failures or newly successful backlog
-entries fail the test and require investigation and an intentional baseline update.
+editable/checked assembly and semantic analysis. It requires all 3,788 distinct
+chunks to decompile and recompile to every original byte. There is no accepted
+failure list or approximate-source path. All 43 failures from the initial
+expanded-corpus baseline have been resolved; their original input hashes remain
+unchanged in the manifest.
 
-The 43 failures include all 10 from the earlier corpus and 33 newly exposed
-cases. These are source-recovery limitations; all 3,788 structural roundtrips
-pass. Results establish parity for this corpus, not exhaustive compiler coverage.
+This establishes parity for this corpus, not exhaustive compiler coverage.
 
 The public manifest integrity test runs without proprietary inputs and confirms
 counts, duplicate consistency, logical path mapping and inclusion of the original

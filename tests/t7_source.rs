@@ -7,7 +7,7 @@ use hvk_tool::{
     decompiler, hash,
 };
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 fn compile(source: &str) -> bytecode::Chunk {
     codegen::compile_for_target(source.as_bytes(), "test.lua", false, Target::T7Pc).unwrap()
@@ -301,7 +301,7 @@ fn t7_closures_support_more_than_sixty_upvalues() {
 }
 
 #[test]
-fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
+fn shipping_source_recovery_matches_originals() {
     let Some(root) = std::env::var_os("HVK_T7_PC_ROOT") else {
         assert!(
             std::env::var_os("HVK_REQUIRE_T7_PC").is_none(),
@@ -316,11 +316,7 @@ fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
             .filter(|l| !l.starts_with('#') && !l.is_empty())
             .map(|l| l.split_once('\t').unwrap())
     };
-    let mut backlog: BTreeMap<_, _> =
-        rows(include_str!("fixtures/t7-pc/source-unsupported.tsv")).collect();
-    assert_eq!(backlog.len(), 10);
     let mut exact = 0;
-    let mut unsupported = 0;
     for (digest, relative) in rows(include_str!("fixtures/t7-pc/manifest.tsv")) {
         let bytes = fs::read(root.join(relative)).unwrap();
         assert_eq!(
@@ -330,29 +326,79 @@ fn shipping_source_recovery_matches_originals_or_pinned_backlog() {
         );
         let original = bytecode::read_for_target(&bytes, Target::T7Pc).unwrap();
         let logical = relative.strip_suffix('c').unwrap();
-        match (
-            decompiler::decompile(&original, logical),
-            backlog.remove(relative),
-        ) {
-            (Ok(source), None) => {
-                let rebuilt =
-                    codegen::compile_for_target(source.as_bytes(), logical, false, Target::T7Pc)
-                        .unwrap();
-                assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
-                exact += 1;
-            }
-            (Err(error), Some(expected)) => {
-                assert!(error.message.contains(expected), "{relative}: {error}");
-                unsupported += 1;
-            }
-            (result, expected) => panic!(
-                "unexpected recovery result for {relative}: {result:?}; backlog: {expected:?}"
-            ),
+        let source = decompiler::decompile(&original, logical)
+            .unwrap_or_else(|error| panic!("{relative}: {error}"));
+        let rebuilt =
+            codegen::compile_for_target(source.as_bytes(), logical, false, Target::T7Pc).unwrap();
+        assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
+        exact += 1;
+    }
+    assert_eq!(exact, 2318);
+    println!("T7 source: {exact}/2318 complete byte matches; no source failures accepted");
+}
+
+#[test]
+fn loop_break_conditions_keep_reused_locals() {
+    for source in [
+        "return function(n) for i=1,n do local v=f(i) if not v or v<Limit then break end g(v) end end",
+        "return function(n) for i=1,n do local v=f(i) if not v then break end if v<Limit then break end g(v) end end",
+    ] {
+        for target in [Target::Pc, Target::T7Pc] {
+            let chunk =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            decompiler::decompile(&chunk, "test.lua").unwrap_or_else(|e| panic!("{source}: {e}"));
         }
     }
-    assert!(backlog.is_empty());
-    assert_eq!((exact, unsupported), (2308, 10));
-    println!(
-        "T7 source: {exact}/2318 complete byte matches; {unsupported} pinned explicit failures"
-    );
+}
+
+#[test]
+fn nested_boolean_results_keep_their_materialization_boundary() {
+    for source in [
+        "return function() return outer() and not (not a() or not b() or c()) end",
+        "return function() return outer() and (a() and b() and not c()) end",
+        "return function() return outer() or (a() and b() and not c()) end",
+        "return function() return outer() and (a() and not b()) end",
+    ] {
+        for target in [Target::Pc, Target::T7Pc] {
+            let c =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            decompiler::decompile(&c, "test.lua").unwrap_or_else(|e| panic!("{source}: {e}"));
+        }
+    }
+}
+
+#[test]
+fn discarded_short_circuit_initializers_do_not_declare_scratch_locals() {
+    let source = "return function(o) local x=0, not P.enabled and get(o:read()) o.list:find({value=x},nil,false,nil) end";
+    for target in [Target::Pc, Target::T7Pc] {
+        let c = codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+        decompiler::decompile(&c, "test.lua").unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+#[test]
+fn recovered_local_lifetimes_and_condition_boundaries_are_exact() {
+    for source in [
+        "return function(o,x) local id=o.id if f(x)==id then return id end end",
+        "return function() local t=f() value=g()+t end",
+        "return function(a,b,x,y,z,w) local t={x,y,z,w} local old=t[a] t[a]=t[b] t[b]=old return unpack(t) end",
+        "return function() do local a=f() local b=g() local c=h() if a then f(b,c) end end local t={} for k,v in pairs(xs) do t[k]=v end return t end",
+        "return function(x,y,z) local a=f() if x then local b=g() local c=h(b) local d=k() if c<d then l(x,m(c)) return end end for i=1,10 do p(i) end end",
+        "return function(x,k,z) if f() and (x~=k or g()==z) then else h() end end",
+        "return function(xs,limit,cutoff) local index=1 for k,v in pairs(xs) do if limit<k or v.p>cutoff then break else index=k end end return index end",
+        "return function(x,y,b) local a=x==y a=b and a return a end",
+        "return function(x) local a=true if f() then a=not E.flag and g(x or E.x) end return a end",
+        "return function(x,y,z,w,q,k,v) local b=(x==y and q) or (z==w and q) if b then b=k~=v end return b end",
+        "return function(x,y,z) local b=f()>1 or D.flag()==true if b and x<=y or y<=x and z<=y then return x end return 0 end",
+        "return function(o) local flag=G.methods.check() o.value=flag and (o.value or false) end",
+        "return function() if f() or 0<(g() or 0) then h() else k() end end",
+        "return function() return a() and b() and not (c() or not d()) end",
+        "repeat break until true repeat break until true repeat break until true",
+    ] {
+        for target in [Target::Pc, Target::T7Pc] {
+            let c =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            decompiler::decompile(&c, "test.lua").unwrap_or_else(|e| panic!("{source}: {e}"));
+        }
+    }
 }

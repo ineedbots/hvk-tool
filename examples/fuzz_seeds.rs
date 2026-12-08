@@ -13,6 +13,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let sources = [
         "return 42",
+        "repeat break until true repeat break until true repeat break until true",
+        "return function(n) for i=1,n do local v=f(i) if not v or v<Limit then break end g(v) end end",
+        "return function() return outer() and not (not a() or not b() or c()) end",
+        "return function(o) local x=0, not P.enabled and get(o:read()) o.list:find({value=x},nil,false,nil) end",
+        "return function(xs,limit,cutoff) local index=1 for k,v in pairs(xs) do if limit<k or v.p>cutoff then break else index=k end end return index end",
+        "return function(x,y,b) local a=x==y a=b and a return a end",
+        "return function(x) local a=true if f() then a=not E.flag and g(x or E.x) end return a end",
+        "return function(o) local flag=G.methods.check() o.value=flag and (o.value or false) end",
+        "return function() if f() or 0<(g() or 0) then h() else k() end end",
+        "return function() return a() and b() and not (c() or not d()) end",
         "local t={1,x=2}; return t",
         "local x=1; return function() return x end",
         "local x=0; for i=1,10 do if i%2==0 then x=x+i end end return x",

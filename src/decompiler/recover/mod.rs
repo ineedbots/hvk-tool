@@ -219,6 +219,9 @@ struct RecoveryState {
 
 #[derive(Clone)]
 struct ConditionNode {
+    // A jump to LOADBOOL labels produces a Boolean, whereas a jump to the
+    // value join preserves the tested operand (including nil or false).
+    materialized: bool,
     start: usize,
     fall: usize,
     jump: usize,

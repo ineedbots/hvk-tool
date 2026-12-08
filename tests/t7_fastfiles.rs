@@ -35,16 +35,6 @@ fn expanded_manifest_preserves_duplicates_and_previous_inputs() {
     }
     assert_eq!(unique.len(), 3788);
     assert_eq!(logical_paths.len(), 3788);
-    let backlog: Vec<_> = include_str!("fixtures/t7-pc-fastfiles/source-unsupported.tsv")
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| line.split_once('\t').unwrap())
-        .collect();
-    assert_eq!(backlog.len(), 43);
-    for (hash, diagnostic) in backlog {
-        assert!(unique.contains_key(hash));
-        assert!(!diagnostic.is_empty());
-    }
     for line in include_str!("fixtures/t7-pc/manifest.tsv").lines() {
         if line.starts_with('#') || line.is_empty() {
             continue;
@@ -65,14 +55,8 @@ fn expanded_shipping_roundtrips() {
         return;
     };
     let root = PathBuf::from(root);
-    let backlog: BTreeMap<_, _> = include_str!("fixtures/t7-pc-fastfiles/source-unsupported.tsv")
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| line.split_once('\t').unwrap())
-        .collect();
     let mut seen = BTreeMap::new();
     let mut exact = 0;
-    let mut unsupported = 0;
     for (hash, relative, logical) in entries() {
         let bytes = fs::read(root.join(relative)).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(&bytes)), hash, "{relative}");
@@ -94,31 +78,17 @@ fn expanded_shipping_roundtrips() {
         let restored = assembly::assemble_checked(&editable).unwrap();
         assert_eq!(bytecode::write(&restored).unwrap(), bytes, "{relative}");
         decompiler::analyze(&chunk).unwrap();
-        match (decompiler::decompile(&chunk, logical), backlog.get(hash)) {
-            (Ok(source), None) => {
-                let rebuilt = codegen::compile_for_target(
-                    source.as_bytes(),
-                    logical,
-                    false,
-                    bytecode::Target::T7Pc,
-                )
+        let source = decompiler::decompile(&chunk, logical)
+            .unwrap_or_else(|error| panic!("{relative}: {error}"));
+        let rebuilt =
+            codegen::compile_for_target(source.as_bytes(), logical, false, bytecode::Target::T7Pc)
                 .unwrap();
-                assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
-                exact += 1;
-            }
-            (Err(error), Some(expected)) => {
-                assert_eq!(error.to_string(), *expected, "{relative}");
-                unsupported += 1;
-            }
-            (result, expected) => {
-                panic!("{relative}: unexpected {result:?}; expected {expected:?}")
-            }
-        }
+        assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
+        exact += 1;
     }
     assert_eq!(seen.len(), 3788);
-    assert_eq!(unsupported, backlog.len());
-    assert_eq!(exact + unsupported, 3788);
+    assert_eq!(exact, 3788);
     println!(
-        "T7 fastfiles: 8149 hashes verified, 3788 unique structural roundtrips, {exact} exact source roundtrips, {unsupported} pinned source failures"
+        "T7 fastfiles: 8149 hashes verified, 3788 unique structural roundtrips, {exact} exact source roundtrips; no source failures accepted"
     );
 }

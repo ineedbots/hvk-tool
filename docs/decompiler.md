@@ -13,8 +13,9 @@ or mismatches fail before writing output. No C# engine is invoked at runtime.
 [T7 PC](t7-pc.md) now supports target-aware semantic decoding and bounded
 control-flow/register-use analysis, including bitwise RK/BK variants and inline
 DATA payload validation. Native T7 recovery and recompilation match every byte
-for 2,308 of the 2,318 supplied originals. The remaining 10 files fail explicitly;
-see the [pinned recovery backlog](../tests/fixtures/t7-pc/source-unsupported.tsv).
+for all 3,788 distinct supplied originals across 18 fastfiles, including the
+original 2,318-input corpus. The [expanded corpus](../tests/fixtures/t7-pc-fastfiles/README.md)
+pins all 8,149 occurrences and accepts no source-recovery failures.
 
 Recovery lives under `src/decompiler/recover/`: the parent module owns shared
 state and entry points, with focused modules for blocks/conditionals, loops,

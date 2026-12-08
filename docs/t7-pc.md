@@ -21,16 +21,16 @@ The larger fastfile-organized export contains 8,149 compiled occurrences across
 and 1,470 additional chunks. Each logical path has one distinct byte sequence.
 All headers match format 14 above. On this expanded corpus, all 3,788 pass codec,
 raw assembly, editable/checked assembly and analysis checks. Source recovery and
-native recompilation match every original byte for 3,745 chunks; 43 fail
-explicitly, including the earlier 10 and 33 newly exposed cases.
+native recompilation match every original byte for all 3,788 chunks. All 43
+failures from the initial expanded baseline have been resolved.
 
 The separate [fastfile corpus manifest and instructions](../tests/fixtures/t7-pc-fastfiles/README.md)
-preserve all occurrences and pin the 43 full failure diagnostics by input hash.
+preserve all occurrences and require exact recovery without a failure allowlist.
 Set `HVK_T7_PC_FASTFILES_ROOT` and `HVK_REQUIRE_T7_PC_FASTFILES=1` and run
 `cargo test --release --locked --test t7_fastfiles -- --show-output`.
-The original 2,318-input baseline remains unchanged; its counts below refer to
-that smaller corpus. This expansion changes verification data, not compiler or
-decompiler behavior.
+The original 2,318-input manifest remains unchanged and its source tests now
+also require 100% exact matches. The counts in the earlier milestone validation
+below describe those historical runs.
 
 ## Current support
 
@@ -51,13 +51,10 @@ hvk-tool --target t7-pc decompile compiled.luac --chunk-path ui/example.lua -o r
 
 T7 source compilation includes `<<`, `>>`, `&` and `|`, target-specific function
 hashes and physical opcode emission. Recovery recompiles and compares the
-complete original bytes before returning Lua. It succeeds on 2,308 of the 2,318
-supplied shipping files; the remaining 10 return explicit errors. Their paths
-and failure categories are pinned in
-[`source-unsupported.tsv`](../tests/fixtures/t7-pc/source-unsupported.tsv).
-These are control-flow/register recovery cases and parity mismatches, not
-permission to emit approximate source. This milestone establishes corpus
-parity for recovered inputs, not exhaustive canonical compiler equivalence.
+complete original bytes before returning Lua. All 3,788 distinct supplied
+shipping chunks pass this check, including all 2,318 from the original corpus.
+This establishes supplied-corpus parity, not exhaustive canonical compiler
+equivalence. Unknown inputs can still fail explicitly before emitting source.
 Raw assembly preserves physical bits even for unsupported or malformed code;
 editable output and `--check` require supported operand references, register
 spans, payload ownership and valid execution edges. Unknown instructions remain
@@ -186,10 +183,10 @@ masked shifts, nested captures, name aliases and T6 rejection of T7 syntax.
 All 2,318 originals pass semantic analysis and exact binary, raw assembly and
 editable/checked assembly round-trips. This proves
 assembly preservation of the supplied files. Source parity is separately
-asserted for the 2,308 successful source reconstructions.
+asserted for all 3,788 distinct supplied source reconstructions.
 Local investigation and verification outputs are ignored under `artifacts/t7/`.
 
-The source milestone passed the full release suite on Windows x64 and static
+The earlier 2,308-match source milestone passed the full release suite on Windows x64 and static
 Linux x64, with all seven T6 private corpora (6,892 inputs), 144 C goldens,
 309 stress cases, scoreboard and the T7 collection required. Each run passed
 33 test-suite summaries. T7 checks require all 2,318 assembly matches and
@@ -247,7 +244,7 @@ No game executable, DLL or C/C# reference runs in the tool.
 The beta/compiler and shipping/VM inspection informs implementation; the beta
 PS4 build is not an executable canonical PC compiler oracle. New public cases
 assert independently transcribed instruction words and numeric outcomes. The
-2,308 full original-byte matches provide a distinct shipping corpus gate.
+3,788 full original-byte matches provide a distinct shipping corpus gate.
 Reciprocal tests on native-generated inputs alone do not establish parity.
 
 ## Recovery improvements
@@ -283,17 +280,50 @@ each within one million work units; T6 keeps its existing search algorithm.
 
 These changes raise the complete source corpus result from 2,286 to 2,308
 matches. All 22 newly supported inputs remain pinned by their original hashes.
-The ten remaining failures are still explicit, with their current diagnostic
-categories recorded in the backlog.
+The subsequent complete-corpus recovery work below resolves the ten failures
+left at that milestone and all 33 newly exposed fastfile cases.
+
+## Complete supplied-corpus source recovery
+
+All 43 failures from the expanded baseline are resolved. The recovery changes
+preserve Boolean-valued versus operand-preserving jump edges; nested defaults
+and call arguments; single-use and reassigned local identities; discarded
+initializer values; equality/arithmetic evaluation order; table-swap locals;
+implicit scope ends; compound loop breaks with else bodies; and constant
+interning order across short-circuit expressions and field assignments.
+
+Public reduced source cases cover these shapes for both T6 PC and T7 PC.
+Original expected bytes and manifest hashes are unchanged. Both private corpus
+tests now require exact source recovery for every input; the two failure
+allowlists were deleted. Recovery still performs the full native compile and
+byte comparison before returning any source. No fallback or bytecode cache was
+added, and the existing work, depth and input-size limits remain in effect.
+
+The complete release suites passed on Windows x64 and static Linux x64, each
+with 34 successful test-suite summaries and zero failures. All seven T6 private
+corpora (6,892 chunks), 144 C goldens, 309 stress cases and scoreboard were
+required. Both T7 roots were required: all 8,149 occurrence hashes and 3,788
+exact structural/source roundtrips, plus the original 2,318-input subset.
+Logs are `all-exact-windows-full.log` and `all-exact-linux-full.log` under the
+ignored `artifacts/t7/` directory.
+
+ARM64 public checks passed under Cortex-A53 emulation, including a final rerun
+of source recovery and manifest checks (`all-exact-arm64.log`,
+`all-exact-final-arm64-source.log`); private corpora explicitly skip there.
+Workspace all-targets Clippy and rustdoc with warnings denied, formatting and
+diff checks passed (`all-exact-clippy.log`, `all-exact-rustdoc.log`).
+AddressSanitizer campaigns with public seeds completed 62,258 bytecode, 41,030
+assembly and 12,894 source executions without failures
+(`all-exact-final-fuzz-*.log`). A final source campaign after the repeat/break
+guard fix completed another 6,170 executions without failures
+(`all-exact-guard-fuzz-source.log`). These checks supplement the corpus proof;
+they do not establish exhaustive canonical compiler coverage.
 
 ## Remaining implementation
 
-1. Resolve the ten pinned failures: three condition-graph cases, four
-   register/call/Boolean recovery cases and three complete-byte mismatches.
-   Reduce each shape to public input and retain the complete-byte gate.
-2. Validate canonical T7 compiler behavior beyond the shipping corpus, including
-   arithmetic folding boundaries, literals, long names, capture limits and
-   optimizer choices. The T6-oriented DLL does not establish T7 compiler parity.
-3. Extend only from evidence for unsupported structures/intrinsics, debug data,
+1. Validate canonical T7 compiler behavior beyond the supplied shipping corpus,
+   including arithmetic folding boundaries, literals, long names, capture limits
+   and optimizer choices. The T6-oriented DLL does not establish T7 compiler parity.
+2. Extend only from evidence for unsupported structures/intrinsics, debug data,
    runtime-patched cache forms or additional platforms. Raw preservation already
    handles unnamed instructions; semantic support must remain explicit.

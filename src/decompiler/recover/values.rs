@@ -420,7 +420,18 @@ impl Engine<'_, '_> {
         // addresses before the RHS. Earlier pending computations on the right
         // of that order must remain declarations rather than being moved.
         let order: Vec<u16> = match i.op {
-            Op::GetTable => vec![i.b, i.c],
+            Op::GetTable
+            | Op::Eq
+            | Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Div
+            | Op::Mod
+            | Op::Pow
+            | Op::ShiftLeft
+            | Op::ShiftRight
+            | Op::BitwiseAnd
+            | Op::BitwiseOr => vec![i.b, i.c],
             Op::SetTable => vec![i.a, i.b, i.c],
             Op::SetField => vec![i.a, i.c],
             _ => vec![],
@@ -486,8 +497,15 @@ impl Engine<'_, '_> {
                 Op::SetGlobal | Op::SetUpvalue | Op::SetField | Op::SetTable
             ) || (i.op == Op::Call && i.c == 1)
                 || dest.is_some_and(|d| usize::from(d) < self.locals.len()));
-        let first = if statement_end {
-            self.first_write(self.analysis.next(pc))?
+        let next = self.analysis.next(pc);
+        let first = if statement_end
+            && !self
+                .analysis
+                .code
+                .get(next)
+                .is_some_and(|i| matches!(i.op, Op::Return | Op::TailCall))
+        {
+            self.first_write(next)?
         } else {
             None
         };
@@ -515,10 +533,16 @@ impl Engine<'_, '_> {
                 Op::SetTable => r != i.a && (r == i.b || r == i.c) && constant,
                 Op::GetTable | Op::SelfOp => r == i.c && constant,
                 Op::Unm => matches!(p.expression, Expr::Number(_)),
-                Op::Not => constant || matches!(p.expression, Expr::Unary(Unary::Not, _)),
+                Op::Not => {
+                    constant
+                        || (!self.value_mode && matches!(p.expression, Expr::Unary(Unary::Not, _)))
+                }
                 Op::Test => {
                     !self.value_mode
                         && (constant
+                            || (pc > 0
+                                && self.analysis.code[pc - 1].op == Op::LoadBool
+                                && self.analysis.code[pc - 1].a == r)
                             || matches!(
                                 p.expression,
                                 Expr::Binary(
