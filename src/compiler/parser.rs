@@ -63,6 +63,14 @@ pub fn parse_for_target(
     integer_literals: bool,
     target: crate::bytecode::Target,
 ) -> Result<Block> {
+    crate::stack::run(|| parse_inner(source, integer_literals, target))
+}
+
+fn parse_inner(
+    source: &[u8],
+    integer_literals: bool,
+    target: crate::bytecode::Target,
+) -> Result<Block> {
     if source.len() > crate::bytecode::MAX_BYTES {
         return Err(Error::new("source size limit exceeded"));
     }

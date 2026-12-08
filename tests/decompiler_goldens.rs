@@ -8,7 +8,7 @@ fn every_pinned_c_golden_recovers_and_recompiles_exactly() {
             std::env::var_os("HVK_REQUIRE_DECOMPILER_GOLDENS").is_none(),
             "HVK_REQUIRE_DECOMPILER_GOLDENS requires HVK_GOLDEN_DIR"
         );
-        eprintln!("set HVK_GOLDEN_DIR to the 144 C golden fixtures");
+        eprintln!("SKIP: set HVK_GOLDEN_DIR to the 144 C golden fixtures");
         return;
     };
     let root = std::path::PathBuf::from(root);

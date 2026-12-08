@@ -64,6 +64,7 @@ fn supplied_wiiu_corpus_is_lossless_and_recovers_exactly() {
             std::env::var_os("HVK_REQUIRE_WIIU").is_none(),
             "HVK_REQUIRE_WIIU requires HVK_WIIU_ROOT"
         );
+        eprintln!("SKIP: HVK_WIIU_ROOT is unset; private corpus checks were not run");
         return;
     };
     let root = std::path::PathBuf::from(root);

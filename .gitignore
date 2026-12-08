@@ -2,6 +2,10 @@
 /.references/
 /artifacts/
 /tools/__pycache__/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/
 # Game assets are local test inputs, not licensed with this project.
 /tests/fixtures/scoreboard/*.lua
 /tests/fixtures/scoreboard/*.luac

@@ -35,6 +35,7 @@ fn annotations_do_not_require_valid_vm_references() {
 #[test]
 fn external_dump_disassembly_roundtrip() {
     let Some(root) = std::env::var_os("HVK_DUMP_ROOT") else {
+        eprintln!("SKIP: HVK_DUMP_ROOT is unset; optional reference checks were not run");
         return;
     };
     let mut dirs = vec![std::path::PathBuf::from(root)];

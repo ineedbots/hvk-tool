@@ -103,8 +103,9 @@ Source/binary size is bounded to 64 MiB, token/model budgets to 1,000,000,
 syntax/expression-tree depth to 128, local variables to 200, registers below
 250 and upvalues to 60. Some resource limits intentionally reject exceptionally
 deep sources sooner than the reference. Scope errors do not yet have full
-source-span diagnostics. Broader fuzzing and a larger real-game corpus remain
-valuable release-hardening work.
+source-span diagnostics. [Stack subprocess tests and coverage-guided fuzzing](fuzzing.md)
+exercise depth boundaries and malformed inputs; recurring campaigns and a larger
+real-game corpus remain valuable release-hardening work.
 
 ## Provenance
 

@@ -197,6 +197,15 @@ pub fn compile_for_target(
     integer_literals: bool,
     target: crate::bytecode::Target,
 ) -> Result<Chunk> {
+    crate::stack::run(|| compile_inner(source, chunk_path, integer_literals, target))
+}
+
+fn compile_inner(
+    source: &[u8],
+    chunk_path: &str,
+    integer_literals: bool,
+    target: crate::bytecode::Target,
+) -> Result<Chunk> {
     let identity = hash::source_identity(chunk_path)?;
     let tree = parser::parse_for_target(source, integer_literals, target)?;
     scope::analyze(&tree)?;

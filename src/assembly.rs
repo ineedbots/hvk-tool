@@ -55,6 +55,10 @@ pub fn disassemble_editable(chunk: &Chunk) -> Result<String> {
 }
 
 fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
+    crate::stack::run(|| disassemble_inner(chunk, editable))
+}
+
+fn disassemble_inner(chunk: &Chunk, editable: bool) -> Result<String> {
     bytecode::write(chunk)?;
     if editable {
         crate::assembly_operands::validate(&chunk.main, "main")?;
@@ -414,6 +418,10 @@ impl<'a> Parser<'a> {
 /// Rejects invalid directives, operand encodings, labels and resource limits.
 /// Use [`assemble_checked`] to additionally validate instruction references.
 pub fn assemble(text: &str) -> Result<Chunk> {
+    crate::stack::run(|| assemble_inner(text))
+}
+
+fn assemble_inner(text: &str) -> Result<Chunk> {
     if text.len() > MAX_BYTES {
         return Err(Error::new("assembly exceeds 64 MiB limit"));
     }
@@ -475,7 +483,9 @@ pub fn assemble(text: &str) -> Result<Chunk> {
 /// Check known operand references, register spans, jump targets and captures.
 /// Raw lossless assembly remains available through `assemble`.
 pub fn assemble_checked(text: &str) -> Result<Chunk> {
-    let chunk = assemble(text)?;
-    crate::assembly_operands::validate(&chunk.main, "main")?;
-    Ok(chunk)
+    crate::stack::run(|| {
+        let chunk = assemble(text)?;
+        crate::assembly_operands::validate(&chunk.main, "main")?;
+        Ok(chunk)
+    })
 }

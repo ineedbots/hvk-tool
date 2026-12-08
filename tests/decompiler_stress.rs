@@ -8,7 +8,7 @@ fn generated_sources_match_independent_compilers_and_decompile_exactly() {
             std::env::var_os("HVK_REQUIRE_DECOMPILER_STRESS").is_none(),
             "HVK_REQUIRE_DECOMPILER_STRESS requires HVK_DECOMPILER_STRESS_ROOT"
         );
-        eprintln!("set HVK_DECOMPILER_STRESS_ROOT to the generated stress sources");
+        eprintln!("SKIP: set HVK_DECOMPILER_STRESS_ROOT to the generated stress sources");
         return;
     };
     let root = std::path::PathBuf::from(root);

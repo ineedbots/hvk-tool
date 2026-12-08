@@ -144,6 +144,7 @@ fn scoreboard_native_compilation() {
             std::env::var_os("HVK_REQUIRE_SCOREBOARD").is_none(),
             "required source missing"
         );
+        eprintln!("SKIP: private scoreboard.lua is absent");
         return;
     };
     let expected_bytes = fs::read(dir.join("scoreboard_target.luac")).unwrap();
@@ -254,6 +255,7 @@ fn c_error_corpus() {
 #[test]
 fn portable_c_golden_files() {
     let Some(dir) = std::env::var_os("HVK_GOLDEN_DIR") else {
+        eprintln!("SKIP: HVK_GOLDEN_DIR is unset; optional reference checks were not run");
         return;
     };
     let dir = PathBuf::from(dir);
