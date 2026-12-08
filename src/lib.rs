@@ -4,8 +4,9 @@
 //! controls byte order and size fields independently of the host architecture.
 //! Binary I/O preserves serialized bits; decompilation returns source only after
 //! a complete native recompilation matches the input bytes.
-//! T7 PC format 14 supports binary I/O, raw/editable/checked assembly and semantic
-//! analysis; source compilation and recovery are not implemented.
+//! T7 PC format 14 also supports native compilation, verified source recovery,
+//! raw/editable/checked assembly and semantic analysis. Some T7 recovery shapes
+//! remain unsupported; decompilation never emits source that fails byte parity.
 //!
 //! # Example
 //!

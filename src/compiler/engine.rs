@@ -6,7 +6,7 @@ use super::{
 use crate::{
     Error, Result,
     bytecode::{
-        Constant, Prototype,
+        Constant, Prototype, Target,
         opcode::{self as op, Instruction},
     },
     hash,
@@ -113,12 +113,44 @@ impl F {
 pub(super) struct Engine {
     frames: Vec<F>,
     identity: String,
+    target: Target,
 }
+
+// Private compiler IR opcodes, above the complete T6 physical table. They are
+// lowered to T7 physical values only after the shared specialization pass.
+const SHIFT_LEFT: u8 = 100;
+const SHIFT_RIGHT: u8 = 102;
+const BITWISE_AND: u8 = 104;
+const BITWISE_OR: u8 = 106;
+
+// Match x64 CVTTSS2SI, including its integer-indefinite result on overflow/NaN.
+// Rust's float-to-int cast saturates, so it cannot express those cases alone.
+fn bitwise_integer(n: f32) -> i32 {
+    if !(-2147483648.0..2147483648.0).contains(&n) {
+        i32::MIN
+    } else {
+        n as i32
+    }
+}
+
+fn fold_bitwise(operator: &str, a: f32, b: f32) -> Option<f32> {
+    let a = bitwise_integer(a);
+    let b = bitwise_integer(b);
+    Some(match operator {
+        "<<" => a.wrapping_shl(b as u32),
+        ">>" => a.wrapping_shr(b as u32),
+        "&" => a & b,
+        "|" => a | b,
+        _ => return None,
+    } as f32)
+}
+
 impl Engine {
-    pub fn main(body: &Block, identity: String) -> Result<Prototype> {
+    pub fn main(body: &Block, identity: String, target: Target) -> Result<Prototype> {
         let mut s = Self {
             frames: vec![F::new(0, true, Some("(main chunk)".into()))],
             identity,
+            target,
         };
         s.block(body)?;
         s.finish().map(|(p, _)| p)
@@ -210,6 +242,7 @@ impl Engine {
             || b > 511
             || c > 511
             || (b > 255
+                && !(SHIFT_LEFT..=BITWISE_OR + 1).contains(&op)
                 && !matches!(
                     crate::assembly_operands::role(op, 1),
                     crate::assembly_operands::Role::Rk
@@ -646,7 +679,7 @@ impl Engine {
                     ".." => {
                         self.next_reg(&mut l)?;
                     }
-                    "+" | "-" | "*" | "/" | "%" | "^" => {
+                    "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
                         if l.k != K::Num || l.jumps() {
                             self.rk(&mut l)?;
                         }
@@ -686,7 +719,7 @@ impl Engine {
                             Ok(E::new(K::Reloc, self.abc(op::CONCAT, 0, b, c)?))
                         }
                     }
-                    "+" | "-" | "*" | "/" | "%" | "^" => {
+                    "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
                         if l.k == K::Num && r.k == K::Num && !l.jumps() && !r.jumps() {
                             let a = f32::from_bits(l.n);
                             let b = f32::from_bits(r.n);
@@ -700,7 +733,7 @@ impl Engine {
                                         as f32,
                                 ),
                                 "^" => Some(f64::from(a).powf(f64::from(b)) as f32),
-                                _ => None,
+                                _ => fold_bitwise(op, a, b),
                             };
                             if let Some(n) = n.filter(|v| !v.is_nan()) {
                                 return Ok(E::num(n.to_bits()));
@@ -721,6 +754,10 @@ impl Engine {
                             "*" => op::MUL,
                             "/" => op::DIV,
                             "%" => op::MOD,
+                            "<<" => SHIFT_LEFT,
+                            ">>" => SHIFT_RIGHT,
+                            "&" => BITWISE_AND,
+                            "|" => BITWISE_OR,
                             _ => op::POW,
                         };
                         Ok(E::new(K::Reloc, self.abc(op, 0, b, c)?))
@@ -845,7 +882,7 @@ impl Engine {
         if let Some(name) = &mut name {
             name.truncate(511);
         }
-        let hash = hash::function_hash(&self.identity, name.as_deref());
+        let hash = hash::function_hash_for_target(&self.identity, name.as_deref(), self.target);
         let p = Prototype {
             upvalues: f.up.len() as u32,
             parameters: f.params as u32,
@@ -1261,6 +1298,7 @@ mod tests {
         let mut engine = Engine {
             frames: vec![F::new(0, true, None)],
             identity: "test.lua".into(),
+            target: Target::Pc,
         };
         for op in [op::RETURN, op::LOADNIL, op::CALL, op::SETLIST, op::VARARG] {
             assert!(engine.abc(op, 0, 256, 0).is_err());

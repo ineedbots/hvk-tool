@@ -1,4 +1,4 @@
-//! Native T6 compilation entry point and serialized layout.
+//! Native T6/T7 compilation entry point and serialized layout.
 //! Unsupported syntax fails before any bytecode is returned.
 use super::{
     parser::{self},
@@ -191,6 +191,9 @@ fn canonical_types() -> Vec<TypeEntry> {
 /// `chunk_path` must be a nonempty ASCII logical path without `@`; it controls
 /// function hashes. `integer_literals` explicitly enables `hi`/`hl` suffixes.
 /// The result has canonical types and padding but is not written to disk.
+/// T7 PC enables bitwise syntax, stride-one function hashing and format-14
+/// opcodes; its compiler parity is currently verified on a subset of shipping
+/// inputs, not an exhaustive canonical compiler input suite.
 ///
 /// # Errors
 /// Returns an error for invalid identities, unsupported/invalid Lua, illegal
@@ -210,14 +213,14 @@ fn compile_inner(
     integer_literals: bool,
     target: crate::bytecode::Target,
 ) -> Result<Chunk> {
-    if target == crate::bytecode::Target::T7Pc {
-        return Err(Error::new("T7 source compilation is not implemented"));
-    }
     let identity = hash::source_identity(chunk_path)?;
     let tree = parser::parse_for_target(source, integer_literals, target)?;
     scope::validate(&tree)?;
-    let mut main = super::engine::Engine::main(&tree, identity)?;
+    let mut main = super::engine::Engine::main(&tree, identity, target)?;
     super::optimize::specialize(&mut main)?;
+    if target == crate::bytecode::Target::T7Pc {
+        lower_t7(&mut main)?;
+    }
     let mut chunk = Chunk {
         target,
         types: canonical_types(),
@@ -225,6 +228,24 @@ fn compile_inner(
     };
     crate::bytecode::initialize_padding(&mut chunk)?;
     Ok(chunk)
+}
+
+// The shared allocator and specialization pass use T6 opcode identities. Keep
+// that internal representation separate from the serialized T7 instruction set.
+fn lower_t7(p: &mut crate::bytecode::Prototype) -> Result<()> {
+    for word in &mut p.code {
+        let physical = match Instruction(*word).opcode() {
+            op @ 0..=59 => op,
+            op @ 60..=74 | op @ 76 => op + 8,
+            op @ 100..=107 => op - 40,
+            _ => return Err(Error::new("unsupported T7 compiler instruction")),
+        };
+        *word = (*word & 0x1ffffff) | (u32::from(physical) << 25);
+    }
+    for child in &mut p.children {
+        lower_t7(child)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -1,0 +1,34 @@
+# Pinned T7 source-recovery backlog; these inputs must fail explicitly.
+# Every other manifest input must recover and recompile to all original bytes.
+ui/lui/luigridlayout.luac	TestSet source reconstruction is not implemented yet
+ui/lui/luilist.luac	reconstructed source is not byte-identical
+ui/t6/codbase.luac	TestSet source reconstruction is not implemented yet
+ui/t6/codmenu.luac	TestSet source reconstruction is not implemented yet
+ui/t7/utility/ccutility.luac	TestSet source reconstruction is not implemented yet
+ui/t7/utility/codaarutility.luac	call base below active locals
+ui/t7/utility/codcraftutility.luac	reconstructed source is not byte-identical
+ui/t7/utility/overlayutility.luac	non-forward conditional is not implemented
+ui/t7/utility/socialutility.luac	non-forward conditional is not implemented
+ui/t7/utility/storeutility.luac	TestSet source reconstruction is not implemented yet
+ui/uieditor/actions.luac	non-forward conditional is not implemented
+ui/uieditor/conditions.luac	TestSet source reconstruction is not implemented yet
+ui/uieditor/datasources.luac	TestSet source reconstruction is not implemented yet
+ui/uieditor/menus/barracks/combatrecordzm/combatrecordzm.luac	cannot declare SELF temporaries
+ui/uieditor/menus/cac/customclass.luac	non-forward conditional is not implemented
+ui/uieditor/menus/cac/perkselect.luac	reconstructed source is not byte-identical
+ui/uieditor/menus/cac/primaryattachmentselect.luac	reconstructed source is not byte-identical
+ui/uieditor/menus/cac/secondaryattachmentselect.luac	reconstructed source is not byte-identical
+ui/uieditor/menus/cac/tacticalequipmentselect.luac	read of unknown register
+ui/uieditor/menus/cac/wildcardselect.luac	reconstructed source is not byte-identical
+ui/uieditor/menus/social/social_inspectplayerpopup.luac	cannot declare SELF temporaries
+ui/uieditor/menus/startmenu/startmenu_options_graphics_pc.luac	reconstructed source is not byte-identical
+ui/uieditor/menus/zm/gobblegumcookbook.luac	non-forward conditional is not implemented
+ui/uieditor/menus/zm/megachewfactory.luac	TestSet source reconstruction is not implemented yet
+ui/uieditor/modifyfunctions.luac	reconstructed source is not byte-identical
+ui/uieditor/widgets/barracks/combatrecordpublicmatchpanel.luac	cannot declare SELF temporaries
+ui/uieditor/widgets/barracks/combatrecordsummarypanel.luac	cannot declare SELF temporaries
+ui/uieditor/widgets/blackmarket/cryptokeywidget.luac	cannot declare SELF temporaries
+ui/uieditor/widgets/blackmarket/lootdecryptionwidget.luac	cannot declare SELF temporaries
+ui/uieditor/widgets/lobby/common/fe_featuredcardscontainer.luac	non-forward conditional is not implemented
+ui/uieditor/widgets/pc/craft/craftactionslider.luac	TestSet source reconstruction is not implemented yet
+ui_mp/t6/menus/cacutility.luac	TestSet source reconstruction is not implemented yet

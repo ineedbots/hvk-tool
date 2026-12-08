@@ -26,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             bytecode::Target::Pc,
             bytecode::Target::Xbox360,
             bytecode::Target::Ps4,
+            bytecode::Target::T7Pc,
         ] {
             let chunk = codegen::compile_for_target(source.as_bytes(), "test.lua", false, target)?;
             let name = format!("{i}-{}", target.name());
@@ -39,6 +40,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 assembly::disassemble_editable(&chunk)?,
             )?;
         }
+    }
+    for (i, source) in [
+        "return function(a,b) return a << b, a >> 3, 4 & b, a | b end",
+        "return -3.75 >> 1.9, 1 << -1, 1e40 & 1",
+        "local function OriginalName(a) return function(b) return a | b & 3 end end return OriginalName",
+        "return function(a,b,c) return a .. b << c, a << b .. c end",
+    ].iter().enumerate() {
+        let name = format!("t7-source-{i}");
+        fs::write(root.join("source").join(&name), source)?;
+        let chunk = codegen::compile_for_target(source.as_bytes(), "test.lua", false, bytecode::Target::T7Pc)?;
+        fs::write(root.join("bytecode").join(&name), bytecode::write(&chunk)?)?;
+        fs::write(root.join("assembly").join(&name), assembly::disassemble_editable(&chunk)?)?;
     }
     // Synthetic wire-format seed, not canonical compiler output. Include all
     // physical values so shifted T7 names, modes and unknown words get replayed.

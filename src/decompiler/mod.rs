@@ -38,13 +38,9 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
 }
 
 fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
-    if chunk.target == crate::bytecode::Target::T7Pc {
-        return Err(crate::Error::new(
-            "T7 source decompilation is not implemented",
-        ));
-    }
     let identity = crate::hash::source_identity(chunk_path)?;
-    let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));
+    let expected_hash =
+        crate::hash::function_hash_for_target(&identity, Some("(main chunk)"), chunk.target);
     if chunk.main.hash != Some(expected_hash) {
         return Err(crate::Error::new(
             "chunk path does not reproduce the original main hash",
@@ -52,7 +48,7 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     }
     let expected = crate::bytecode::write(chunk)?;
     let analysis = analyze_serializable(chunk)?;
-    let program = recover::recover(&chunk.main, &analysis, &identity)?;
+    let program = recover::recover(&chunk.main, &analysis, &identity, chunk.target)?;
     let source = writer::write(&program)?;
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),

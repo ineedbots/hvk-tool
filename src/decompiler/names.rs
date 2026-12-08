@@ -1,7 +1,7 @@
-//! Reproduce T6 function hashes with valid aliases, not claimed original names.
+//! Reproduce target function hashes with valid aliases, not claimed original names.
 //! Port of T6Decompiler.cs name constraints; search has a shared work budget.
 use super::ast::{Variable, VariableId};
-use crate::{Error, Result, hash};
+use crate::{Error, Result, bytecode::Target, hash};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,9 +11,9 @@ pub(crate) struct Constraint {
     pub method_suffix: Option<String>,
 }
 
-pub(crate) fn named_hash(source: &str, name: &str) -> u32 {
+pub(crate) fn named_hash(source: &str, name: &str, target: Target) -> u32 {
     // Compiler debug function names are truncated before hashing.
-    hash::function_hash(source, Some(&name[..name.len().min(511)]))
+    hash::function_hash_for_target(source, Some(&name[..name.len().min(511)]), target)
 }
 
 fn power(n: usize) -> u32 {
@@ -46,7 +46,9 @@ pub(crate) fn solve(
     constraints: &BTreeMap<VariableId, Vec<Constraint>>,
     globals: &BTreeSet<String>,
     work: &mut usize,
+    platform: Target,
 ) -> Result<()> {
+    let stride = if platform == Target::T7Pc { 1 } else { 2 };
     let mut forbidden = globals.clone();
     forbidden.extend(variables.iter().map(|v| v.name.clone()));
     for (&id, cons) in constraints {
@@ -69,7 +71,7 @@ pub(crate) fn solve(
         let matches = |name: &str, c: &Constraint| {
             std::iter::once(c.suffix.as_str())
                 .chain(c.method_suffix.as_deref())
-                .any(|suffix| named_hash(source, &format!("{name}{suffix}")) == c.target)
+                .any(|suffix| named_hash(source, &format!("{name}{suffix}"), platform) == c.target)
         };
         if cons.iter().all(|c| matches(&v.name, c)) {
             continue;
@@ -82,7 +84,8 @@ pub(crate) fn solve(
         }
         let prefix = format!("{}_", v.name);
         let mut found = None;
-        for len in 12..=15 {
+        let lengths = if stride == 1 { 6..=9 } else { 12..=15 };
+        for len in lengths {
             let end = source.len() + prefix.len() + len;
             if prefix.len() + len > 511 {
                 break;
@@ -99,7 +102,7 @@ pub(crate) fn solve(
                             .iter()
                             .copied()
                             .enumerate()
-                            .filter(|(index, _)| (end + index).is_multiple_of(2))
+                            .filter(|(index, _)| (end + index).is_multiple_of(stride))
                             .map(|(_, b)| b)
                             .collect();
                         c.target
@@ -117,8 +120,11 @@ pub(crate) fn solve(
                     break;
                 }
                 let start = source.len() + prefix.len();
-                let slots: Vec<_> = (0..len).filter(|i| (start + i).is_multiple_of(2)).collect();
-                let h0 = hash::cod_hash(format!("{source}{prefix}").as_bytes());
+                let slots: Vec<_> = (0..len)
+                    .filter(|i| (start + i).is_multiple_of(stride))
+                    .collect();
+                let h0 =
+                    hash::cod_hash_for_target(format!("{source}{prefix}").as_bytes(), platform);
                 let k = slots.len();
                 let first_len = k - 3;
                 let total = 62usize.pow(first_len as u32);
@@ -216,6 +222,7 @@ mod tests {
             &conflicting,
             &BTreeSet::new(),
             &mut 1_000,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("conflicting"));
@@ -233,6 +240,7 @@ mod tests {
             &constraint,
             &BTreeSet::new(),
             &mut 0,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("work limit"));
@@ -244,6 +252,7 @@ mod tests {
             &constraint,
             &BTreeSet::new(),
             &mut 1_000,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("fixed name"));

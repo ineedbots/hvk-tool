@@ -74,7 +74,7 @@ fn parse_inner(
     if source.len() > crate::bytecode::MAX_BYTES {
         return Err(Error::new("source size limit exceeded"));
     }
-    let mut lexer = Lexer::new(source);
+    let mut lexer = Lexer::for_target(source, target);
     let token = lexer.next_token()?;
     let mut p = Parser {
         lexer,
@@ -377,6 +377,8 @@ impl Parser<'_> {
                 "and" => (2, 2),
                 "==" | "~=" | "<=" | ">=" | "<" | ">" => (3, 3),
                 ".." => (5, 4),
+                "<<" | ">>" if self.target == crate::bytecode::Target::T7Pc => (5, 5),
+                "&" | "|" if self.target == crate::bytecode::Target::T7Pc => (4, 4),
                 "+" | "-" => (6, 6),
                 "*" | "/" | "%" => (7, 7),
                 "^" => (10, 9),

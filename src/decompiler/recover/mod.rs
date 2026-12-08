@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     Error, Result,
-    bytecode::{Constant, MAX_DEPTH, MAX_ITEMS, Prototype},
+    bytecode::{Constant, MAX_DEPTH, MAX_ITEMS, Prototype, Target},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,7 +48,12 @@ impl Value {
     }
 }
 
-pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Result<Program> {
+pub(super) fn recover(
+    p: &Prototype,
+    analysis: &Analysis,
+    identity: &str,
+    target: Target,
+) -> Result<Program> {
     if p.parameters != 0 || p.upvalues != 0 {
         return Err(Error::new(
             "main chunk has parameters or upvalues; exact source recovery is unsupported",
@@ -61,12 +66,13 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Res
         hashes: BTreeMap::new(),
         next_function: 0,
         identity: identity.into(),
-        anon_hash: crate::hash::function_hash(identity, None),
+        anon_hash: crate::hash::function_hash_for_target(identity, None, target),
+        target,
         work: super::analysis::MAX_WORK,
         value_depth: 0,
         used_names: BTreeSet::new(),
     };
-    collect_globals(p, &mut context.globals)?;
+    collect_globals(p, &mut context.globals, target)?;
     context.used_names = context.globals.clone();
     let mut main = recover_function(p, analysis, vec![], &mut context)?;
     names::solve(
@@ -75,6 +81,7 @@ pub(super) fn recover(p: &Prototype, analysis: &Analysis, identity: &str) -> Res
         &context.constraints,
         &context.globals,
         &mut context.work,
+        target,
     )?;
     resolve_method_statements(&mut main.body, &mut context, 0)?;
     Ok(Program {
@@ -91,15 +98,16 @@ struct Context {
     hashes: BTreeMap<usize, u32>,
     next_function: usize,
     identity: String,
+    target: Target,
     anon_hash: u32,
     work: usize,
     value_depth: usize,
     used_names: BTreeSet<String>,
 }
 
-fn collect_globals(p: &Prototype, globals: &mut BTreeSet<String>) -> Result<()> {
+fn collect_globals(p: &Prototype, globals: &mut BTreeSet<String>, target: Target) -> Result<()> {
     for &raw in &p.code {
-        let i = Instruction::decode(raw)?;
+        let i = Instruction::decode_for_target(raw, target)?;
         if matches!(i.op, Op::GetGlobal | Op::SetGlobal) {
             let Some(Constant::String(Some(bytes))) = p.constants.get(i.bx as usize) else {
                 return Err(Error::new("global name is not a string"));
@@ -112,7 +120,7 @@ fn collect_globals(p: &Prototype, globals: &mut BTreeSet<String>) -> Result<()> 
         }
     }
     for child in &p.children {
-        collect_globals(child, globals)?;
+        collect_globals(child, globals, target)?;
     }
     Ok(())
 }

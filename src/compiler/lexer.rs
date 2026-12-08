@@ -32,10 +32,16 @@ pub struct Lexer<'a> {
     line: usize,
     line_start: usize,
     tokens: usize,
+    bitwise: bool,
 }
 impl<'a> Lexer<'a> {
     /// Start lexing, skipping a leading shebang line or UTF-8 BOM when present.
     pub fn new(source: &'a [u8]) -> Self {
+        Self::for_target(source, crate::bytecode::Target::Pc)
+    }
+
+    /// Start lexing with T7 shift tokens enabled only for a T7 target.
+    pub fn for_target(source: &'a [u8], target: crate::bytecode::Target) -> Self {
         let pos = if source.first() == Some(&b'#') {
             source
                 .iter()
@@ -52,6 +58,7 @@ impl<'a> Lexer<'a> {
             line: 1,
             line_start: pos,
             tokens: 0,
+            bitwise: target == crate::bytecode::Target::T7Pc,
         }
     }
     pub(super) fn line(&self) -> usize {
@@ -271,9 +278,10 @@ impl<'a> Lexer<'a> {
                 let rest = &self.source[self.pos..];
                 let n = if rest.starts_with(b"...") {
                     3
-                } else if [b"..", b"==", b"~=", b"<=", b">="]
-                    .iter()
-                    .any(|s| rest.starts_with(*s))
+                } else if (self.bitwise && (rest.starts_with(b"<<") || rest.starts_with(b">>")))
+                    || [b"..", b"==", b"~=", b"<=", b">="]
+                        .iter()
+                        .any(|s| rest.starts_with(*s))
                 {
                     2
                 } else {

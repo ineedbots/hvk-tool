@@ -97,7 +97,12 @@ impl Engine<'_, '_> {
             };
             let mut method = false;
             if fixed {
-                if names::named_hash(&self.context.identity, &format!("{name}{dotted}")) != hash {
+                if names::named_hash(
+                    &self.context.identity,
+                    &format!("{name}{dotted}"),
+                    self.context.target,
+                ) != hash
+                {
                     let mut method_parts = parts.clone();
                     let Some(last) = method_parts.pop() else {
                         return Err(Error::new("function hash does not match its fixed target"));
@@ -111,8 +116,11 @@ impl Engine<'_, '_> {
                         }
                     );
                     if function.parameters.is_empty()
-                        || names::named_hash(&self.context.identity, &format!("{name}{suffix}"))
-                            != hash
+                        || names::named_hash(
+                            &self.context.identity,
+                            &format!("{name}{suffix}"),
+                            self.context.target,
+                        ) != hash
                     {
                         return Err(Error::new("function hash does not match its fixed target"));
                     }
@@ -480,7 +488,16 @@ impl Engine<'_, '_> {
                 Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::String(_)
             ) && self.prototype.constants.len() <= 256;
             let fold_risk = match i.op {
-                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Mod | Op::Pow => constant,
+                Op::Add
+                | Op::Sub
+                | Op::Mul
+                | Op::Div
+                | Op::Mod
+                | Op::Pow
+                | Op::ShiftLeft
+                | Op::ShiftRight
+                | Op::BitwiseAnd
+                | Op::BitwiseOr => constant,
                 Op::SetField => r == i.c && constant,
                 Op::SetTable => r != i.a && (r == i.b || r == i.c) && constant,
                 Op::GetTable | Op::SelfOp => r == i.c && constant,
@@ -728,6 +745,10 @@ impl Engine<'_, '_> {
             Mul => Binary::Mul,
             Div => Binary::Div,
             Mod => Binary::Mod,
+            ShiftLeft => Binary::ShiftLeft,
+            ShiftRight => Binary::ShiftRight,
+            BitwiseAnd => Binary::BitwiseAnd,
+            BitwiseOr => Binary::BitwiseOr,
             _ => Binary::Pow,
         };
         self.push(
@@ -920,7 +941,8 @@ pub(super) fn instruction_constants(i: Instruction) -> Vec<u32> {
             .then_some(u32::from(i.c.saturating_sub(256)))
             .into_iter()
             .collect(),
-        SetTable | Add | Sub | Mul | Div | Mod | Pow | Eq | Lt | Le => [i.b, i.c]
+        SetTable | Add | Sub | Mul | Div | Mod | Pow | ShiftLeft | ShiftRight | BitwiseAnd
+        | BitwiseOr | Eq | Lt | Le => [i.b, i.c]
             .into_iter()
             .filter(|&r| r >= 256)
             .map(|r| u32::from(r - 256))

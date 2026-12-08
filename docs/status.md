@@ -93,9 +93,11 @@ syntax and broader VM semantic validation remain follow-up improvements.
 ## Constraints and follow-up
 
 The T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped profiles are supported; see
-[PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md). Structures, T7 extensions,
-other games, other console profiles and non-stripped debug/profiling output are not
-implemented. Logical chunk identities currently require ASCII and an explicit
+[PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md).
+[T7 PC format 14](t7-pc.md) additionally supports native compilation and verified
+source recovery, with 2,286/2,318 supplied files matching and 32 explicit recovery
+failures tracked separately. Structures, other games, other console profiles
+and non-stripped debug/profiling output are not implemented. Logical chunk identities currently require ASCII and an explicit
 --chunk-path; the tool does not infer unique paths from hashes. Exactness
 depends on using the correct original logical path.
 

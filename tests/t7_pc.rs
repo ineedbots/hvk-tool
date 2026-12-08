@@ -48,13 +48,7 @@ fn t7_physical_opcode_layout_and_unknown_words_roundtrip() {
         decompiler::decompile(&chunk, "test.lua")
             .unwrap_err()
             .message
-            .contains("T7")
-    );
-    assert!(
-        compiler::codegen::compile_for_target(b"return 1", "test.lua", false, Target::T7Pc)
-            .unwrap_err()
-            .message
-            .contains("T7")
+            .contains("chunk path")
     );
     assert_eq!(opcode::mode_for_target(70, Target::T7Pc), Mode::Asbx);
     assert_eq!(opcode::mode_for_target(74, Target::T7Pc), Mode::Abx);
@@ -101,7 +95,7 @@ fn shipping_corpus_lossless_roundtrip() {
         );
         let result = (|| -> hvk_tool::Result<()> {
             let chunk = bytecode::read_for_target(&bytes, Target::T7Pc)?;
-            // Independent observed T7 rule; native source hashing is still T6.
+            // Independent observed T7 rule, separate from native hashing helpers.
             let logical = relative.strip_suffix('c').unwrap();
             let main_hash = format!("@{logical}(main chunk)")
                 .bytes()
@@ -178,15 +172,14 @@ fn independent_format14_fixture_and_truncation() {
 }
 
 #[test]
-fn t7_cli_checked_roundtrip_and_source_commands_fail_without_outputs() {
+fn t7_cli_checked_and_source_roundtrips_preserve_outputs_on_failure() {
     let dir = temp_dir::TempDir::new();
     let input = dir.0.join("input.luac");
     let text = dir.0.join("script.hvka");
     let output = dir.0.join("output.luac");
     let source = dir.0.join("source.lua");
-    let mut chunk =
-        compiler::codegen::compile_for_target(b"", "test.lua", false, Target::Pc64).unwrap();
-    chunk.target = Target::T7Pc;
+    let chunk =
+        compiler::codegen::compile_for_target(b"", "test.lua", false, Target::T7Pc).unwrap();
     let bytes = bytecode::write(&chunk).unwrap();
     fs::write(&input, &bytes).unwrap();
     let run = |args: &[&str]| {
@@ -248,9 +241,8 @@ fn t7_cli_checked_roundtrip_and_source_commands_fail_without_outputs() {
         "--chunk-path",
         "test.lua",
     ]);
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("T7"));
-    assert!(!source.exists());
+    assert!(result.status.success(), "{:?}", result);
+    assert!(source.exists());
     fs::write(&source, "return 1").unwrap();
     let missing = dir.0.join("missing.luac");
     let result = run(&[
@@ -263,7 +255,19 @@ fn t7_cli_checked_roundtrip_and_source_commands_fail_without_outputs() {
         "--chunk-path",
         "test.lua",
     ]);
+    assert!(result.status.success(), "{:?}", result);
+    let compiled = bytecode::read(&fs::read(&missing).unwrap()).unwrap();
+    assert_eq!(compiled.target, Target::T7Pc);
+    fs::remove_file(&missing).unwrap();
+    fs::write(&source, "return a <<").unwrap();
+    let result = run(&[
+        "--target",
+        "t7-pc",
+        "compile",
+        source.to_str().unwrap(),
+        "-o",
+        missing.to_str().unwrap(),
+    ]);
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("T7"));
     assert!(!missing.exists());
 }

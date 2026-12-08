@@ -17,8 +17,8 @@ The format byte distinguishes T7 PC from T6 PC64/PS4/PS5. `read` detects T7 PC;
 ## Current support
 
 `Target::T7Pc` and CLI `--target t7-pc` support binary read/write and lossless
-raw and editable/checked disassembly/assembly, plus semantic control-flow and
-register-use analysis. Assembly begins with `.hvk 1 t7-pc`, retains exact
+raw and editable/checked disassembly/assembly, native source compilation,
+byte-verified source recovery and semantic control-flow/register-use analysis. Assembly begins with `.hvk 1 t7-pc`, retains exact
 constant bits and padding, and uses target-specific physical names and operand
 layouts. T6 remains the default.
 
@@ -27,10 +27,19 @@ hvk-tool --target t7-pc disassemble input.luac -o script.hvka
 hvk-tool --target t7-pc assemble script.hvka -o restored.luac
 hvk-tool --target t7-pc disassemble input.luac --editable -o editable.hvka
 hvk-tool --target t7-pc assemble editable.hvka --check -o checked.luac
+hvk-tool --target t7-pc compile script.lua --chunk-path ui/example.lua -o compiled.luac
+hvk-tool --target t7-pc decompile compiled.luac --chunk-path ui/example.lua -o recovered.lua
 ```
 
-T7 source compilation and source decompilation explicitly return unsupported
-errors. The compiler must not emit T6 opcode numbers behind a T7 header.
+T7 source compilation includes `<<`, `>>`, `&` and `|`, target-specific function
+hashes and physical opcode emission. Recovery recompiles and compares the
+complete original bytes before returning Lua. It succeeds on 2,286 of the 2,318
+supplied shipping files; the remaining 32 return explicit errors. Their paths
+and failure categories are pinned in
+[`source-unsupported.tsv`](../tests/fixtures/t7-pc/source-unsupported.tsv).
+These are control-flow/register recovery cases and parity mismatches, not
+permission to emit approximate source. This milestone establishes corpus
+parity for recovered inputs, not exhaustive canonical compiler equivalence.
 Raw assembly preserves physical bits even for unsupported or malformed code;
 editable output and `--check` require supported operand references, register
 spans, payload ownership and valid execution edges. Unknown instructions remain
@@ -115,79 +124,122 @@ count is consequently masked to five bits by the x64 instruction. Shipping
 anchors are `0x7ff618a341b6`–`0x7ff618a341d1` (left) and
 `0x7ff618a342ab`–`0x7ff618a342c6` (right); beta helper assembly at
 `0x1e7b6e0`, `0x1e7b6b0`, `0x1e7b690`, `0x1e7b670` confirms the same
-32-bit operations. This is VM evidence for future compiler folding, not a
-claim that native T7 evaluation or nonnumeric fallback behavior is implemented.
+32-bit operations. The native T7 compiler now folds these operators with the
+same signed 32-bit conversion, masked shifts and float32 result. Out-of-range/NaN conversions use
+SSE integer-indefinite (`i32::MIN`), rather than Rust cast saturation. There is
+no Lua runtime/interpreter in this tool.
 
 All 2,318 main-function hashes match djb2 with seed 5381 over every byte of
 `@<export-relative .lua path>(main chunk)`, using the exported lowercase paths.
 T6's stride-two rule does not reproduce these hashes. The corpus test pins this
-independently observed ASCII rule. The native compiler/recovery hashing code
-still needs a T7 implementation and verification of nested function names.
+independently observed ASCII rule. The native compiler and recovery now select
+the stride by target. Anonymous, named, dotted and method function hashes participate in complete shipping
+byte comparisons. Recovery solves local aliases using all T7 name bytes while
+retaining the shared work bound; it does not claim to recover original names.
+Non-ASCII logical paths remain unsupported.
 
 ## Reproduce the checks
 
 `tests/fixtures/t7-pc/manifest.tsv` pins SHA-256 and relative paths for all
 2,318 originals. Game files stay outside Git. The corpus test requires every
-pinned input and checks its hash before comparing full bytes for both binary
-I/O, raw assembly and editable/checked assembly, and runs semantic analysis. It does not generate replacement expectations.
+pinned input and checks its hash before comparing full bytes for binary
+I/O, raw assembly and editable/checked assembly, and runs semantic analysis.
+The source suite separately recompiles successful recovery and compares the
+whole original binary; all other results must match the pinned backlog.
+It does not generate replacement expectations.
 
 ```powershell
 $env:HVK_T7_PC_ROOT = 'E:/Shows/temp/temp/HydraX.3.8.2.0/exported_files/Black Ops III'
 $env:HVK_REQUIRE_T7_PC = '1'
-cargo test --release --locked --test t7_pc --test t7_analysis -- --show-output
+cargo test --release --locked --test t7_pc --test t7_analysis --test t7_source -- --show-output
 ```
 
 Without a root the corpus test reports SKIP; setting `HVK_REQUIRE_T7_PC`
-makes a missing root fail. Nine public/integration tests cover an independently hand-authored
-mixed-width binary, every truncated prefix, oversized counts, target mismatch,
+makes a missing root fail. The public/integration tests cover an independently
+hand-authored mixed-width binary, every truncated prefix, oversized counts, target mismatch,
 all 128 physical opcode values, shifted jump/closure/data layouts, unknown
 words, all RK/BK combinations for each bitwise operation, register def/use,
 closure captures, cache/extended-index ownership, malformed control-flow edges,
-and CLI output preservation when unsupported source operations are requested.
+and CLI source/assembly roundtrips and output preservation on invalid source.
+Public source tests additionally pin grammar binding powers, physical bitwise
+words for register/constant operands, signed/fractional/out-of-range folding,
+masked shifts, nested captures, name aliases and T6 rejection of T7 syntax.
 
 All 2,318 originals pass semantic analysis and exact binary, raw assembly and
 editable/checked assembly round-trips. This proves
-preservation of the supplied files, not compiler parity or decompiler accuracy.
+assembly preservation of the supplied files. Source parity is separately
+asserted for the 2,286 successful source reconstructions.
 Local investigation and verification outputs are ignored under `artifacts/t7/`.
 
-Validation on Windows x64 and static Linux x64 passed the full release suite
-with all seven T6 private corpora, C goldens, stress cases and scoreboard
-required, plus the required T7 collection (`semantic-windows-full.log`,
-`semantic-linux-full.log`). ARM64 public T7/metadata checks passed under Cortex-A53
-emulation; its private T7 corpus was explicitly skipped (`semantic-arm64.log`).
-Formatting, workspace Clippy with warnings denied, and rustdoc with warnings
-denied passed. Two AddressSanitizer campaigns using public seeds, including
-synthetic T7 physical, bitwise, cache and closure seeds, completed 57,329 binary and 67,062 assembly
-executions without failures (`semantic-fuzz-bytecode.log`, `semantic-fuzz-assembly.log`). These
-campaigns exercise input handling, analysis and preservation, not T7 source
-compilation or recovery. All nine T7 tests also pass in Windows debug mode
-(`semantic-windows-debug.log`). Final Windows/Linux T7 runs include the
-independent main-hash check (`semantic-windows-final.log`,
-`semantic-linux-final.log`).
+The source milestone passed the full release suite on Windows x64 and static
+Linux x64, with all seven T6 private corpora (6,892 inputs), 144 C goldens,
+309 stress cases, scoreboard and the T7 collection required. Each run passed
+33 test-suite summaries. T7 checks require all 2,318 assembly matches and
+2,286 complete source matches plus the 32 pinned explicit errors
+(`source-windows-full.log`, `source-linux-full.log`). The required T7 source
+suite also passed in Windows debug mode (`source-windows-debug.log`).
+
+ARM64 public analysis, source, metadata and assembly checks passed under
+Cortex-A53 emulation; its private T7 corpora explicitly skipped
+(`source-arm64.log`). Formatting, workspace all-targets Clippy and rustdoc
+with warnings denied passed (`source-clippy.log`, `source-rustdoc.log`).
+Three AddressSanitizer campaigns with public seeds completed 93,552 binary,
+80,561 assembly and 40,263 source executions without failures
+(`source-fuzz-bytecode.log`, `source-fuzz-assembly.log`,
+`source-fuzz-source.log`). The source harness now exercises T6 PC and T7 PC;
+seeds include bitwise syntax/folding, nested closures and mixed CONCAT/shift
+binding. These campaigns are input-handling checks, not exhaustive compiler
+coverage. Public CI does not reproduce private corpus verification.
+
+## Source compiler evidence
+
+The beta PS4 compiler supplies named functions and a readable priority table:
+
+- `Parser::resolveBinOperator` at `0xad4260` and lexer `getToken` at
+  `0xacf2e0` identify `<<`, `>>`, `&`, `|` and their token IDs.
+- `Parser::parseSubexpression` at `0xad4510` uses unary priority 8 and
+  byte-pair binding powers from `Parser::c_opPriority` at `0x22fed60`.
+- `CodeGenerator::constantFold` at `0xadd110`, specifically assembly at
+  `0xadd2bd`–`0xadd328`, confirms CVTTSS2SI followed by SHL/SAR/AND/OR and
+  conversion of a signed 32-bit result to float32.
+- `CodeGenerator::emithArithmethics` at `0xadc930` confirms RK operand order
+  and temporary freeing; `buildFunctionName` at `0xad9400` confirms name
+  component separators and the 511-byte terminator limit.
+
+| Operator | Left/right binding power | Associativity |
+| --- | --- | --- |
+| `or` | 1 / 1 | left |
+| `and` | 2 / 2 | left |
+| comparisons | 3 / 3 | left |
+| `&`, `|` | 4 / 4 | left, same priority |
+| `..` | 5 / 4 | right |
+| `<<`, `>>` | 5 / 5 | left |
+| `+`, `-` | 6 / 6 | left |
+| `*`, `/`, `%` | 7 / 7 | left |
+| unary | 8 | prefix |
+| `^` | 10 / 9 | right |
+
+The compiler keeps the existing allocator and specialization representation
+internal and lowers shared and bitwise operations to physical T7 opcodes before
+serialization. T6 lexer/parser behavior, hashes and physical output stay under
+the existing platform regressions. T7 shift tokenization is target-specific.
+No game executable, DLL or C/C# reference runs in the tool.
+
+The beta/compiler and shipping/VM inspection informs implementation; the beta
+PS4 build is not an executable canonical PC compiler oracle. New public cases
+assert independently transcribed instruction words and numeric outcomes. The
+2,286 full original-byte matches provide a distinct shipping corpus gate.
+Reciprocal tests on native-generated inputs alone do not establish parity.
 
 ## Remaining implementation
 
-1. Semantic decoding, operand validation, control-flow/use analysis and checked
-   assembly are implemented for the supplied shipping instruction set. Preserve
-   the original raw representation when extending support beyond this corpus;
-   disabled structure/intrinsic operations still fail semantic validation.
-2. Extract the T7 lexer/parser's bitwise spellings, precedence and associativity
-   from the beta symbols and shipping compiler. Verify signedness, conversion
-   from float32, shift-count handling and constant folding from instructions;
-   decompiler pseudocode alone can conceal casts. Add public boundary fixtures
-   for register/constant combinations, negative/fractional operands, invalid
-   shifts, folding and precedence. T6 grammar/output must remain unchanged.
-3. Extend code generation and opcode specialization for T7. Check register
-   allocation, constant order, R1 selection, inline caches, function hashes,
-   literals and closure binding layouts against independent T7 output. Integrate
-   the verified stride-one main hash rule and verify nested function naming.
-   The existing T6-oriented DLL is not a T7 oracle.
-4. Extend source recovery and source writing to the four bitwise operations and
-   establish T7 function/source hashing. Preserve
-   the requirement that recovered source recompiles to the complete original
-   bytes before it is emitted.
-5. Run native decompile/compile against every pinned T7 original with original
-   logical `.lua` paths. Record unsupported shapes and exact mismatches. Add
-   independent compiler cases for source behavior not exercised by this corpus;
-   reciprocal compiler/decompiler agreement alone does not establish a
-   canonical compiler. Continue all seven T6 platform regressions.
+1. Resolve the 32 pinned source-recovery failures: TESTSET Boolean/control-flow
+   shapes, backward conditionals, SELF temporaries, active-local/call boundaries,
+   unknown-register recovery and eight byte-parity mismatches. Add reduced
+   public cases as each shape is understood; keep the complete-byte gate.
+2. Validate canonical T7 compiler behavior beyond the shipping corpus, including
+   arithmetic folding boundaries, literals, long names and optimizer choices.
+   The T6-oriented DLL does not establish T7 compiler parity.
+3. Extend only from evidence for unsupported structures/intrinsics, debug data,
+   runtime-patched cache forms or additional platforms. Raw preservation already
+   handles unnamed instructions; semantic support must remain explicit.
