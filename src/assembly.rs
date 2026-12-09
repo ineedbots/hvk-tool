@@ -500,7 +500,7 @@ pub fn assemble_checked(text: &str) -> Result<Chunk> {
 }
 
 fn validate_operands(chunk: &Chunk) -> Result<()> {
-    if chunk.target == bytecode::Target::T7Pc {
+    if chunk.target.generation() == crate::bytecode::Generation::T7 {
         // T7 additionally checks execution edges and payload ownership.
         crate::decompiler::analyze(chunk).map(|_| ())
     } else {

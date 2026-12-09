@@ -218,7 +218,7 @@ fn compile_inner(
     scope::validate(&tree)?;
     let mut main = super::engine::Engine::main(&tree, identity, target)?;
     super::optimize::specialize(&mut main)?;
-    if target == crate::bytecode::Target::T7Pc {
+    if target.generation() == crate::bytecode::Generation::T7 {
         lower_t7(&mut main)?;
     }
     let mut chunk = Chunk {
@@ -234,12 +234,10 @@ fn compile_inner(
 // that internal representation separate from the serialized T7 instruction set.
 fn lower_t7(p: &mut crate::bytecode::Prototype) -> Result<()> {
     for word in &mut p.code {
-        let physical = match Instruction(*word).opcode() {
-            op @ 0..=59 => op,
-            op @ 60..=74 | op @ 76 => op + 8,
-            op @ 100..=107 => op - 40,
-            _ => return Err(Error::new("unsupported T7 compiler instruction")),
-        };
+        let op = Instruction(*word).opcode();
+        let physical = super::ir::lower_bitwise(op)
+            .or_else(|| crate::bytecode::opcode::t7::from_common(op))
+            .ok_or_else(|| Error::new("unsupported T7 compiler instruction"))?;
         *word = (*word & 0x1ffffff) | (u32::from(physical) << 25);
     }
     for child in &mut p.children {

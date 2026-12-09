@@ -116,12 +116,7 @@ pub(super) struct Engine {
     target: Target,
 }
 
-// Private compiler IR opcodes, above the complete T6 physical table. They are
-// lowered to T7 physical values only after the shared specialization pass.
-const SHIFT_LEFT: u8 = 100;
-const SHIFT_RIGHT: u8 = 102;
-const BITWISE_AND: u8 = 104;
-const BITWISE_OR: u8 = 106;
+use super::ir::{BITWISE_AND, BITWISE_OR, SHIFT_LEFT, SHIFT_RIGHT};
 
 // Match x64 CVTTSS2SI, including its integer-indefinite result on overflow/NaN.
 // Rust's float-to-int cast saturates, so it cannot express those cases alone.
@@ -539,7 +534,11 @@ impl Engine {
         } else {
             // T7 shipping closures exceed T6's 60-upvalue source limit. Use
             // the existing codec's supported bound of 255 for this target.
-            let limit = if self.target == Target::T7Pc { 255 } else { 60 };
+            let limit = if self.target.generation() == crate::bytecode::Generation::T7 {
+                255
+            } else {
+                60
+            };
             if up.len() >= limit {
                 return Err(Error::new("upvalue limit exceeded"));
             }

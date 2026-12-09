@@ -199,6 +199,107 @@ impl Instruction {
     }
 }
 
+/// Physical T7 opcode identities. Keep these separate from compiler IR and semantic IDs.
+pub mod t7 {
+    /// Number of bitwise variants inserted before T6 CONCAT.
+    pub const INSERTED_BITWISE: u8 = 8;
+    /// Physical T7 `SHIFT_LEFT` instruction.
+    pub const SHIFT_LEFT: u8 = 60;
+    /// Physical T7 `SHIFT_LEFT_BK` instruction.
+    pub const SHIFT_LEFT_BK: u8 = 61;
+    /// Physical T7 `SHIFT_RIGHT` instruction.
+    pub const SHIFT_RIGHT: u8 = 62;
+    /// Physical T7 `SHIFT_RIGHT_BK` instruction.
+    pub const SHIFT_RIGHT_BK: u8 = 63;
+    /// Physical T7 `BITWISE_AND` instruction.
+    pub const BITWISE_AND: u8 = 64;
+    /// Physical T7 `BITWISE_AND_BK` instruction.
+    pub const BITWISE_AND_BK: u8 = 65;
+    /// Physical T7 `BITWISE_OR` instruction.
+    pub const BITWISE_OR: u8 = 66;
+    /// Physical T7 `BITWISE_OR_BK` instruction.
+    pub const BITWISE_OR_BK: u8 = 67;
+    /// Physical T7 `CONCAT` instruction.
+    pub const CONCAT: u8 = 68;
+    /// Physical T7 `TESTSET` instruction.
+    pub const TESTSET: u8 = 69;
+    /// Physical T7 `FORPREP` instruction.
+    pub const FORPREP: u8 = 70;
+    /// Physical T7 `FORLOOP` instruction.
+    pub const FORLOOP: u8 = 71;
+    /// Physical T7 `SETLIST` instruction.
+    pub const SETLIST: u8 = 72;
+    /// Physical T7 `CLOSE` instruction.
+    pub const CLOSE: u8 = 73;
+    /// Physical T7 `CLOSURE` instruction.
+    pub const CLOSURE: u8 = 74;
+    /// Physical T7 `VARARG` instruction.
+    pub const VARARG: u8 = 75;
+    /// Physical T7 `TAILCALL_I_R1` instruction.
+    pub const TAILCALL_I_R1: u8 = 76;
+    /// Physical T7 `CALL_I_R1` instruction.
+    pub const CALL_I_R1: u8 = 77;
+    /// Physical T7 `SETUPVAL_R1` instruction.
+    pub const SETUPVAL_R1: u8 = 78;
+    /// Physical T7 `TEST_R1` instruction.
+    pub const TEST_R1: u8 = 79;
+    /// Physical T7 `NOT_R1` instruction.
+    pub const NOT_R1: u8 = 80;
+    /// Physical T7 `GETFIELD_R1` instruction.
+    pub const GETFIELD_R1: u8 = 81;
+    /// Physical T7 `SETFIELD_R1` instruction.
+    pub const SETFIELD_R1: u8 = 82;
+    /// Physical T7 `NEWSTRUCT` instruction.
+    pub const NEWSTRUCT: u8 = 83;
+    /// Physical T7 `DATA` instruction.
+    pub const DATA: u8 = 84;
+    /// Physical T7 `SETSLOTN` instruction.
+    pub const SETSLOTN: u8 = 85;
+    /// Physical T7 `SETSLOTI` instruction.
+    pub const SETSLOTI: u8 = 86;
+    /// Physical T7 `SETSLOT` instruction.
+    pub const SETSLOT: u8 = 87;
+    /// Physical T7 `SETSLOTS` instruction.
+    pub const SETSLOTS: u8 = 88;
+    /// Physical T7 `SETSLOTMT` instruction.
+    pub const SETSLOTMT: u8 = 89;
+    /// Physical T7 `CHECKTYPE` instruction.
+    pub const CHECKTYPE: u8 = 90;
+    /// Physical T7 `CHECKTYPES` instruction.
+    pub const CHECKTYPES: u8 = 91;
+    /// Physical T7 `GETSLOT` instruction.
+    pub const GETSLOT: u8 = 92;
+    /// Physical T7 `GETSLOTMT` instruction.
+    pub const GETSLOTMT: u8 = 93;
+    /// Physical T7 `SELFSLOT` instruction.
+    pub const SELFSLOT: u8 = 94;
+    /// Physical T7 `SELFSLOTMT` instruction.
+    pub const SELFSLOTMT: u8 = 95;
+    /// Physical T7 `GETFIELD_MM` instruction.
+    pub const GETFIELD_MM: u8 = 96;
+    /// Physical T7 `CHECKTYPE_D` instruction.
+    pub const CHECKTYPE_D: u8 = 97;
+    /// Physical T7 `GETSLOT_D` instruction.
+    pub const GETSLOT_D: u8 = 98;
+    /// Physical T7 `GETGLOBAL_MEM` instruction.
+    pub const GETGLOBAL_MEM: u8 = 99;
+
+    /// Whether a physical T7 instruction is one of the eight bitwise variants.
+    pub const fn is_bitwise(op: u8) -> bool {
+        op >= SHIFT_LEFT && op <= BITWISE_OR_BK
+    }
+
+    /// Encode a supported shared T6 identity as a physical T7 instruction.
+    /// Structure/intrinsic instructions have no compiler mapping.
+    pub const fn from_common(op: u8) -> Option<u8> {
+        match op {
+            0..=30 | 37..=59 => Some(op),
+            60..=74 | 76 => Some(op + INSERTED_BITWISE),
+            _ => None,
+        }
+    }
+}
+
 /// Physical T7 PC opcode names. The table covers the shipping dispatch range, including
 /// entries routed to its unsupported handler. Later unverified opcodes stay raw words.
 pub const T7_NAMES: [&str; 100] = {
@@ -208,40 +309,40 @@ pub const T7_NAMES: [&str; 100] = {
         names[i] = NAMES[i];
         i += 1;
     }
-    names[60] = "SHIFT_LEFT";
-    names[61] = "SHIFT_LEFT_BK";
-    names[62] = "SHIFT_RIGHT";
-    names[63] = "SHIFT_RIGHT_BK";
-    names[64] = "BITWISE_AND";
-    names[65] = "BITWISE_AND_BK";
-    names[66] = "BITWISE_OR";
-    names[67] = "BITWISE_OR_BK";
+    names[t7::SHIFT_LEFT as usize] = "SHIFT_LEFT";
+    names[t7::SHIFT_LEFT_BK as usize] = "SHIFT_LEFT_BK";
+    names[t7::SHIFT_RIGHT as usize] = "SHIFT_RIGHT";
+    names[t7::SHIFT_RIGHT_BK as usize] = "SHIFT_RIGHT_BK";
+    names[t7::BITWISE_AND as usize] = "BITWISE_AND";
+    names[t7::BITWISE_AND_BK as usize] = "BITWISE_AND_BK";
+    names[t7::BITWISE_OR as usize] = "BITWISE_OR";
+    names[t7::BITWISE_OR_BK as usize] = "BITWISE_OR_BK";
     i = 60;
     while i < 77 {
-        names[i + 8] = NAMES[i];
+        names[i + t7::INSERTED_BITWISE as usize] = NAMES[i];
         i += 1;
     }
-    names[85] = "SETSLOTN";
-    names[86] = "SETSLOTI";
-    names[87] = "SETSLOT";
-    names[88] = "SETSLOTS";
-    names[89] = "SETSLOTMT";
-    names[90] = "CHECKTYPE";
-    names[91] = "CHECKTYPES";
-    names[92] = "GETSLOT";
-    names[93] = "GETSLOTMT";
-    names[94] = "SELFSLOT";
-    names[95] = "SELFSLOTMT";
-    names[96] = "GETFIELD_MM";
-    names[97] = "CHECKTYPE_D";
-    names[98] = "GETSLOT_D";
-    names[99] = "GETGLOBAL_MEM";
+    names[t7::SETSLOTN as usize] = "SETSLOTN";
+    names[t7::SETSLOTI as usize] = "SETSLOTI";
+    names[t7::SETSLOT as usize] = "SETSLOT";
+    names[t7::SETSLOTS as usize] = "SETSLOTS";
+    names[t7::SETSLOTMT as usize] = "SETSLOTMT";
+    names[t7::CHECKTYPE as usize] = "CHECKTYPE";
+    names[t7::CHECKTYPES as usize] = "CHECKTYPES";
+    names[t7::GETSLOT as usize] = "GETSLOT";
+    names[t7::GETSLOTMT as usize] = "GETSLOTMT";
+    names[t7::SELFSLOT as usize] = "SELFSLOT";
+    names[t7::SELFSLOTMT as usize] = "SELFSLOTMT";
+    names[t7::GETFIELD_MM as usize] = "GETFIELD_MM";
+    names[t7::CHECKTYPE_D as usize] = "CHECKTYPE_D";
+    names[t7::GETSLOT_D as usize] = "GETSLOT_D";
+    names[t7::GETGLOBAL_MEM as usize] = "GETGLOBAL_MEM";
     names
 };
 
 /// Physical names for a specific bytecode generation. Unknown words are retained.
 pub fn names_for_target(target: super::Target) -> &'static [&'static str] {
-    if target == super::Target::T7Pc {
+    if target.generation() == crate::bytecode::Generation::T7 {
         &T7_NAMES
     } else {
         &NAMES
@@ -251,11 +352,11 @@ pub fn names_for_target(target: super::Target) -> &'static [&'static str] {
 /// Physical operand layout for a specific bytecode generation.
 /// T7 inserts eight ABC bitwise variants before the T6 CONCAT opcode.
 pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
-    if target == super::Target::T7Pc {
+    if target.generation() == crate::bytecode::Generation::T7 {
         match op {
             0..=59 => mode(op),
-            68..=84 => mode(op - 8),
-            99 => Mode::Abx,
+            t7::CONCAT..=t7::DATA => mode(op - t7::INSERTED_BITWISE),
+            t7::GETGLOBAL_MEM => Mode::Abx,
             _ => Mode::Abc,
         }
     } else {
@@ -267,22 +368,50 @@ pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
 /// This is an analysis view only: callers must retain the original raw word.
 /// Disabled T7 structure/intrinsic operations have no supported mapping.
 pub(crate) fn common_opcode(op: u8, target: super::Target) -> Option<u8> {
-    if target != super::Target::T7Pc {
+    if target.generation() != crate::bytecode::Generation::T7 {
         return (usize::from(op) < NAMES.len()).then_some(op);
     }
     match op {
         0..=30 | 37..=59 => Some(op),
-        68..=82 | 84 => Some(op - 8),
-        96 => Some(GETFIELD),
-        99 => Some(GETGLOBAL),
+        t7::CONCAT..=t7::SETFIELD_R1 | t7::DATA => Some(op - t7::INSERTED_BITWISE),
+        t7::GETFIELD_MM => Some(GETFIELD),
+        t7::GETGLOBAL_MEM => Some(GETGLOBAL),
         _ => None,
     }
 }
 
 /// Whether an RK-B constant is carried by this target's physical opcode.
 pub fn is_bk_for_target(op: u8, target: super::Target) -> bool {
-    if target == super::Target::T7Pc && (60..=67).contains(&op) {
+    if target.generation() == crate::bytecode::Generation::T7 && t7::is_bitwise(op) {
         return op % 2 == 1;
     }
     common_opcode(op, target).is_some_and(is_bk)
+}
+
+#[cfg(test)]
+mod generation_mapping_tests {
+    use super::*;
+    #[test]
+    fn supported_common_mapping_is_the_inverse_of_t7_encoding() {
+        for common in 0..NAMES.len() as u8 {
+            if let Some(physical) = t7::from_common(common) {
+                assert_eq!(
+                    common_opcode(physical, super::super::Target::T7Pc),
+                    Some(common)
+                );
+                assert_eq!(physical, if common < 60 { common } else { common + 8 });
+                assert_eq!(
+                    mode_for_target(physical, super::super::Target::T7Pc),
+                    mode(common)
+                );
+            }
+        }
+        for physical in t7::SHIFT_LEFT..=t7::BITWISE_OR_BK {
+            assert!(t7::is_bitwise(physical));
+            assert_eq!(
+                is_bk_for_target(physical, super::super::Target::T7Pc),
+                physical % 2 == 1
+            );
+        }
+    }
 }

@@ -73,7 +73,11 @@ pub(crate) fn solve(
     work: &mut usize,
     platform: Target,
 ) -> Result<()> {
-    let stride = if platform == Target::T7Pc { 1 } else { 2 };
+    let stride = if platform.generation() == crate::bytecode::Generation::T7 {
+        1
+    } else {
+        2
+    };
     let mut forbidden = globals.clone();
     forbidden.extend(variables.iter().map(|v| v.name.clone()));
     for (&id, cons) in constraints {
@@ -153,7 +157,7 @@ pub(crate) fn solve(
                 let k = slots.len();
                 let first_len = k - 3;
                 let base = h0.wrapping_mul(power(k));
-                if platform == Target::T7Pc {
+                if platform.generation() == crate::bytecode::Generation::T7 {
                     let max_prefix = 122 * (33u64.pow(first_len as u32) - 1) / 32;
                     for index in 0..62usize.pow(3) {
                         charge(work)?;
@@ -308,6 +312,10 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn prefix_digit_search_rejects_exhausted_work() {
         let mut budget = 0;
         assert!(
             prefix_digits(100_000, &mut [0; 3], &mut budget)

@@ -13,6 +13,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let sources = [
         "return 42",
+        "return function(k) return (nil and (k <= 1)) or h end",
+        "return function(a,b) a={x=1} or out E.g() end",
+        "return function(a,b) a={1,2} and out E.g() end",
+        "return function(a,b) local t={x=1} a=t or out E.g() end",
         "repeat break until true repeat break until true repeat break until true",
         "return function(n) for i=1,n do local v=f(i) if not v or v<Limit then break end g(v) end end",
         "return function() return outer() and not (not a() or not b() or c()) end",

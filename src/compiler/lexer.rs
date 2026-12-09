@@ -58,7 +58,7 @@ impl<'a> Lexer<'a> {
             line: 1,
             line_start: pos,
             tokens: 0,
-            bitwise: target == crate::bytecode::Target::T7Pc,
+            bitwise: target.generation() == crate::bytecode::Generation::T7,
         }
     }
     pub(super) fn line(&self) -> usize {

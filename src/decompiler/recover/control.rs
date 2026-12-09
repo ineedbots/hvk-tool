@@ -539,21 +539,7 @@ impl Engine<'_, '_> {
             return Ok(());
         }
         if self.analysis.code[pc].op == Op::NewTable {
-            let Some(index) = self
-                .declarations
-                .iter()
-                .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
-                .map(|(_, at)| *at)
-                .min()
-            else {
-                return Ok(());
-            };
-            let body = self.statements.split_off(index);
-            self.statements.push(Statement::Do(body));
-            self.locals.truncate(base);
-            self.declarations.retain(|(id, at)| {
-                usize::from(self.context.variables[*id].register) < base && *at < index
-            });
+            self.wrap_local_scope(base);
             return Ok(());
         }
         let mut cursor = self.analysis.next(pc);
@@ -562,21 +548,7 @@ impl Engine<'_, '_> {
             let instruction = self.analysis.code[cursor];
             if self.analysis.reads[cursor].contains(&register) {
                 if matches!(instruction.op, Op::Call | Op::TailCall) && instruction.a == register {
-                    let Some(index) = self
-                        .declarations
-                        .iter()
-                        .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
-                        .map(|(_, at)| *at)
-                        .min()
-                    else {
-                        return Ok(());
-                    };
-                    let body = self.statements.split_off(index);
-                    self.statements.push(Statement::Do(body));
-                    self.locals.truncate(base);
-                    self.declarations.retain(|(id, at)| {
-                        usize::from(self.context.variables[*id].register) < base && *at < index
-                    });
+                    self.wrap_local_scope(base);
                 }
                 break;
             }
@@ -591,6 +563,26 @@ impl Engine<'_, '_> {
         Ok(())
     }
 
+    // Close a lexical suffix consistently for explicit CLOSE and inferred ends.
+    fn wrap_local_scope(&mut self, base: usize) -> bool {
+        let Some(index) = self
+            .declarations
+            .iter()
+            .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
+            .map(|(_, at)| *at)
+            .min()
+        else {
+            return false;
+        };
+        let body = self.statements.split_off(index);
+        self.statements.push(Statement::Do(body));
+        self.locals.truncate(base);
+        self.declarations.retain(|(id, at)| {
+            usize::from(self.context.variables[*id].register) < base && *at < index
+        });
+        true
+    }
+
     pub(super) fn exec_close(&mut self, pc: usize) -> Result<()> {
         let i = self.analysis.code[pc];
         self.promote_all()?;
@@ -600,19 +592,9 @@ impl Engine<'_, '_> {
                 "CLOSE falls outside active non-parameter locals",
             ));
         }
-        let index = self
-            .declarations
-            .iter()
-            .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
-            .map(|(_, at)| *at)
-            .min()
-            .ok_or_else(|| Error::new("CLOSE has no matching local declaration"))?;
-        let body = self.statements.split_off(index);
-        self.statements.push(Statement::Do(body));
-        self.declarations.retain(|(id, at)| {
-            usize::from(self.context.variables[*id].register) < base && *at < index
-        });
-        self.locals.truncate(base);
+        if !self.wrap_local_scope(base) {
+            return Err(Error::new("CLOSE has no matching local declaration"));
+        }
 
         Ok(())
     }

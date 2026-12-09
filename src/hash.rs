@@ -10,7 +10,11 @@ pub fn cod_hash(bytes: &[u8]) -> u32 {
 /// Compute the target's function-name hash: T6 samples every second byte,
 /// while T7 samples every byte. Contributions are signed and arithmetic wraps.
 pub fn cod_hash_for_target(bytes: &[u8], target: Target) -> u32 {
-    let stride = if target == Target::T7Pc { 1 } else { 2 };
+    let stride = if target.generation() == crate::bytecode::Generation::T7 {
+        1
+    } else {
+        2
+    };
     bytes.iter().step_by(stride).fold(5381u32, |h, &byte| {
         h.wrapping_mul(33).wrapping_add(byte as i8 as i32 as u32)
     })

@@ -90,7 +90,20 @@ macro_rules! targets {
                 $variant,
             )+
         }
-        impl Target {
+        /// Instruction-set generation, independent of the platform ABI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Generation {
+    /// Original T6 instruction set and source hashing rules.
+    T6,
+    /// T7 instruction set with bitwise operations and stride-one hashes.
+    T7,
+}
+
+impl Target {
+    /// Select instruction, syntax and hash rules independently of serialization width.
+    pub const fn generation(self) -> Generation {
+        match self { Self::T7Pc => Generation::T7, _ => Generation::T6 }
+    }
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
                 match self { $(Self::$variant => $name),+ }
@@ -132,7 +145,7 @@ impl Target {
         if self.size_width() == 8 {
             header[8] = 8;
         }
-        if self == Self::T7Pc {
+        if self.generation() == Generation::T7 {
             header[5] = 14;
         }
         header

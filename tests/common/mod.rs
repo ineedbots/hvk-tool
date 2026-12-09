@@ -12,12 +12,13 @@ use std::{
     process::Command,
 };
 
+pub mod recovery;
 mod temp_dir;
-use temp_dir::TempDir;
+pub use temp_dir::TempDir;
 
 pub fn fixture(bytes: &[u8], target: Target, constants: &[bytecode::Constant]) {
     let chunk = bytecode::read_for_target(bytes, target).unwrap();
-    if matches!(target, Target::Xbox360 | Target::Ps4) {
+    if matches!(target, Target::Xbox360 | Target::Ps4 | Target::T7Pc) {
         assert_eq!(bytecode::read(bytes).unwrap(), chunk);
     }
     assert_eq!(chunk.target, target);
@@ -31,7 +32,7 @@ pub fn fixture(bytes: &[u8], target: Target, constants: &[bytecode::Constant]) {
     );
     for n in 0..bytes.len() {
         assert!(bytecode::read_for_target(&bytes[..n], target).is_err());
-        if matches!(target, Target::Xbox360 | Target::Ps4) {
+        if matches!(target, Target::Xbox360 | Target::Ps4 | Target::T7Pc) {
             assert!(bytecode::read(&bytes[..n]).is_err());
         }
     }
@@ -40,15 +41,15 @@ pub fn fixture(bytes: &[u8], target: Target, constants: &[bytecode::Constant]) {
 pub fn exact_recovery(target: Target) {
     let source = b"local t = {1, 2}; function t:foo(x) return x + self[1] end; return t";
     let pc = codegen::compile(source, "test.lua").unwrap();
-    let chunk = codegen::compile_for_target(source, "test.lua", false, target).unwrap();
+    let chunk = recovery::assert_exact(std::str::from_utf8(source).unwrap(), "test.lua", target);
     assert_eq!(pc.main, chunk.main);
-    let recovered = decompiler::decompile(&chunk, "test.lua").unwrap();
-    let rebuilt =
-        codegen::compile_for_target(recovered.as_bytes(), "test.lua", false, target).unwrap();
-    assert_eq!(
-        bytecode::write(&rebuilt).unwrap(),
-        bytecode::write(&chunk).unwrap()
-    );
+}
+
+/// A manifest adapter keeps stored metadata layouts separate from verification.
+pub struct CorpusInput<'a> {
+    pub file: &'a str,
+    pub hash: &'a str,
+    pub logical: &'a str,
 }
 
 pub fn corpus(
@@ -57,6 +58,25 @@ pub fn corpus(
     require_env: &str,
     manifest: &str,
     expected_count: usize,
+) {
+    let inputs = manifest.lines().skip(1).map(|line| {
+        let (file, hash) = line.split_once('\t').unwrap();
+        CorpusInput {
+            file,
+            hash,
+            logical: file.split_once('/').unwrap().1,
+        }
+    });
+    corpus_inputs(target, root_env, require_env, inputs, expected_count, None);
+}
+
+pub fn corpus_inputs<'a>(
+    target: Target,
+    root_env: &str,
+    require_env: &str,
+    inputs: impl Iterator<Item = CorpusInput<'a>>,
+    expected_count: usize,
+    expected_unique: Option<usize>,
 ) {
     let Some(root) = std::env::var_os(root_env) else {
         assert!(
@@ -67,57 +87,82 @@ pub fn corpus(
         return;
     };
     let root = PathBuf::from(root);
+    let mut seen = std::collections::BTreeMap::new();
     let mut count = 0;
+    let mut unique = 0;
     let mut failures = Vec::new();
-    for row in manifest.lines().skip(1) {
-        let (file, hash) = row.split_once('\t').unwrap();
+    for CorpusInput {
+        file,
+        hash,
+        logical,
+    } in inputs
+    {
         let bytes = fs::read(root.join(file)).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(&bytes)), hash, "{file}");
-        let chunk =
-            bytecode::read_for_target(&bytes, target).unwrap_or_else(|e| panic!("{file}: {e}"));
-        assert_eq!(chunk.target, target);
-        if matches!(target, Target::Xbox360 | Target::Ps4) {
-            assert_eq!(
-                bytecode::read(&bytes).unwrap(),
-                chunk,
-                "{file} detected profile"
-            );
-        }
-        assert_eq!(bytecode::write(&chunk).unwrap(), bytes, "{file} codec");
-        let text = assembly::disassemble(&chunk).unwrap();
-        assert_eq!(
-            bytecode::write(&assembly::assemble(&text).unwrap()).unwrap(),
-            bytes,
-            "{file} assembly"
-        );
-        let editable = assembly::disassemble_editable(&chunk).unwrap();
-        assert_eq!(
-            bytecode::write(&assembly::assemble_checked(&editable).unwrap()).unwrap(),
-            bytes,
-            "{file} editable assembly"
-        );
-        let logical = file.split_once('/').unwrap().1;
-        match decompiler::decompile(&chunk, logical) {
-            Ok(source) => {
-                let rebuilt =
-                    codegen::compile_for_target(source.as_bytes(), logical, false, target).unwrap();
-                assert_eq!(
-                    bytecode::write(&rebuilt).unwrap(),
-                    bytes,
-                    "{file} recompile"
-                );
-            }
-            Err(e) => failures.push(format!("{file}: {e}")),
-        }
         count += 1;
+        if expected_unique.is_some()
+            && let Some(previous) = seen.insert(hash, logical)
+        {
+            assert_eq!(
+                previous, logical,
+                "duplicate bytes with different logical identities"
+            );
+            continue;
+        }
+        let result = (|| -> hvk_tool::Result<()> {
+            let chunk = bytecode::read_for_target(&bytes, target)?;
+            assert_eq!(chunk.target, target);
+            if matches!(target, Target::Xbox360 | Target::Ps4 | Target::T7Pc) {
+                assert_eq!(bytecode::read(&bytes)?, chunk, "{file} detected profile");
+            }
+            if target.generation() == bytecode::Generation::T7 {
+                // Independent observed shipping rule, not the native hash helper.
+                let hash = format!("@{logical}(main chunk)")
+                    .bytes()
+                    .fold(5381u32, |h, b| {
+                        h.wrapping_mul(33).wrapping_add(u32::from(b))
+                    });
+                assert_eq!(chunk.main.hash, Some(hash), "{file} main hash");
+            }
+            assert_eq!(bytecode::write(&chunk)?, bytes, "{file} codec");
+            let raw = assembly::disassemble(&chunk)?;
+            assert_eq!(
+                bytecode::write(&assembly::assemble(&raw)?)?,
+                bytes,
+                "{file} raw assembly"
+            );
+            let editable = assembly::disassemble_editable(&chunk)?;
+            assert_eq!(
+                bytecode::write(&assembly::assemble_checked(&editable)?)?,
+                bytes,
+                "{file} editable assembly"
+            );
+            decompiler::analyze(&chunk)?;
+            recovery::exact_source(&chunk, logical)?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            failures.push(format!("{file}: {e}"));
+        }
+        unique += 1;
     }
     assert_eq!(count, expected_count);
+    assert_eq!(unique, expected_unique.unwrap_or(expected_count));
     assert!(
         failures.is_empty(),
         "{} failures:\n{}",
         failures.len(),
         failures.join("\n")
     );
+    println!(
+        "{} corpus: {count} file hashes verified; {unique} exact codec/assembly/source roundtrips",
+        target.name()
+    );
+}
+
+/// Construct the integration-test CLI once, preserving native path arguments.
+pub fn command() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_hvk-tool"))
 }
 
 pub fn cli(target: Target) {
@@ -131,7 +176,7 @@ pub fn cli(target: Target) {
     let recompiled = root.join("recompiled.lua");
     fs::write(&source, "return 1").unwrap();
     let run = |args: &[&str], input: &Path, output: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_hvk-tool"))
+        command()
             .args(args)
             .arg(input)
             .arg("-o")

@@ -1,6 +1,7 @@
-use hvk_tool::{assembly, bytecode, compiler::codegen, decompiler};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use hvk_tool::bytecode::Target;
+#[allow(dead_code)]
+mod common;
+use std::collections::BTreeMap;
 
 fn entries() -> Vec<(&'static str, &'static str, &'static str)> {
     include_str!("fixtures/t7-pc-fastfiles/manifest.tsv")
@@ -46,49 +47,19 @@ fn expanded_manifest_preserves_duplicates_and_previous_inputs() {
 
 #[test]
 fn expanded_shipping_roundtrips() {
-    let Some(root) = std::env::var_os("HVK_T7_PC_FASTFILES_ROOT") else {
-        assert!(
-            std::env::var_os("HVK_REQUIRE_T7_PC_FASTFILES").is_none(),
-            "HVK_T7_PC_FASTFILES_ROOT required"
-        );
-        println!("SKIP: set HVK_T7_PC_FASTFILES_ROOT to the fastfile-organized export");
-        return;
-    };
-    let root = PathBuf::from(root);
-    let mut seen = BTreeMap::new();
-    let mut exact = 0;
-    for (hash, relative, logical) in entries() {
-        let bytes = fs::read(root.join(relative)).unwrap();
-        assert_eq!(format!("{:x}", Sha256::digest(&bytes)), hash, "{relative}");
-        if seen.insert(hash, ()).is_some() {
-            continue;
-        }
-        let chunk = bytecode::read_for_target(&bytes, bytecode::Target::T7Pc).unwrap();
-        let main_hash = format!("@{logical}(main chunk)")
-            .bytes()
-            .fold(5381u32, |h, b| {
-                h.wrapping_mul(33).wrapping_add(u32::from(b))
-            });
-        assert_eq!(chunk.main.hash, Some(main_hash), "{relative}");
-        assert_eq!(bytecode::write(&chunk).unwrap(), bytes, "{relative}");
-        let raw = assembly::disassemble(&chunk).unwrap();
-        let restored = assembly::assemble(&raw).unwrap();
-        assert_eq!(bytecode::write(&restored).unwrap(), bytes, "{relative}");
-        let editable = assembly::disassemble_editable(&chunk).unwrap();
-        let restored = assembly::assemble_checked(&editable).unwrap();
-        assert_eq!(bytecode::write(&restored).unwrap(), bytes, "{relative}");
-        decompiler::analyze(&chunk).unwrap();
-        let source = decompiler::decompile(&chunk, logical)
-            .unwrap_or_else(|error| panic!("{relative}: {error}"));
-        let rebuilt =
-            codegen::compile_for_target(source.as_bytes(), logical, false, bytecode::Target::T7Pc)
-                .unwrap();
-        assert_eq!(bytecode::write(&rebuilt).unwrap(), bytes, "{relative}");
-        exact += 1;
-    }
-    assert_eq!(seen.len(), 3788);
-    assert_eq!(exact, 3788);
-    println!(
-        "T7 fastfiles: 8149 hashes verified, 3788 unique structural roundtrips, {exact} exact source roundtrips; no source failures accepted"
+    let inputs = entries()
+        .into_iter()
+        .map(|(hash, file, logical)| common::CorpusInput {
+            file,
+            hash,
+            logical,
+        });
+    common::corpus_inputs(
+        Target::T7Pc,
+        "HVK_T7_PC_FASTFILES_ROOT",
+        "HVK_REQUIRE_T7_PC_FASTFILES",
+        inputs,
+        8149,
+        Some(3788),
     );
 }

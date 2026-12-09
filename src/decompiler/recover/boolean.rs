@@ -160,7 +160,10 @@ impl Engine<'_, '_> {
                     fall_expr,
                     jump_expr,
                     value: None,
-                    materialized: b.materialized,
+                    // Booleanizing a nil prefix would fold away its explicit
+                    // LOADNIL/TEST when this graph becomes an operand value.
+                    materialized: b.materialized
+                        && !condition_contains_nil(&a.fall_expr, &mut self.context.work)?,
                 };
                 nodes.remove(k + 1);
                 merged = true;
@@ -445,13 +448,25 @@ impl Engine<'_, '_> {
         // surviving local. Taking it as a temporary would consume it at the
         // first test and lose the later operand (including assignment RHSs
         // whose result register lies below that local).
+        let constructor_floor = if self.analysis.reads[pc]
+            .iter()
+            .any(|r| self.tables.contains_key(r))
+        {
+            self.first_write(final_pc)?
+        } else {
+            None
+        };
         if let Some(top) = self.analysis.reads[pc]
             .iter()
             .copied()
             .filter(|r| {
                 *r != register
                     && self.pending.get(r).is_some_and(|p| {
-                        p.uses > 1
+                        p.uses
+                            .saturating_sub(self.tables.get(r).map_or(0, |t| t.absorbed))
+                            > 1
+                            || (self.tables.contains_key(r)
+                                && constructor_floor.is_some_and(|floor| *r < floor))
                             || self
                                 .pending
                                 .keys()
@@ -959,5 +974,21 @@ pub(super) fn negate(expression: Expr) -> Expr {
         Expr::Binary(Binary::Eq, left, right) => Expr::Binary(Binary::Ne, left, right),
         Expr::Binary(Binary::Ne, left, right) => Expr::Binary(Binary::Eq, left, right),
         other => Expr::Unary(Unary::Not, Box::new(other)),
+    }
+}
+
+// Only logical operands are examined: nil in a comparison or call argument
+// does not trigger the unary-not constant folding that changes a condition.
+fn condition_contains_nil(expression: &Expr, work: &mut usize) -> Result<bool> {
+    *work = work
+        .checked_sub(1)
+        .ok_or_else(|| Error::new("source recovery work limit exceeded"))?;
+    match expression {
+        Expr::Nil => Ok(true),
+        Expr::Unary(Unary::Not, inner) => condition_contains_nil(inner, work),
+        Expr::Binary(Binary::And | Binary::Or, left, right) => {
+            Ok(condition_contains_nil(left, work)? || condition_contains_nil(right, work)?)
+        }
+        _ => Ok(false),
     }
 }

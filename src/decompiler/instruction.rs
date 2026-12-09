@@ -88,6 +88,8 @@ pub struct Instruction {
 
 impl Instruction {
     /// Decode and normalize a supported T6 instruction word.
+    /// This compatibility API cannot infer a generation from a raw word. Use
+    /// [`Self::decode_for_target`] whenever the input generation is not fixed to T6.
     /// Rejects unsupported opcodes; register/constant references need analysis.
     pub fn decode(raw: u32) -> Result<Self> {
         use Op::*;
@@ -159,15 +161,15 @@ impl Instruction {
     /// T7 bitwise variants have distinct semantic operations. Disabled structure
     /// and intrinsic opcodes are rejected rather than treated as executable code.
     pub fn decode_for_target(raw: u32, target: crate::bytecode::Target) -> Result<Self> {
-        if target != crate::bytecode::Target::T7Pc {
+        if target.generation() != crate::bytecode::Generation::T7 {
             return Self::decode(raw);
         }
         let physical = Raw(raw).opcode();
         let bitwise = match physical {
-            60 | 61 => Some(Op::ShiftLeft),
-            62 | 63 => Some(Op::ShiftRight),
-            64 | 65 => Some(Op::BitwiseAnd),
-            66 | 67 => Some(Op::BitwiseOr),
+            op::t7::SHIFT_LEFT | op::t7::SHIFT_LEFT_BK => Some(Op::ShiftLeft),
+            op::t7::SHIFT_RIGHT | op::t7::SHIFT_RIGHT_BK => Some(Op::ShiftRight),
+            op::t7::BITWISE_AND | op::t7::BITWISE_AND_BK => Some(Op::BitwiseAnd),
+            op::t7::BITWISE_OR | op::t7::BITWISE_OR_BK => Some(Op::BitwiseOr),
             _ => None,
         };
         // Bitwise operations share arithmetic operand fields, but not semantics.
