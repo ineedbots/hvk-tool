@@ -29,21 +29,81 @@ impl Engine<'_, '_> {
                 if a.value.is_some() || a.fall != b.start {
                     continue;
                 }
+                if b.value.is_none()
+                    && b.materialized
+                    && b.fall == VALUE_FALSE
+                    && b.jump == VALUE_TRUE
+                {
+                    let expression = Expr::Unary(Unary::Not, Box::new(b.fall_expr.clone()));
+                    nodes[k + 1].value = Some(expression);
+                    merged = true;
+                    break;
+                }
                 if let Some(value) = &b.value {
                     let value = if a.jump == VALUE_FALSE {
                         Expr::Binary(
                             Binary::And,
-                            Box::new(a.fall_expr.clone()),
+                            Box::new(if a.materialized {
+                                Expr::Unary(Unary::Not, Box::new(a.jump_expr.clone()))
+                            } else {
+                                a.fall_expr.clone()
+                            }),
                             Box::new(value.clone()),
                         )
                     } else if a.jump == VALUE_TRUE {
                         Expr::Binary(
                             Binary::Or,
-                            Box::new(a.jump_expr.clone()),
+                            Box::new(if a.materialized {
+                                Expr::Unary(Unary::Not, Box::new(a.fall_expr.clone()))
+                            } else {
+                                a.jump_expr.clone()
+                            }),
                             Box::new(value.clone()),
                         )
                     } else {
                         continue;
+                    };
+                    let value = if a.materialized {
+                        if let Expr::Binary(op @ (Binary::And | Binary::Or), left, right) = value {
+                            if matches!(
+                                right.as_ref(),
+                                Expr::Unary(Unary::Not, _)
+                                    | Expr::Bool(_)
+                                    | Expr::Binary(
+                                        Binary::Eq
+                                            | Binary::Ne
+                                            | Binary::Lt
+                                            | Binary::Le
+                                            | Binary::Gt
+                                            | Binary::Ge,
+                                        ..
+                                    )
+                            ) {
+                                let complement = if op == Binary::And {
+                                    &a.jump_expr
+                                } else {
+                                    &a.fall_expr
+                                };
+                                Expr::Unary(
+                                    Unary::Not,
+                                    Box::new(Expr::Binary(
+                                        if op == Binary::And {
+                                            Binary::Or
+                                        } else {
+                                            Binary::And
+                                        },
+                                        Box::new(complement.clone()),
+                                        Box::new(negate(*right)),
+                                    )),
+                                )
+                            } else {
+                                Expr::Binary(op, left, right)
+                            }
+                        } else {
+                            value
+                        }
+                    } else {
+                        value
                     };
                     expression_depth(&value, 0)?;
                     nodes[k] = ConditionNode {
@@ -53,10 +113,14 @@ impl Engine<'_, '_> {
                         fall_expr: Expr::Bool(false),
                         jump_expr: Expr::Bool(true),
                         value: Some(value),
+                        materialized: false,
                     };
                     nodes.remove(k + 1);
                     merged = true;
                     break;
+                }
+                if a.jump == b.jump && a.materialized != b.materialized {
+                    continue;
                 }
                 let (fall_expr, jump_expr) = if a.jump == b.jump {
                     (
@@ -96,6 +160,10 @@ impl Engine<'_, '_> {
                     fall_expr,
                     jump_expr,
                     value: None,
+                    // Booleanizing a nil prefix would fold away its explicit
+                    // LOADNIL/TEST when this graph becomes an operand value.
+                    materialized: b.materialized
+                        && !condition_contains_nil(&a.fall_expr, &mut self.context.work)?,
                 };
                 nodes.remove(k + 1);
                 merged = true;
@@ -110,9 +178,12 @@ impl Engine<'_, '_> {
 
     pub(super) fn condition_test(&mut self, start: usize, end: usize) -> Result<Option<usize>> {
         let mut test = start;
+        let mut constructors: BTreeSet<_> = self.tables.keys().copied().collect();
         while test < end && !self.analysis.code[test].is_test() {
             self.charge(1)?;
             let i = self.analysis.code[test];
+            let constructor_store = matches!(i.op, Op::SetField | Op::SetTable | Op::SetList)
+                && constructors.contains(&i.a);
             if matches!(
                 i.op,
                 Op::Jump
@@ -127,10 +198,25 @@ impl Engine<'_, '_> {
                     | Op::SetField
                     | Op::SetTable
                     | Op::SetList
-            ) || (i.op == Op::Call && i.c == 1)
+            ) && !constructor_store
+                || (i.op == Op::Call && i.c == 1)
                 || (i.op == Op::LoadBool && i.c != 0)
             {
                 return Ok(None);
+            }
+            // Constructor stores in an expression's call arguments are not
+            // statements. Stop treating a register as a constructor when its
+            // value is overwritten or passed to a call.
+            self.charge(self.analysis.writes[test].len() + self.analysis.reads[test].len())?;
+            for r in &self.analysis.writes[test] {
+                constructors.remove(r);
+            }
+            if i.op == Op::NewTable {
+                constructors.insert(i.a);
+            } else if i.op == Op::Call {
+                for r in &self.analysis.reads[test] {
+                    constructors.remove(r);
+                }
             }
             test = self.analysis.next(test);
         }
@@ -151,6 +237,9 @@ impl Engine<'_, '_> {
         let first = self.analysis.code[pc];
         let jp = if first.op == Op::Jump { pc } else { pc + 1 };
         let mut final_pc = self.jump_target(jp)?;
+        if first.op == Op::TestSet && final_pc == pc + 2 && self.pending.contains_key(&first.a) {
+            self.promote(first.a)?;
+        }
         if first.op == Op::TestSet
             && final_pc == pc + 2
             && let Some(&id) = self.locals.get(usize::from(first.a))
@@ -201,6 +290,13 @@ impl Engine<'_, '_> {
         if final_pc > end || final_pc < pc + 3 {
             return Ok(None);
         }
+        // Cache and closure capture DATA words belong to the preceding value
+        // producer. Inspect its writes and use counts, not its final payload.
+        let mut result_pc = final_pc - 1;
+        while result_pc > pc && self.analysis.code[result_pc].op == Op::Data {
+            self.charge(1)?;
+            result_pc -= 1;
+        }
         let no = self.analysis.code[final_pc - 2];
         let yes = self.analysis.code[final_pc - 1];
         let labels = no.op == Op::LoadBool
@@ -213,8 +309,8 @@ impl Engine<'_, '_> {
         let (register, leaf_end) = if labels {
             (yes.a, final_pc - 2)
         } else {
-            let writes = &self.analysis.writes[final_pc - 1];
-            let last = self.analysis.code[final_pc - 1];
+            let writes = &self.analysis.writes[result_pc];
+            let last = self.analysis.code[result_pc];
             if matches!(last.op, Op::SetList | Op::SetField | Op::SetTable)
                 && self.analysis.code[pc..final_pc]
                     .iter()
@@ -262,6 +358,7 @@ impl Engine<'_, '_> {
             }
         }
         if let Some(previous) = self.pending.get(&register)
+            && (previous.uses > 1 || !self.analysis.reads[pc].contains(&register))
             && self.analysis.code[pc..leaf_end]
                 .iter()
                 .any(|i| i.op == Op::TestSet && i.a == register)
@@ -320,6 +417,73 @@ impl Engine<'_, '_> {
                 self.promote(top)?;
             }
         }
+        if first.op == Op::Test
+            && first.a < register
+            && let Some(store) = self.analysis.code.get(final_pc).copied()
+            && store.op == Op::SetField
+            && store.c == register
+            && let Some(prefix) = self.pending.get(&first.a)
+        {
+            let start = prefix.start;
+            let mut previous = None;
+            for q in 0..start {
+                self.charge(1)?;
+                for index in instruction_constants(self.analysis.code[q]) {
+                    previous = Some(previous.map_or(index, |old: u32| old.max(index)));
+                }
+            }
+            let key = u32::from(store.b);
+            let mut prefix_precedes_key = false;
+            for q in start..pc {
+                self.charge(1)?;
+                prefix_precedes_key |= instruction_constants(self.analysis.code[q])
+                    .iter()
+                    .any(|index| *index < key && previous.is_none_or(|old| *index > old));
+            }
+            if previous.is_none_or(|old| key > old) && prefix_precedes_key {
+                self.promote(first.a)?;
+            }
+        }
+        // A tested definition read again on the value's fallthrough is a
+        // surviving local. Taking it as a temporary would consume it at the
+        // first test and lose the later operand (including assignment RHSs
+        // whose result register lies below that local).
+        let constructor_floor = if self.analysis.reads[pc]
+            .iter()
+            .any(|r| self.tables.contains_key(r))
+        {
+            self.first_write(final_pc)?
+        } else {
+            None
+        };
+        if let Some(top) = self.analysis.reads[pc]
+            .iter()
+            .copied()
+            .filter(|r| {
+                *r != register
+                    && self.pending.get(r).is_some_and(|p| {
+                        p.uses
+                            .saturating_sub(self.tables.get(r).map_or(0, |t| t.absorbed))
+                            > 1
+                            || (self.tables.contains_key(r)
+                                && constructor_floor.is_some_and(|floor| *r < floor))
+                            || self
+                                .pending
+                                .keys()
+                                .any(|other| *other > *r && *other < register)
+                    })
+            })
+            .max()
+        {
+            self.promote(top)?;
+        }
+        if first.op == Op::Test
+            && pc > 0
+            && self.analysis.code[pc - 1].op == Op::LoadBool
+            && self.pending.get(&first.a).is_some_and(|p| p.uses > 1)
+        {
+            self.promote(first.a)?;
+        }
         let initial = self.save()?;
         self.value_mode = true;
         self.value_target = Some(register);
@@ -328,7 +492,43 @@ impl Engine<'_, '_> {
         self.value_target = initial.value_target;
         match result {
             Ok(expression) if self.statements.len() == initial.statements.len() => {
-                self.push(register, expression, final_pc - 1, pc, false, false)?;
+                // A discarded trailing initializer can leave a short-circuit
+                // result above the declaration's real locals. Reuse as a call
+                // base proves that register is scratch, not another local.
+                if self.analysis.use_count(result_pc, register) == 0
+                    && let Some((&lower, _)) = self.pending.range(..register).next_back()
+                    && lower + 1 == register
+                {
+                    let mut cursor = final_pc;
+                    let mut scratch_call = false;
+                    while cursor < end {
+                        self.charge(1)?;
+                        let i = self.analysis.code[cursor];
+                        if matches!(i.op, Op::Call | Op::TailCall | Op::SelfOp) {
+                            scratch_call = i.a == register;
+                            break;
+                        }
+                        if i.is_test() || matches!(i.op, Op::Jump | Op::Return | Op::Close) {
+                            break;
+                        }
+                        cursor = self.analysis.next(cursor);
+                    }
+                    if scratch_call {
+                        self.promote(lower)?;
+                        if let Some(Statement::Local { values, .. }) = self.statements.last_mut() {
+                            values.push(expression);
+                            return Ok(Some(final_pc));
+                        }
+                        return Err(Error::new("discarded value has no initializer declaration"));
+                    }
+                }
+                let start = self.analysis.reads[pc]
+                    .iter()
+                    .filter_map(|r| initial.pending.get(r).map(|p| p.start))
+                    .min()
+                    .unwrap_or(pc)
+                    .min(pc);
+                self.push(register, expression, result_pc, start, false, false)?;
                 Ok(Some(final_pc))
             }
             _ => {
@@ -368,6 +568,7 @@ impl Engine<'_, '_> {
                         fall_expr: Expr::Bool(false),
                         jump_expr: Expr::Bool(true),
                         value: Some(value),
+                        materialized: false,
                     });
                     start = q;
                     break;
@@ -375,7 +576,8 @@ impl Engine<'_, '_> {
                 let i = self.analysis.code[q];
                 if q > pc
                     && i.is_test()
-                    && self.tables.contains_key(&register)
+                    && (self.tables.contains_key(&register)
+                        || (i.op == Op::TestSet && i.a != register))
                     && let Some(next) = self.try_value(q, leaf_end)?
                 {
                     q = next;
@@ -399,6 +601,7 @@ impl Engine<'_, '_> {
                         fall_expr: Expr::Bool(false),
                         jump_expr: Expr::Bool(true),
                         value: None,
+                        materialized: false,
                     });
                     start = q + 1;
                     break;
@@ -457,6 +660,7 @@ impl Engine<'_, '_> {
                         fall_expr,
                         jump_expr,
                         value: None,
+                        materialized: labels && (target == final_pc - 1 || target == final_pc - 2),
                     });
                     start = q + 2;
                     break;
@@ -504,7 +708,17 @@ impl Engine<'_, '_> {
         if let Some(value) = node.value {
             Ok(value)
         } else if node.fall == VALUE_FALSE && node.jump == VALUE_TRUE {
-            Ok(node.jump_expr)
+            if matches!(
+                node.jump_expr,
+                Expr::Binary(
+                    Binary::Eq | Binary::Ne | Binary::Lt | Binary::Le | Binary::Gt | Binary::Ge,
+                    ..
+                )
+            ) {
+                Ok(node.jump_expr)
+            } else {
+                Ok(Expr::Unary(Unary::Not, Box::new(node.fall_expr)))
+            }
         } else {
             Err(Error::new("value does not produce a result"))
         }
@@ -550,6 +764,7 @@ impl Engine<'_, '_> {
                     fall_expr: Expr::Bool(false),
                     jump_expr: Expr::Bool(true),
                     value: None,
+                    materialized: false,
                 });
                 states.push(self.save()?);
                 start += 1;
@@ -562,7 +777,7 @@ impl Engine<'_, '_> {
             {
                 break;
             }
-            let Some(test) = self.condition_test(start, end)? else {
+            let Some(mut test) = self.condition_test(start, end)? else {
                 break;
             };
             if self.analysis.code[test].op == Op::TestSet || test + 1 >= end {
@@ -573,7 +788,25 @@ impl Engine<'_, '_> {
                 while q < test {
                     q = self.exec(q)?;
                 }
+                if self.analysis.code[test].op == Op::Test {
+                    let target = self.jump_target(test + 1)?;
+                    if target > test + 2
+                        && target < end
+                        && self.analysis.code[target].is_test()
+                        && self.analysis.reads[target].contains(&self.analysis.code[test].a)
+                        && self.try_value(test, target)?.is_some()
+                    {
+                        test = target;
+                    }
+                }
                 let fall_expr = self.condition_expr(test)?;
+                if self.pending.values().any(|p| p.start >= start) {
+                    // A computation preceding this atom is used by a later
+                    // atom, rather than by this test. Combining the graph
+                    // would move it across a short-circuit edge. Keep the
+                    // preceding atom as a branch and recover the local there.
+                    return Err(Error::new("condition leaves an untested prefix value"));
+                }
                 if self.statements.len() != initial.statements.len() {
                     return Err(Error::new("statement in condition"));
                 }
@@ -586,6 +819,7 @@ impl Engine<'_, '_> {
                     jump_expr: negate(fall_expr.clone()),
                     fall_expr,
                     value: None,
+                    materialized: false,
                 });
                 states.push(self.save()?);
                 Ok(())
@@ -598,11 +832,18 @@ impl Engine<'_, '_> {
         self.restore(initial.clone());
         for count in (1..=nodes.len()).rev() {
             let then_start = nodes[count - 1].fall;
+            let then_target =
+                if count > 1 && then_start < end && self.analysis.code[then_start].op == Op::Jump {
+                    let target = self.jump_target(then_start)?;
+                    self.condition_target(end, target)?
+                } else {
+                    then_start
+                };
             let starts: BTreeSet<_> = nodes[1..count].iter().map(|n| n.start).collect();
             let exits: BTreeSet<_> = nodes[..count]
                 .iter()
                 .map(|n| n.jump)
-                .filter(|j| *j != then_start && !starts.contains(j))
+                .filter(|j| *j != then_start && *j != then_target && !starts.contains(j))
                 .collect();
             if exits.len() > 1 {
                 continue;
@@ -633,8 +874,10 @@ impl Engine<'_, '_> {
                     continue;
                 }
             }
-            if let Some(node) = self.reduce_conditions(nodes[..count].to_vec())?
-                && node.fall == then_start
+            let mut graph = nodes[..count].to_vec();
+            graph[count - 1].fall = then_target;
+            if let Some(node) = self.reduce_conditions(graph)?
+                && node.fall == then_target
                 && node.jump == false_start
                 && states[count - 1]
                     .pending
@@ -731,5 +974,21 @@ pub(super) fn negate(expression: Expr) -> Expr {
         Expr::Binary(Binary::Eq, left, right) => Expr::Binary(Binary::Ne, left, right),
         Expr::Binary(Binary::Ne, left, right) => Expr::Binary(Binary::Eq, left, right),
         other => Expr::Unary(Unary::Not, Box::new(other)),
+    }
+}
+
+// Only logical operands are examined: nil in a comparison or call argument
+// does not trigger the unary-not constant folding that changes a condition.
+fn condition_contains_nil(expression: &Expr, work: &mut usize) -> Result<bool> {
+    *work = work
+        .checked_sub(1)
+        .ok_or_else(|| Error::new("source recovery work limit exceeded"))?;
+    match expression {
+        Expr::Nil => Ok(true),
+        Expr::Unary(Unary::Not, inner) => condition_contains_nil(inner, work),
+        Expr::Binary(Binary::And | Binary::Or, left, right) => {
+            Ok(condition_contains_nil(left, work)? || condition_contains_nil(right, work)?)
+        }
+        _ => Ok(false),
     }
 }

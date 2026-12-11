@@ -1,5 +1,5 @@
 //! Versioned lossless assembly v1. Numeric operands are physical bit fields.
-use crate::bytecode::opcode::{Instruction, Mode, NAMES, mode};
+use crate::bytecode::opcode::{Instruction, Mode, mode_for_target, names_for_target};
 use crate::bytecode::{self, Chunk, Constant, MAX_BYTES, MAX_DEPTH, Prototype, TypeEntry};
 use crate::{Error, Result};
 use std::collections::HashMap;
@@ -61,7 +61,7 @@ fn disassemble_impl(chunk: &Chunk, editable: bool) -> Result<String> {
 fn disassemble_inner(chunk: &Chunk, editable: bool) -> Result<String> {
     bytecode::write(chunk)?;
     if editable {
-        crate::assembly_operands::validate(&chunk.main, "main")?;
+        validate_operands(chunk)?;
     }
     let mut text = format!(".hvk 1 {}\n", chunk.target.name());
     text.push_str(if editable {
@@ -75,7 +75,7 @@ fn disassemble_inner(chunk: &Chunk, editable: bool) -> Result<String> {
         }
         writeln!(text, ".type {} {}", t.id, hex(&t.name)).unwrap();
     }
-    print_proto(&chunk.main, &mut text, "main", editable)?;
+    print_proto(&chunk.main, &mut text, "main", editable, chunk.target)?;
     if text.len() > MAX_BYTES || text.lines().count() > bytecode::MAX_ITEMS {
         return Err(Error::new(
             "disassembly exceeds assembly byte or line budget",
@@ -84,7 +84,13 @@ fn disassemble_inner(chunk: &Chunk, editable: bool) -> Result<String> {
     Ok(text)
 }
 
-fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) -> Result<()> {
+fn print_proto(
+    p: &Prototype,
+    text: &mut String,
+    path: &str,
+    editable: bool,
+    target: bytecode::Target,
+) -> Result<()> {
     writeln!(
         text,
         "# Function {path}: {} instructions, {} constants, {} children",
@@ -118,20 +124,20 @@ fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) -> 
         writeln!(
             text,
             "# pc={pc:04} raw=0x{raw:08x} {}",
-            crate::assembly_annotations::instruction(p, i, path)
+            crate::assembly_annotations::instruction_for_target(p, i, path, target)
         )
         .unwrap();
         write!(text, "L{pc}: ").unwrap();
-        if let Some(name) = NAMES.get(i.opcode() as usize) {
+        if let Some(name) = names_for_target(target).get(i.opcode() as usize) {
             let operand = |field, value| {
                 if editable {
-                    crate::assembly_operands::symbolic(i.opcode(), field, value)
+                    crate::assembly_operands::symbolic(i.opcode(), field, value, target)
                 } else {
                     value.to_string()
                 }
             };
             let a = operand(0, u32::from(i.a()));
-            match mode(i.opcode()) {
+            match mode_for_target(i.opcode(), target) {
                 Mode::Abc => writeln!(
                     text,
                     "{name} {a} {} {}",
@@ -186,13 +192,14 @@ fn print_proto(p: &Prototype, text: &mut String, path: &str, editable: bool) -> 
     }
     writeln!(text, ".children").unwrap();
     for (index, child) in p.children.iter().enumerate() {
-        print_proto(child, text, &format!("{path}.{index}"), editable)?;
+        print_proto(child, text, &format!("{path}.{index}"), editable, target)?;
     }
     writeln!(text, ".end").unwrap();
     Ok(())
 }
 
 struct Parser<'a> {
+    target: bytecode::Target,
     lines: Vec<(usize, Vec<&'a str>)>,
     pos: usize,
     source_line: usize,
@@ -282,19 +289,19 @@ impl<'a> Parser<'a> {
                 code.push(num(t[1])?);
                 continue;
             }
-            let mut op = NAMES
+            let mut op = names_for_target(self.target)
                 .iter()
                 .position(|&n| n == t[0])
                 .ok_or_else(|| self.error("unknown opcode"))? as u8;
             if t.len() >= 3 {
-                op = crate::assembly_operands::select_b(op, t[2]);
+                op = crate::assembly_operands::select_b(op, t[2], self.target);
             }
             let mut refs = Vec::new();
             let mut operand = |field: usize| {
-                crate::assembly_operands::operand(op, field, t[field + 1], &mut refs)
+                crate::assembly_operands::operand(op, field, t[field + 1], &mut refs, self.target)
                     .map_err(|e| Error::new(format!("assembly line {source_line}: {e}")))
             };
-            let word = match mode(op) {
+            let word = match mode_for_target(op, self.target) {
                 Mode::Abc if t.len() == 4 => {
                     let a = operand(0)?
                         .try_into()
@@ -448,6 +455,7 @@ fn assemble_inner(text: &str) -> Result<Chunk> {
         }
     }
     let mut p = Parser {
+        target: bytecode::Target::Pc,
         lines,
         pos: 0,
         source_line: 1,
@@ -459,6 +467,7 @@ fn assemble_inner(text: &str) -> Result<Chunk> {
         return Err(p.error("unsupported assembly version or target"));
     }
     let target = bytecode::Target::parse(t[2]).map_err(|e| p.error(&e.to_string()))?;
+    p.target = target;
     let mut types = Vec::new();
     while p.peek() == ".type" {
         let t = p.expect(".type", 3)?;
@@ -485,7 +494,16 @@ fn assemble_inner(text: &str) -> Result<Chunk> {
 pub fn assemble_checked(text: &str) -> Result<Chunk> {
     crate::stack::run(|| {
         let chunk = assemble(text)?;
-        crate::assembly_operands::validate(&chunk.main, "main")?;
+        validate_operands(&chunk)?;
         Ok(chunk)
     })
+}
+
+fn validate_operands(chunk: &Chunk) -> Result<()> {
+    if chunk.target.generation() == crate::bytecode::Generation::T7 {
+        // T7 additionally checks execution edges and payload ownership.
+        crate::decompiler::analyze(chunk).map(|_| ())
+    } else {
+        crate::assembly_operands::validate(&chunk.main, "main")
+    }
 }

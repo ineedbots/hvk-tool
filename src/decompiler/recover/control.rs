@@ -150,6 +150,14 @@ impl Engine<'_, '_> {
         if stores.len() < 2 && last == high {
             return Ok(None);
         }
+        if let Some(first) = self.first_write(cursor)?
+            && usize::from(first) > self.locals.len()
+            && self.pending.range(..first).next_back().is_some()
+        {
+            let top = *self.pending.range(..first).next_back().unwrap().0;
+            self.promote(top)?;
+            return Ok(None);
+        }
         let mut values = vec![];
         for &(store, register) in stores.iter().rev() {
             values.push(if let Some(register) = register {
@@ -257,10 +265,53 @@ impl Engine<'_, '_> {
             }
         }
         if false_start < pc + width || false_start > end {
-            if let Some(next) = self.break_condition(pc, end)? {
+            if let Some(next) = self.break_condition(pc, end, depth)? {
                 return Ok(next);
             }
             return Err(Error::new("non-forward conditional is not implemented"));
+        }
+        // A local tested once can be overwritten in both arms and then read
+        // after their join. Its incoming definition has just one use, so the
+        // ordinary pending-use heuristic cannot distinguish it from a test
+        // temporary. Preserve the identity before consuming the condition.
+        if false_start >= 2
+            && self.analysis.code[false_start - 1].op == Op::Jump
+            && !self.analysis.code[false_start - 2].is_test()
+        {
+            let join = self.jump_target(false_start - 1)?;
+            if join > false_start
+                && join <= end
+                && let Some(register) = self.first_write(pc + width)?
+                && self.first_write(false_start)? == Some(register)
+                && self.analysis.reads[pc].contains(&register)
+                && self.pending.contains_key(&register)
+            {
+                let mut cursor = join;
+                while cursor < end {
+                    self.charge(1)?;
+                    let i = self.analysis.code[cursor];
+                    if self.analysis.reads[cursor].contains(&register) {
+                        self.promote(register)?;
+                        break;
+                    }
+                    if self.analysis.writes[cursor].contains(&register)
+                        || i.is_test()
+                        || matches!(
+                            i.op,
+                            Op::Jump
+                                | Op::Return
+                                | Op::TailCall
+                                | Op::Close
+                                | Op::ForPrep
+                                | Op::ForLoop
+                                | Op::TForLoop
+                        )
+                    {
+                        break;
+                    }
+                    cursor = self.analysis.next(cursor);
+                }
+            }
         }
         self.prepare(pc, None)?;
         let reads = &self.analysis.reads[pc];
@@ -275,11 +326,13 @@ impl Engine<'_, '_> {
         }
         // Branch temporaries begin above locals that survive the test, even
         // when those locals have no later reads.
-        let first = self
-            .first_write(pc + width)?
-            .into_iter()
-            .chain(self.first_write(false_start)?)
-            .max();
+        let then_first = self.first_write(pc + width)?;
+        let else_first = if false_start < end || then_first.is_none() {
+            self.first_write(false_start)?
+        } else {
+            None
+        };
+        let first = then_first.into_iter().chain(else_first).max();
         if let Some(first) = first {
             let locals: Vec<_> = self
                 .pending
@@ -358,13 +411,22 @@ impl Engine<'_, '_> {
         Ok(after)
     }
 
-    pub(super) fn break_condition(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+    pub(super) fn break_condition(
+        &mut self,
+        pc: usize,
+        end: usize,
+        depth: usize,
+    ) -> Result<Option<usize>> {
         let Some(exit) = self.loop_exit else {
             return Ok(None);
         };
         if !self.analysis.code[pc].is_test() || !self.is_loop_exit(pc + 1)? {
             return Ok(None);
         }
+        // Declarations needed by the first test belong before the break's
+        // condition graph. Snapshot after preparation so a reused local does
+        // not look like an intervening statement inside that graph.
+        self.prepare(pc, None)?;
         let initial = self.save()?;
         let mut nodes = vec![];
         let mut start = pc;
@@ -393,10 +455,21 @@ impl Engine<'_, '_> {
                 jump_expr: negate(fall_expr.clone()),
                 fall_expr,
                 value: None,
+                materialized: false,
             });
             let next = test + 2;
             let explicit_break = next < end && self.is_loop_exit(next)?;
-            let continuation = next + usize::from(explicit_break);
+            let else_start = if explicit_break
+                && next + 2 < end
+                && self.analysis.code[next + 1].op == Op::Jump
+                && self.jump_target(next + 1)? == end
+                && target == next + 2
+            {
+                Some(target)
+            } else {
+                None
+            };
+            let continuation = else_start.unwrap_or(next + usize::from(explicit_break));
             self.charge(nodes.len())?;
             let mut graph = nodes.clone();
             for node in &mut graph {
@@ -422,7 +495,7 @@ impl Engine<'_, '_> {
                 if let Some(condition) = condition
                     && self.pending.keys().all(|r| initial.pending.contains_key(r))
                 {
-                    candidates.push((condition, continuation, self.save()?));
+                    candidates.push((condition, continuation, self.save()?, else_start));
                 }
             }
             if explicit_break {
@@ -431,15 +504,24 @@ impl Engine<'_, '_> {
             start = next;
         }
         self.restore(initial);
-        if let Some((condition, continuation, state)) = candidates.pop() {
+        if let Some((condition, continuation, state, else_start)) = candidates.pop() {
             self.restore(state);
             self.promote_all()?;
+            let else_body = if let Some(start) = else_start {
+                Some(self.branch(start, end, depth + 1)?)
+            } else {
+                None
+            };
             self.statements.push(Statement::If {
                 condition,
                 then_body: vec![Statement::Break],
-                else_body: None,
+                else_body,
             });
-            Ok(Some(continuation))
+            Ok(Some(if else_start.is_some() {
+                end
+            } else {
+                continuation
+            }))
         } else {
             Ok(None)
         }
@@ -456,27 +538,17 @@ impl Engine<'_, '_> {
         if base < self.block_start_locals || base >= self.locals.len() {
             return Ok(());
         }
+        if self.analysis.code[pc].op == Op::NewTable {
+            self.wrap_local_scope(base);
+            return Ok(());
+        }
         let mut cursor = self.analysis.next(pc);
         while cursor < self.block_end {
             self.charge(1)?;
             let instruction = self.analysis.code[cursor];
             if self.analysis.reads[cursor].contains(&register) {
                 if matches!(instruction.op, Op::Call | Op::TailCall) && instruction.a == register {
-                    let Some(index) = self
-                        .declarations
-                        .iter()
-                        .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
-                        .map(|(_, at)| *at)
-                        .min()
-                    else {
-                        return Ok(());
-                    };
-                    let body = self.statements.split_off(index);
-                    self.statements.push(Statement::Do(body));
-                    self.locals.truncate(base);
-                    self.declarations.retain(|(id, at)| {
-                        usize::from(self.context.variables[*id].register) < base && *at < index
-                    });
+                    self.wrap_local_scope(base);
                 }
                 break;
             }
@@ -491,6 +563,26 @@ impl Engine<'_, '_> {
         Ok(())
     }
 
+    // Close a lexical suffix consistently for explicit CLOSE and inferred ends.
+    fn wrap_local_scope(&mut self, base: usize) -> bool {
+        let Some(index) = self
+            .declarations
+            .iter()
+            .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
+            .map(|(_, at)| *at)
+            .min()
+        else {
+            return false;
+        };
+        let body = self.statements.split_off(index);
+        self.statements.push(Statement::Do(body));
+        self.locals.truncate(base);
+        self.declarations.retain(|(id, at)| {
+            usize::from(self.context.variables[*id].register) < base && *at < index
+        });
+        true
+    }
+
     pub(super) fn exec_close(&mut self, pc: usize) -> Result<()> {
         let i = self.analysis.code[pc];
         self.promote_all()?;
@@ -500,19 +592,9 @@ impl Engine<'_, '_> {
                 "CLOSE falls outside active non-parameter locals",
             ));
         }
-        let index = self
-            .declarations
-            .iter()
-            .filter(|(id, _)| usize::from(self.context.variables[*id].register) >= base)
-            .map(|(_, at)| *at)
-            .min()
-            .ok_or_else(|| Error::new("CLOSE has no matching local declaration"))?;
-        let body = self.statements.split_off(index);
-        self.statements.push(Statement::Do(body));
-        self.declarations.retain(|(id, at)| {
-            usize::from(self.context.variables[*id].register) < base && *at < index
-        });
-        self.locals.truncate(base);
+        if !self.wrap_local_scope(base) {
+            return Err(Error::new("CLOSE has no matching local declaration"));
+        }
 
         Ok(())
     }

@@ -35,7 +35,9 @@ cargo +nightly-2026-12-07 fuzz run source -- -max_total_time=120 -timeout=10 -rs
 
 Seeds are generated solely from inline, public Lua examples. They cover the
 three wire profiles (LE32, BE32, LE64), raw/editable assembly, control flow,
-tables, methods and closures. Private game assets are never used by this
+tables, methods and closures, plus T7 bitwise syntax, folding and format-14
+chunks. The source harness compiles each input for both T6 PC and T7 PC.
+Private game assets are never used by this
 workflow. Corpus, build, coverage and crash directories are ignored by Git.
 
 The bytecode target checks lossless read/write and raw assembly round trips,

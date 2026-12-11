@@ -5,7 +5,8 @@ use crate::{
 };
 
 /// Semantic operation after normalizing physical opcode variants.
-/// Discriminants follow the reference operation IDs, not a dense opcode table.
+/// Existing discriminants retain T6 reference IDs; T7-only operations add new
+/// semantic IDs. These values are not a physical opcode table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Op {
@@ -57,6 +58,11 @@ pub enum Op {
     Vararg = 67,
     NewStruct = 75,
     Data = 76,
+    /// T7 semantic IDs; these discriminants are not physical opcode numbers.
+    ShiftLeft = 100,
+    ShiftRight = 101,
+    BitwiseAnd = 102,
+    BitwiseOr = 103,
 }
 
 /// Decoded instruction retaining raw bits alongside normalized operand fields.
@@ -82,6 +88,8 @@ pub struct Instruction {
 
 impl Instruction {
     /// Decode and normalize a supported T6 instruction word.
+    /// This compatibility API cannot infer a generation from a raw word. Use
+    /// [`Self::decode_for_target`] whenever the input generation is not fixed to T6.
     /// Rejects unsupported opcodes; register/constant references need analysis.
     pub fn decode(raw: u32) -> Result<Self> {
         use Op::*;
@@ -147,6 +155,37 @@ impl Instruction {
             bx: i.bx(),
             sbx: i.sbx(),
         })
+    }
+
+    /// Decode for a specific generation while retaining original physical bits.
+    /// T7 bitwise variants have distinct semantic operations. Disabled structure
+    /// and intrinsic opcodes are rejected rather than treated as executable code.
+    pub fn decode_for_target(raw: u32, target: crate::bytecode::Target) -> Result<Self> {
+        if target.generation() != crate::bytecode::Generation::T7 {
+            return Self::decode(raw);
+        }
+        let physical = Raw(raw).opcode();
+        let bitwise = match physical {
+            op::t7::SHIFT_LEFT | op::t7::SHIFT_LEFT_BK => Some(Op::ShiftLeft),
+            op::t7::SHIFT_RIGHT | op::t7::SHIFT_RIGHT_BK => Some(Op::ShiftRight),
+            op::t7::BITWISE_AND | op::t7::BITWISE_AND_BK => Some(Op::BitwiseAnd),
+            op::t7::BITWISE_OR | op::t7::BITWISE_OR_BK => Some(Op::BitwiseOr),
+            _ => None,
+        };
+        // Bitwise operations share arithmetic operand fields, but not semantics.
+        let form = if bitwise.is_some() {
+            op::ADD + u8::from(op::is_bk_for_target(physical, target))
+        } else {
+            op::common_opcode(physical, target)
+                .ok_or_else(|| Error::new(format!("unsupported T7 opcode {physical}")))?
+        };
+        let mut decoded = Self::decode((raw & 0x1ffffff) | (u32::from(form) << 25))?;
+        if let Some(bitwise) = bitwise {
+            decoded.op = bitwise;
+        }
+        decoded.raw = raw;
+        decoded.raw_opcode = physical;
+        Ok(decoded)
     }
 
     /// Test bit 8 of an RK operand to distinguish constants from registers.

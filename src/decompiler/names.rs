@@ -1,7 +1,7 @@
-//! Reproduce T6 function hashes with valid aliases, not claimed original names.
+//! Reproduce target function hashes with valid aliases, not claimed original names.
 //! Port of T6Decompiler.cs name constraints; search has a shared work budget.
 use super::ast::{Variable, VariableId};
-use crate::{Error, Result, hash};
+use crate::{Error, Result, bytecode::Target, hash};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,9 +11,9 @@ pub(crate) struct Constraint {
     pub method_suffix: Option<String>,
 }
 
-pub(crate) fn named_hash(source: &str, name: &str) -> u32 {
+pub(crate) fn named_hash(source: &str, name: &str, target: Target) -> u32 {
     // Compiler debug function names are truncated before hashing.
-    hash::function_hash(source, Some(&name[..name.len().min(511)]))
+    hash::function_hash_for_target(source, Some(&name[..name.len().min(511)]), target)
 }
 
 fn power(n: usize) -> u32 {
@@ -40,13 +40,44 @@ fn charge(work: &mut usize) -> Result<()> {
 }
 const ALNUM: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
+// Recover a short, unwrapped base-33 contribution. Remaining-character bounds
+// prune each digit, so T7 can enumerate three suffix bytes instead of five or
+// six prefix bytes. Six digits still fit in u64 even when they wrap u32.
+fn prefix_digits(value: u64, digits: &mut [u8], work: &mut usize) -> Result<bool> {
+    if digits.is_empty() {
+        return Ok(value == 0);
+    }
+    let factor = 33u64.pow((digits.len() - 1) as u32);
+    let remaining_sum = (factor - 1) / 32;
+    for &byte in ALNUM {
+        charge(work)?;
+        let Some(rest) = value.checked_sub(u64::from(byte) * factor) else {
+            continue;
+        };
+        if !(48 * remaining_sum..=122 * remaining_sum).contains(&rest) {
+            continue;
+        }
+        digits[0] = byte;
+        if prefix_digits(rest, &mut digits[1..], work)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn solve(
     variables: &mut [Variable],
     source: &str,
     constraints: &BTreeMap<VariableId, Vec<Constraint>>,
     globals: &BTreeSet<String>,
     work: &mut usize,
+    platform: Target,
 ) -> Result<()> {
+    let stride = if platform.generation() == crate::bytecode::Generation::T7 {
+        1
+    } else {
+        2
+    };
     let mut forbidden = globals.clone();
     forbidden.extend(variables.iter().map(|v| v.name.clone()));
     for (&id, cons) in constraints {
@@ -69,7 +100,7 @@ pub(crate) fn solve(
         let matches = |name: &str, c: &Constraint| {
             std::iter::once(c.suffix.as_str())
                 .chain(c.method_suffix.as_deref())
-                .any(|suffix| named_hash(source, &format!("{name}{suffix}")) == c.target)
+                .any(|suffix| named_hash(source, &format!("{name}{suffix}"), platform) == c.target)
         };
         if cons.iter().all(|c| matches(&v.name, c)) {
             continue;
@@ -82,7 +113,8 @@ pub(crate) fn solve(
         }
         let prefix = format!("{}_", v.name);
         let mut found = None;
-        for len in 12..=15 {
+        let lengths = if stride == 1 { 8..=9 } else { 12..=15 };
+        for len in lengths {
             let end = source.len() + prefix.len() + len;
             if prefix.len() + len > 511 {
                 break;
@@ -99,7 +131,7 @@ pub(crate) fn solve(
                             .iter()
                             .copied()
                             .enumerate()
-                            .filter(|(index, _)| (end + index).is_multiple_of(2))
+                            .filter(|(index, _)| (end + index).is_multiple_of(stride))
                             .map(|(_, b)| b)
                             .collect();
                         c.target
@@ -117,12 +149,53 @@ pub(crate) fn solve(
                     break;
                 }
                 let start = source.len() + prefix.len();
-                let slots: Vec<_> = (0..len).filter(|i| (start + i).is_multiple_of(2)).collect();
-                let h0 = hash::cod_hash(format!("{source}{prefix}").as_bytes());
+                let slots: Vec<_> = (0..len)
+                    .filter(|i| (start + i).is_multiple_of(stride))
+                    .collect();
+                let h0 =
+                    hash::cod_hash_for_target(format!("{source}{prefix}").as_bytes(), platform);
                 let k = slots.len();
                 let first_len = k - 3;
-                let total = 62usize.pow(first_len as u32);
                 let base = h0.wrapping_mul(power(k));
+                if platform.generation() == crate::bytecode::Generation::T7 {
+                    let max_prefix = 122 * (33u64.pow(first_len as u32) - 1) / 32;
+                    for index in 0..62usize.pow(3) {
+                        charge(work)?;
+                        let mut index = index;
+                        let mut tail = [0; 3];
+                        for b in &mut tail {
+                            *b = ALNUM[index % 62];
+                            index /= 62;
+                        }
+                        let required = target
+                            .wrapping_sub(base)
+                            .wrapping_sub(fold(0, tail))
+                            .wrapping_mul(inverse(power(3)));
+                        let mut lifted = u64::from(required);
+                        while lifted <= max_prefix {
+                            let mut first = [0; 6];
+                            if prefix_digits(lifted, &mut first[..first_len], work)? {
+                                let name = format!(
+                                    "{prefix}{}{}",
+                                    String::from_utf8_lossy(&first[..first_len]),
+                                    String::from_utf8_lossy(&tail)
+                                );
+                                if !forbidden.contains(&name)
+                                    && cons.iter().all(|c| matches(&name, c))
+                                {
+                                    found = Some(name);
+                                    break;
+                                }
+                            }
+                            lifted += 1u64 << 32;
+                        }
+                        if found.is_some() {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                let total = 62usize.pow(first_len as u32);
                 let mut first = vec![0u8; first_len];
                 for index in 0..total {
                     charge(work)?;
@@ -189,6 +262,69 @@ pub(crate) fn solve(
 mod tests {
     use super::*;
     #[test]
+    fn t7_many_named_functions_fit_the_shared_search_budget() {
+        let source = "@ui/large_script.lua";
+        let mut variables: Vec<_> = (0..100)
+            .map(|i| Variable {
+                name: format!("f0_local{i}"),
+                register: i,
+                fixed: false,
+            })
+            .collect();
+        let constraints: BTreeMap<_, _> = (0..100)
+            .map(|i| {
+                let original = format!("OriginalFunction{i}");
+                (
+                    i,
+                    [".field", ".other"]
+                        .map(|suffix| Constraint {
+                            suffix: suffix.into(),
+                            target: named_hash(
+                                source,
+                                &format!("{original}{suffix}"),
+                                Target::T7Pc,
+                            ),
+                            method_suffix: None,
+                        })
+                        .to_vec(),
+                )
+            })
+            .collect();
+        let mut work = 1_000_000;
+        solve(
+            &mut variables,
+            source,
+            &constraints,
+            &BTreeSet::new(),
+            &mut work,
+            Target::T7Pc,
+        )
+        .unwrap();
+        for (&id, cons) in &constraints {
+            for c in cons {
+                assert_eq!(
+                    named_hash(
+                        source,
+                        &format!("{}{}", variables[id].name, c.suffix),
+                        Target::T7Pc
+                    ),
+                    c.target
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn prefix_digit_search_rejects_exhausted_work() {
+        let mut budget = 0;
+        assert!(
+            prefix_digits(100_000, &mut [0; 3], &mut budget)
+                .unwrap_err()
+                .message
+                .contains("work limit")
+        );
+    }
+    #[test]
     fn contradictory_or_exhausted_hash_search_fails_explicitly() {
         let variables = vec![Variable {
             name: "local_name".into(),
@@ -216,6 +352,7 @@ mod tests {
             &conflicting,
             &BTreeSet::new(),
             &mut 1_000,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("conflicting"));
@@ -233,6 +370,7 @@ mod tests {
             &constraint,
             &BTreeSet::new(),
             &mut 0,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("work limit"));
@@ -244,6 +382,7 @@ mod tests {
             &constraint,
             &BTreeSet::new(),
             &mut 1_000,
+            Target::Pc,
         )
         .unwrap_err();
         assert!(err.to_string().contains("fixed name"));

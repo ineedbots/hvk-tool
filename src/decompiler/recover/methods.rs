@@ -363,10 +363,13 @@ pub(super) fn resolve_method_statements(
                         parts.reverse();
                         let dotted = format!("{root}.{}", parts.join("."));
                         let hash = context.hashes[&function.id];
-                        if names::named_hash(&context.identity, &dotted) != hash {
+                        if names::named_hash(&context.identity, &dotted, context.target) != hash {
                             let (parent, last) = dotted.rsplit_once('.').unwrap();
-                            if names::named_hash(&context.identity, &format!("{parent}:{last}"))
-                                == hash
+                            if names::named_hash(
+                                &context.identity,
+                                &format!("{parent}:{last}"),
+                                context.target,
+                            ) == hash
                             {
                                 *method = true;
                                 let parameter = &mut context.variables[function.parameters[0]];

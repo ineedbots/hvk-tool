@@ -1,4 +1,4 @@
-//! Stripped T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 format 13; see docs/bytecode.md.
+//! Stripped T6 format 13 and T7 PC format 14 chunks; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -81,7 +81,7 @@ pub struct Chunk {
 
 macro_rules! targets {
     ($($(#[$meta:meta])* $variant:ident = $name:literal),+ $(,)?) => {
-        /// T6 serialized platform profile. Instruction words use the same logical fields.
+        /// Serialized game/platform profile. Instruction words use the same logical fields.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
         pub enum Target {
             $(
@@ -90,7 +90,20 @@ macro_rules! targets {
                 $variant,
             )+
         }
-        impl Target {
+        /// Instruction-set generation, independent of the platform ABI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Generation {
+    /// Original T6 instruction set and source hashing rules.
+    T6,
+    /// T7 instruction set with bitwise operations and stride-one hashes.
+    T7,
+}
+
+impl Target {
+    /// Select instruction, syntax and hash rules independently of serialization width.
+    pub const fn generation(self) -> Generation {
+        match self { Self::T7Pc => Generation::T7, _ => Generation::T6 }
+    }
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
                 match self { $(Self::$variant => $name),+ }
@@ -115,13 +128,15 @@ targets! {
     Pc64 = "t6-pc64",
     /// T6 PS5: little endian, 64-bit size/address fields, float32.
     Ps5 = "t6-ps5",
+    /// T7 shipping PC: format 14, little endian, 64-bit size/address fields.
+    T7Pc = "t7-pc",
 }
 impl Target {
     /// Whether multibyte serialized fields use big-endian byte order.
     pub const fn is_big_endian(self) -> bool {
         matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU)
     }
-    /// Return the exact supported 14-byte stripped format 13 header.
+    /// Return the exact 14-byte stripped header (T6 format 13 or T7 format 14).
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
         if self.is_big_endian() {
@@ -130,11 +145,14 @@ impl Target {
         if self.size_width() == 8 {
             header[8] = 8;
         }
+        if self.generation() == Generation::T7 {
+            header[5] = 14;
+        }
         header
     }
     /// Return the serialized size_t/address width in bytes, not instruction width.
     pub fn size_width(self) -> usize {
-        if matches!(self, Self::Ps4 | Self::Pc64 | Self::Ps5) {
+        if matches!(self, Self::Ps4 | Self::Pc64 | Self::Ps5 | Self::T7Pc) {
             8
         } else {
             4
@@ -144,6 +162,6 @@ impl Target {
     /// Unknown names return an error; host architecture is never consulted.
     pub fn parse(name: &str) -> crate::Result<Self> {
         <Self as clap::ValueEnum>::from_str(name, false)
-            .map_err(|_| crate::Error::new("unsupported T6 target"))
+            .map_err(|_| crate::Error::new("unsupported HavokScript target"))
     }
 }

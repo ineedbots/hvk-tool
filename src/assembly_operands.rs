@@ -1,9 +1,9 @@
-//! Operand roles for the shared T6 instruction set.
+//! Target-aware operand roles and reference/payload validation.
 use crate::{
     Error, Result,
     bytecode::{
-        Constant, Prototype,
-        opcode::{self as op, Instruction, NAMES},
+        Constant, Prototype, Target,
+        opcode::{self as op, Instruction},
     },
 };
 
@@ -65,17 +65,33 @@ pub(crate) fn role(op: u8, field: usize) -> Role {
     }
 }
 
-pub(crate) use op::is_bk as bk;
+// Only the operand layout is borrowed for bitwise operations; semantic decoding
+// keeps their operations distinct from ADD.
+fn operand_form(opcode: u8, target: Target) -> Option<u8> {
+    if target.generation() == crate::bytecode::Generation::T7 && op::t7::is_bitwise(opcode) {
+        Some(op::ADD + u8::from(op::is_bk_for_target(opcode, target)))
+    } else {
+        op::common_opcode(opcode, target)
+    }
+}
 
-pub(crate) fn symbolic(op: u8, field: usize, value: u32) -> String {
+pub(crate) fn role_for_target(opcode: u8, field: usize, target: Target) -> Role {
+    operand_form(opcode, target).map_or(Role::Scalar, |op| role(op, field))
+}
+
+fn bk(opcode: u8, target: Target) -> bool {
+    op::is_bk_for_target(opcode, target)
+}
+
+pub(crate) fn symbolic(op: u8, field: usize, value: u32, target: Target) -> String {
     use Role::*;
-    let prefix = match role(op, field) {
+    let prefix = match role_for_target(op, field, target) {
         Register => "R",
         Constant => "K",
         Upvalue => "U",
         Prototype => "P",
         Rk => {
-            if (field == 1 && bk(op)) || (field == 2 && value & 256 != 0) {
+            if (field == 1 && bk(op, target)) || (field == 2 && value & 256 != 0) {
                 "K"
             } else {
                 "R"
@@ -83,7 +99,7 @@ pub(crate) fn symbolic(op: u8, field: usize, value: u32) -> String {
         }
         Scalar => "",
     };
-    let value = if role(op, field) == Rk {
+    let value = if role_for_target(op, field, target) == Rk {
         value & 255
     } else {
         value
@@ -92,13 +108,13 @@ pub(crate) fn symbolic(op: u8, field: usize, value: u32) -> String {
 }
 
 /// Symbolic B chooses the variant; physical numeric B preserves the mnemonic.
-pub(crate) fn select_b(op: u8, token: &str) -> u8 {
-    if role(op, 1) != Role::Rk {
+pub(crate) fn select_b(op: u8, token: &str, target: Target) -> u8 {
+    if role_for_target(op, 1, target) != Role::Rk {
         return op;
     }
     if token.starts_with('K') {
-        if bk(op) { op } else { op + 1 }
-    } else if token.starts_with('R') && bk(op) {
+        if bk(op, target) { op } else { op + 1 }
+    } else if token.starts_with('R') && bk(op, target) {
         op - 1
     } else {
         op
@@ -110,6 +126,7 @@ pub(crate) fn operand(
     field: usize,
     token: &str,
     refs: &mut Vec<(Role, u32)>,
+    target: Target,
 ) -> Result<u32> {
     let Some(prefix) = token
         .as_bytes()
@@ -122,7 +139,7 @@ pub(crate) fn operand(
     let index: u32 = token[1..]
         .parse()
         .map_err(|_| Error::new(format!("invalid symbolic operand {token}")))?;
-    let expected = role(op, field);
+    let expected = role_for_target(op, field, target);
     use Role::*;
     let actual = match prefix {
         b'R' => Register,
@@ -133,7 +150,7 @@ pub(crate) fn operand(
     if expected != actual && !(expected == Rk && matches!(actual, Register | Constant)) {
         return Err(Error::new(format!(
             "{token} is not valid for {} operand {}",
-            NAMES[op as usize],
+            op::names_for_target(target)[op as usize],
             ["A", "B/Bx", "C"][field]
         )));
     }
@@ -167,12 +184,27 @@ pub(crate) fn reference(p: &Prototype, role: Role, index: u32) -> Result<()> {
 
 /// Bounds and register spans, not a proof of complete VM execution safety.
 pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
+    validate_for_target(p, path, Target::Pc)
+}
+
+pub(crate) fn validate_for_target(p: &Prototype, path: &str, target: Target) -> Result<()> {
+    if target.generation() == crate::bytecode::Generation::T7 {
+        validate_payloads(p, path)?;
+    }
     for (pc, &word) in p.code.iter().enumerate() {
         let i = Instruction(word);
-        let op = i.opcode();
+        let physical = i.opcode();
+        let form = operand_form(physical, target);
+        let op = form.unwrap_or(255);
         let check = || -> Result<()> {
-            if op as usize >= NAMES.len() {
+            if form.is_none() {
                 return Err(Error::new("unknown opcode"));
+            }
+            if target.generation() == crate::bytecode::Generation::T7
+                && matches!(op, op::GETFIELD | op::GETFIELD_R1)
+                && i.c() > 255
+            {
+                return Err(Error::new("field constant index exceeds 8 bits"));
             }
             for (field, value) in [
                 (0, u32::from(i.a())),
@@ -189,9 +221,13 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                 ),
                 (2, u32::from(i.c())),
             ] {
-                let r = role(op, field);
+                let r = role_for_target(physical, field, target);
                 if r == Role::Rk {
-                    let is_k = if field == 1 { bk(op) } else { value & 256 != 0 };
+                    let is_k = if field == 1 {
+                        bk(physical, target)
+                    } else {
+                        value & 256 != 0
+                    };
                     reference(
                         p,
                         if is_k { Role::Constant } else { Role::Register },
@@ -201,12 +237,15 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                     reference(p, r, value)?;
                 }
             }
+            let profile = target;
             if matches!(op, op::JMP | op::FORPREP | op::FORLOOP) {
                 let target = pc as i64 + 1 + i64::from(i.sbx());
                 if target < 0 || target >= p.code.len() as i64 {
                     return Err(Error::new("jump target outside function"));
                 }
-                if Instruction(p.code[target as usize]).opcode() == op::DATA {
+                if op::common_opcode(Instruction(p.code[target as usize]).opcode(), profile)
+                    == Some(op::DATA)
+                {
                     return Err(Error::new("jump targets DATA payload"));
                 }
             }
@@ -275,7 +314,9 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
                         .copied()
                         .map(Instruction)
                         .ok_or_else(|| Error::new("missing closure capture DATA"))?;
-                    if capture.opcode() != op::DATA || !matches!(capture.a(), 1 | 2) {
+                    if op::common_opcode(capture.opcode(), target) != Some(op::DATA)
+                        || !matches!(capture.a(), 1 | 2)
+                    {
                         return Err(Error::new("invalid closure capture DATA"));
                     }
                     reference(
@@ -294,7 +335,47 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
         check().map_err(|e| Error::new(format!("{path} instruction {pc}: {e}")))?;
     }
     for (n, child) in p.children.iter().enumerate() {
-        validate(child, &format!("{path}.{n}"))?;
+        validate_for_target(child, &format!("{path}.{n}"), target)?;
+    }
+    Ok(())
+}
+
+/// T7 table/field loads own two cache words, closures own one word per
+/// captured upvalue, and SETLIST C=0 owns one extended index. DATA elsewhere
+/// must not silently disappear from control-flow analysis.
+fn validate_payloads(p: &Prototype, path: &str) -> Result<()> {
+    let mut remaining = 0;
+    for (pc, &word) in p.code.iter().enumerate() {
+        let i = Instruction(word);
+        let common = op::common_opcode(i.opcode(), Target::T7Pc);
+        if remaining > 0 {
+            if common != Some(op::DATA) {
+                return Err(Error::new(format!(
+                    "{path} instruction {pc}: missing inline DATA payload"
+                )));
+            }
+            remaining -= 1;
+            continue;
+        }
+        remaining = match common {
+            Some(op::DATA) => {
+                return Err(Error::new(format!(
+                    "{path} instruction {pc}: unowned DATA payload"
+                )));
+            }
+            Some(
+                op::GETFIELD | op::GETFIELD_R1 | op::GETTABLE_S | op::GETTABLE_N | op::GETTABLE,
+            ) => 2,
+            Some(op::CLOSURE) => p
+                .children
+                .get(i.bx() as usize)
+                .map_or(0, |child| child.upvalues),
+            Some(op::SETLIST) if i.c() == 0 => 1,
+            _ => 0,
+        };
+    }
+    if remaining != 0 {
+        return Err(Error::new(format!("{path}: missing inline DATA payload")));
     }
     Ok(())
 }

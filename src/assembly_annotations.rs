@@ -117,3 +117,35 @@ pub(crate) fn instruction(p: &Prototype, i: Instruction, path: &str) -> String {
         _ => String::new(),
     }
 }
+
+/// Adapt informational comments without changing physical assembly operands.
+pub(crate) fn instruction_for_target(
+    p: &Prototype,
+    i: Instruction,
+    path: &str,
+    target: crate::bytecode::Target,
+) -> String {
+    if target.generation() == crate::bytecode::Generation::T7 && op::t7::is_bitwise(i.opcode()) {
+        let b = u16::from(i.b())
+            | if op::is_bk_for_target(i.opcode(), target) {
+                256
+            } else {
+                0
+            };
+        return format!(
+            "R{} <- {} {} {}",
+            i.a(),
+            rk(p, b),
+            ["<<", ">>", "&", "|"][((i.opcode() - op::t7::SHIFT_LEFT) as usize) / 2],
+            rk(p, i.c())
+        );
+    }
+    match op::common_opcode(i.opcode(), target) {
+        Some(common) => instruction(
+            p,
+            Instruction((i.0 & 0x1ffffff) | (u32::from(common) << 25)),
+            path,
+        ),
+        None => String::new(),
+    }
+}

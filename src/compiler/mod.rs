@@ -2,6 +2,7 @@
 //! Use [`crate::compiler::codegen::compile_for_target`] to select a serialization profile.
 pub mod codegen;
 mod engine;
+mod ir;
 pub mod lexer;
 pub mod literal;
 mod optimize;

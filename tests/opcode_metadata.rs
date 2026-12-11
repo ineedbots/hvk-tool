@@ -73,6 +73,7 @@ fn canonical_targets_keep_their_names_headers_and_widths() {
         (Target::WiiU, "t6-wiiu", true, 4),
         (Target::Pc64, "t6-pc64", false, 8),
         (Target::Ps5, "t6-ps5", false, 8),
+        (Target::T7Pc, "t7-pc", false, 8),
     ];
     assert_eq!(Target::value_variants().len(), expected.len());
     for (target, name, big_endian, width) in expected {
@@ -85,7 +86,7 @@ fn canonical_targets_keep_their_names_headers_and_widths() {
         assert_eq!(target.header()[6], u8::from(!big_endian));
         assert_eq!(target.header()[8], width as u8);
     }
-    for invalid in ["pc", "t6-PC", "T6-PC", "t6-xenon", "t6-pc ", "", "t7-pc"] {
+    for invalid in ["pc", "t6-PC", "T6-PC", "t6-xenon", "t6-pc ", "", "t7-PC"] {
         assert!(Target::parse(invalid).is_err(), "{invalid}");
     }
 }

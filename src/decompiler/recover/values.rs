@@ -97,7 +97,12 @@ impl Engine<'_, '_> {
             };
             let mut method = false;
             if fixed {
-                if names::named_hash(&self.context.identity, &format!("{name}{dotted}")) != hash {
+                if names::named_hash(
+                    &self.context.identity,
+                    &format!("{name}{dotted}"),
+                    self.context.target,
+                ) != hash
+                {
                     let mut method_parts = parts.clone();
                     let Some(last) = method_parts.pop() else {
                         return Err(Error::new("function hash does not match its fixed target"));
@@ -111,8 +116,11 @@ impl Engine<'_, '_> {
                         }
                     );
                     if function.parameters.is_empty()
-                        || names::named_hash(&self.context.identity, &format!("{name}{suffix}"))
-                            != hash
+                        || names::named_hash(
+                            &self.context.identity,
+                            &format!("{name}{suffix}"),
+                            self.context.target,
+                        ) != hash
                     {
                         return Err(Error::new("function hash does not match its fixed target"));
                     }
@@ -370,6 +378,19 @@ impl Engine<'_, '_> {
         for pc in from..self.analysis.code.len() {
             self.charge(1)?;
             let i = self.analysis.code[pc];
+            // A method name outside RK's constant window is loaded above the
+            // SELF pair before SELF writes its lower call base. That scratch
+            // register does not mark the next statement's local-variable floor.
+            if i.op == Op::LoadK
+                && self.analysis.use_count(pc, i.a) == 1
+                && self
+                    .analysis
+                    .code
+                    .get(self.analysis.next(pc))
+                    .is_some_and(|next| next.op == Op::SelfOp && next.c == i.a && next.a < i.a)
+            {
+                continue;
+            }
             if i.op == Op::Data
                 || i.is_test()
                 || matches!(i.op, Op::Jump | Op::Return | Op::TailCall | Op::Close)
@@ -399,7 +420,18 @@ impl Engine<'_, '_> {
         // addresses before the RHS. Earlier pending computations on the right
         // of that order must remain declarations rather than being moved.
         let order: Vec<u16> = match i.op {
-            Op::GetTable => vec![i.b, i.c],
+            Op::GetTable
+            | Op::Eq
+            | Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Div
+            | Op::Mod
+            | Op::Pow
+            | Op::ShiftLeft
+            | Op::ShiftRight
+            | Op::BitwiseAnd
+            | Op::BitwiseOr => vec![i.b, i.c],
             Op::SetTable => vec![i.a, i.b, i.c],
             Op::SetField => vec![i.a, i.c],
             _ => vec![],
@@ -465,8 +497,15 @@ impl Engine<'_, '_> {
                 Op::SetGlobal | Op::SetUpvalue | Op::SetField | Op::SetTable
             ) || (i.op == Op::Call && i.c == 1)
                 || dest.is_some_and(|d| usize::from(d) < self.locals.len()));
-        let first = if statement_end {
-            self.first_write(self.analysis.next(pc))?
+        let next = self.analysis.next(pc);
+        let first = if statement_end
+            && !self
+                .analysis
+                .code
+                .get(next)
+                .is_some_and(|i| matches!(i.op, Op::Return | Op::TailCall))
+        {
+            self.first_write(next)?
         } else {
             None
         };
@@ -480,13 +519,43 @@ impl Engine<'_, '_> {
                 Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::String(_)
             ) && self.prototype.constants.len() <= 256;
             let fold_risk = match i.op {
-                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Mod | Op::Pow => constant,
+                Op::Add
+                | Op::Sub
+                | Op::Mul
+                | Op::Div
+                | Op::Mod
+                | Op::Pow
+                | Op::ShiftLeft
+                | Op::ShiftRight
+                | Op::BitwiseAnd
+                | Op::BitwiseOr => constant,
                 Op::SetField => r == i.c && constant,
                 Op::SetTable => r != i.a && (r == i.b || r == i.c) && constant,
                 Op::GetTable | Op::SelfOp => r == i.c && constant,
                 Op::Unm => matches!(p.expression, Expr::Number(_)),
-                Op::Not => constant || matches!(p.expression, Expr::Unary(Unary::Not, _)),
-                Op::Test => constant && !self.value_mode,
+                Op::Not => {
+                    constant
+                        || (!self.value_mode && matches!(p.expression, Expr::Unary(Unary::Not, _)))
+                }
+                Op::Test => {
+                    !self.value_mode
+                        && (constant
+                            || (pc > 0
+                                && self.analysis.code[pc - 1].op == Op::LoadBool
+                                && self.analysis.code[pc - 1].a == r)
+                            || matches!(
+                                p.expression,
+                                Expr::Binary(
+                                    Binary::Eq
+                                        | Binary::Ne
+                                        | Binary::Lt
+                                        | Binary::Le
+                                        | Binary::Gt
+                                        | Binary::Ge,
+                                    ..
+                                )
+                            ))
+                }
                 _ => false,
             };
             if self.pending.keys().any(|&u| u > r && !reads.contains(&u))
@@ -728,6 +797,10 @@ impl Engine<'_, '_> {
             Mul => Binary::Mul,
             Div => Binary::Div,
             Mod => Binary::Mod,
+            ShiftLeft => Binary::ShiftLeft,
+            ShiftRight => Binary::ShiftRight,
+            BitwiseAnd => Binary::BitwiseAnd,
+            BitwiseOr => Binary::BitwiseOr,
             _ => Binary::Pow,
         };
         self.push(
@@ -920,7 +993,8 @@ pub(super) fn instruction_constants(i: Instruction) -> Vec<u32> {
             .then_some(u32::from(i.c.saturating_sub(256)))
             .into_iter()
             .collect(),
-        SetTable | Add | Sub | Mul | Div | Mod | Pow | Eq | Lt | Le => [i.b, i.c]
+        SetTable | Add | Sub | Mul | Div | Mod | Pow | ShiftLeft | ShiftRight | BitwiseAnd
+        | BitwiseOr | Eq | Lt | Le => [i.b, i.c]
             .into_iter()
             .filter(|&r| r >= 256)
             .map(|r| u32::from(r - 256))

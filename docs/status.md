@@ -93,15 +93,18 @@ syntax and broader VM semantic validation remain follow-up improvements.
 ## Constraints and follow-up
 
 The T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped profiles are supported; see
-[PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md). Structures, T7 extensions,
-other games, other console profiles and non-stripped debug/profiling output are not
-implemented. Logical chunk identities currently require ASCII and an explicit
+[PS5](ps5.md), [PC64](pc64.md), [Xbox 360](xbox360.md), [PS3](ps3.md), [Wii U](wiiu.md) and [PS4](ps4.md).
+[T7 PC format 14](t7-pc.md) additionally supports native compilation and verified
+source recovery across the supplied shipping corpus. Current totals and
+verification instructions are maintained in that profile document.
+Structures, other games, other console profiles
+and non-stripped debug/profiling output are not implemented. Logical chunk identities currently require ASCII and an explicit
 --chunk-path; the tool does not infer unique paths from hashes. Exactness
 depends on using the correct original logical path.
 
 Source/binary size is bounded to 64 MiB, token/model budgets to 1,000,000,
 syntax/expression-tree depth to 128, local variables to 200, registers below
-250 and upvalues to 60. Some resource limits intentionally reject exceptionally
+250 and source upvalues to 60 for T6 or 255 for T7 PC. Some resource limits intentionally reject exceptionally
 deep sources sooner than the reference. Scope errors do not yet have full
 source-span diagnostics. [Stack subprocess tests and coverage-guided fuzzing](fuzzing.md)
 exercise depth boundaries and malformed inputs; recurring campaigns and a larger

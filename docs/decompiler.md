@@ -10,6 +10,12 @@ The CLI `decompile` command emits source only
 after the native compiler reproduces every original byte. Unsupported constructs
 or mismatches fail before writing output. No C# engine is invoked at runtime.
 
+[T7 PC](t7-pc.md) now supports target-aware semantic decoding and bounded
+control-flow/register-use analysis, including bitwise RK/BK variants and inline
+DATA payload validation. Native T7 recovery requires exact recompilation of every
+supplied shipping input. See [T7 verification](t7-pc.md#verified-scope) for the
+current corpus totals and reproduction instructions.
+
 Recovery lives under `src/decompiler/recover/`: the parent module owns shared
 state and entry points, with focused modules for blocks/conditionals, loops,
 Boolean values, pending expressions/locals, tables, calls/closures and snapshots.

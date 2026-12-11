@@ -73,6 +73,7 @@ impl Engine<'_, '_> {
                             fall_expr: Expr::Bool(true),
                             jump_expr: Expr::Bool(false),
                             value: None,
+                            materialized: false,
                         });
                     }
                     // Include expression producers in the following atom's
@@ -144,6 +145,7 @@ impl Engine<'_, '_> {
                     jump_expr: negate(right.clone()),
                     fall_expr: right,
                     value: None,
+                    materialized: false,
                 });
                 cursor = test + 2;
             }

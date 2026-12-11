@@ -9,7 +9,7 @@ pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
-/// Validate a stripped T6 chunk and build control-flow/register-use analysis.
+/// Validate a stripped T6/T7 PC chunk and build control-flow/register-use analysis.
 /// The raw chunk is never modified; all normalization lives in this view.
 /// Rejects serialization errors, invalid instruction references/control flow,
 /// unsupported opcodes and analysis resource-limit violations.
@@ -21,9 +21,9 @@ pub fn analyze(chunk: &Chunk) -> Result<analysis::Function> {
 }
 
 fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
-    crate::assembly_operands::validate(&chunk.main, "main")?;
+    crate::assembly_operands::validate_for_target(&chunk.main, "main", chunk.target)?;
     let mut work = analysis::Work::default();
-    analysis::Function::build(&chunk.main, "main", &mut work)
+    analysis::Function::build(&chunk.main, "main", &mut work, chunk.target)
 }
 
 /// Recover supported source and require a complete byte-for-byte native roundtrip.
@@ -39,7 +39,8 @@ pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
 
 fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     let identity = crate::hash::source_identity(chunk_path)?;
-    let expected_hash = crate::hash::function_hash(&identity, Some("(main chunk)"));
+    let expected_hash =
+        crate::hash::function_hash_for_target(&identity, Some("(main chunk)"), chunk.target);
     if chunk.main.hash != Some(expected_hash) {
         return Err(crate::Error::new(
             "chunk path does not reproduce the original main hash",
@@ -47,7 +48,7 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     }
     let expected = crate::bytecode::write(chunk)?;
     let analysis = analyze_serializable(chunk)?;
-    let program = recover::recover(&chunk.main, &analysis, &identity)?;
+    let program = recover::recover(&chunk.main, &analysis, &identity, chunk.target)?;
     let source = writer::write(&program)?;
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),

@@ -61,7 +61,9 @@ impl Engine<'_, '_> {
                     return Ok(next);
                 }
             }
-            Add | Sub | Mul | Div | Mod | Pow => self.exec_binary(pc)?,
+            Add | Sub | Mul | Div | Mod | Pow | ShiftLeft | ShiftRight | BitwiseAnd | BitwiseOr => {
+                self.exec_binary(pc)?;
+            }
             Unm | Not | Len => self.exec_unary(pc)?,
             Concat => self.exec_concat(pc)?,
             SelfOp => self.exec_self(pc)?,

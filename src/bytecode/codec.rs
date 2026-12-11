@@ -133,7 +133,7 @@ impl<'a> Reader<'a> {
             marker => {
                 return Err(Error::at(
                     at,
-                    format!("unsupported debug layout {marker}; only stripped T6 chunks supported"),
+                    format!("unsupported debug layout {marker}; only stripped chunks supported"),
                 ));
             }
         };
@@ -162,6 +162,7 @@ impl<'a> Reader<'a> {
 /// profile Xbox 360 for compatibility. Use [`read_for_target`] to retain a
 /// caller-supplied platform identity. PS4, PC64 and PS5 also share a header; `read`
 /// labels that profile PS4 for compatibility. Select PC64/PS5 with `read_for_target`.
+/// T7 PC is identified separately by its format 14 header.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -185,8 +186,10 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
         Target::Xbox360
     } else if header == Target::Ps4.header() {
         Target::Ps4
+    } else if header == Target::T7Pc.header() {
+        Target::T7Pc
     } else {
-        return Err(Error::at(0, "unsupported T6 header"));
+        return Err(Error::at(0, "unsupported HavokScript header"));
     };
     let n = r.count(9)?;
     r.charge(n)?;
