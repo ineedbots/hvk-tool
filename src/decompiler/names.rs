@@ -73,11 +73,7 @@ pub(crate) fn solve(
     work: &mut usize,
     platform: Target,
 ) -> Result<()> {
-    let stride = if platform.generation() == crate::bytecode::Generation::T7 {
-        1
-    } else {
-        2
-    };
+    let stride = platform.hash_stride();
     let mut forbidden = globals.clone();
     forbidden.extend(variables.iter().map(|v| v.name.clone()));
     for (&id, cons) in constraints {
@@ -157,7 +153,7 @@ pub(crate) fn solve(
                 let k = slots.len();
                 let first_len = k - 3;
                 let base = h0.wrapping_mul(power(k));
-                if platform.generation() == crate::bytecode::Generation::T7 {
+                if platform.hash_stride() == 1 {
                     let max_prefix = 122 * (33u64.pow(first_len as u32) - 1) / 32;
                     for index in 0..62usize.pow(3) {
                         charge(work)?;

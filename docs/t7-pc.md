@@ -3,7 +3,8 @@
 `--target t7-pc` supports stripped shipping T7 PC HavokScript: x64, little
 endian, float32 numbers and format 14. Binary I/O, raw and editable/checked
 assembly, native compilation, semantic analysis and exact source recovery are
-implemented. T6 remains the default.
+implemented. T6 remains the default. For the PS4 platform profile and its
+separate verification corpus, see [T7 PS4](t7-ps4.md).
 
 ```text
 1b 4c 75 61 51 0e 01 04 08 04 04 00 00 00

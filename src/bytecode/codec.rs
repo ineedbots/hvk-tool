@@ -162,7 +162,8 @@ impl<'a> Reader<'a> {
 /// profile Xbox 360 for compatibility. Use [`read_for_target`] to retain a
 /// caller-supplied platform identity. PS4, PC64 and PS5 also share a header; `read`
 /// labels that profile PS4 for compatibility. Select PC64/PS5 with `read_for_target`.
-/// T7 PC is identified separately by its format 14 header.
+/// T7 PC and both PS4 hash profiles share the format 14 header; `read` labels it T7 PC.
+/// Select T7 PS4 explicitly with `read_for_target` to retain platform identity.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -482,6 +483,9 @@ mod tests {
             Target::WiiU,
             Target::Pc64,
             Target::Ps5,
+            Target::T7Pc,
+            Target::T7Ps4,
+            Target::T7Ps4Hash2,
         ] {
             for residue in 0..4 {
                 let mut main = prototype();

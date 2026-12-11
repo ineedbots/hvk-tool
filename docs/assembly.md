@@ -150,3 +150,9 @@ for T6 raw assembly. T7 `--editable` and `--check` validate target-specific RK o
 spans, closure references, DATA ownership and execution edges. Disabled or
 unknown opcodes remain available through raw assembly and fail checked mode.
 See [T7 PC investigation and verification](t7-pc.md).
+
+T7 PS4 uses `--target t7-ps4` and `.hvk 1 t7-ps4`, with the same T7
+instruction and operand rules. The explicit profile is retained through assembly.
+
+For T7 PS4 chunks with stride-two function hashing, use `--target t7-ps4-hash2`
+and `.hvk 1 t7-ps4-hash2`; see [PS4 hash profiles](t7-ps4.md).
