@@ -7,6 +7,9 @@ assembly, native source compilation and byte-verified source recovery with
 `--target t7-pc`. The supplied shipping corpus passes exact roundtrips; see the
 linked status table and reproduction instructions.
 
+[T7 PS4](docs/t7-ps4.md) is selected with `--target t7-ps4` and shares the
+T7 instruction set and format-14 layout.
+
 Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation supports closures,

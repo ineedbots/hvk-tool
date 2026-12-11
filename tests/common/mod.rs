@@ -119,6 +119,7 @@ pub fn corpus_inputs<'a>(
                 // Independent observed shipping rule, not the native hash helper.
                 let hash = format!("@{logical}(main chunk)")
                     .bytes()
+                    .step_by(if target == Target::T7Ps4Hash2 { 2 } else { 1 })
                     .fold(5381u32, |h, b| {
                         h.wrapping_mul(33).wrapping_add(u32::from(b))
                     });

@@ -81,6 +81,16 @@ fn independent_format14_fixture_and_truncation() {
             bytecode::Constant::String(Some(b"a\0".to_vec())),
         ],
     );
+    common::fixture(
+        &bytes,
+        Target::T7Ps4,
+        &[
+            bytecode::Constant::Number(0x3f800000),
+            bytecode::Constant::LightUserData(0xfedcba9876543210),
+            bytecode::Constant::Ui64(0x0102030405060708),
+            bytecode::Constant::String(Some(b"a\0".to_vec())),
+        ],
+    );
     let mut bad = bytes.to_vec();
     bad.push(0);
     assert!(bytecode::read(&bad).is_err());

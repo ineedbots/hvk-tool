@@ -80,3 +80,7 @@ retains its PS4 label for that shared wire format. Use
 `read_for_target(bytes, Target::Pc64)` to validate and retain PC x64 identity.
 `read_for_target(bytes, Target::Ps5)` retains PS5 identity.
 PC x86 remains `Target::Pc`, with a distinct 32-bit size-field header.
+
+T7 PS4 shares the T7 PC format-14 header and layout. Automatic decoding labels
+this shared header T7 PC; use `read_for_target` or `--target t7-ps4` to retain
+the PS4 identity. See [T7 PS4 verification](t7-ps4.md).

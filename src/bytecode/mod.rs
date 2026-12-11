@@ -1,4 +1,4 @@
-//! Stripped T6 format 13 and T7 PC format 14 chunks; see docs/bytecode.md.
+//! Stripped T6 format 13 and T7 PC/PS4 format 14 chunks; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -95,14 +95,14 @@ macro_rules! targets {
 pub enum Generation {
     /// Original T6 instruction set and source hashing rules.
     T6,
-    /// T7 instruction set with bitwise operations and stride-one hashes.
+    /// T7 instruction set with bitwise operations; hashing depends on platform.
     T7,
 }
 
 impl Target {
-    /// Select instruction, syntax and hash rules independently of serialization width.
+    /// Select instruction and syntax rules independently of serialization width.
     pub const fn generation(self) -> Generation {
-        match self { Self::T7Pc => Generation::T7, _ => Generation::T6 }
+        match self { Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
     }
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
@@ -130,8 +130,19 @@ targets! {
     Ps5 = "t6-ps5",
     /// T7 shipping PC: format 14, little endian, 64-bit size/address fields.
     T7Pc = "t7-pc",
+    /// T7 PS4: format 14, little endian, 64-bit size/address fields.
+    T7Ps4 = "t7-ps4",
+    /// T7 PS4 compatibility chunks using stride-two function hashes.
+    T7Ps4Hash2 = "t7-ps4-hash2",
 }
 impl Target {
+    /// Byte sampling stride for source/function hashes, independent of opcodes.
+    pub const fn hash_stride(self) -> usize {
+        match self {
+            Self::T7Pc | Self::T7Ps4 => 1,
+            _ => 2,
+        }
+    }
     /// Whether multibyte serialized fields use big-endian byte order.
     pub const fn is_big_endian(self) -> bool {
         matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU)
@@ -152,7 +163,10 @@ impl Target {
     }
     /// Return the serialized size_t/address width in bytes, not instruction width.
     pub fn size_width(self) -> usize {
-        if matches!(self, Self::Ps4 | Self::Pc64 | Self::Ps5 | Self::T7Pc) {
+        if matches!(
+            self,
+            Self::Ps4 | Self::Pc64 | Self::Ps5 | Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2
+        ) {
             8
         } else {
             4

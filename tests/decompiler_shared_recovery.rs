@@ -5,7 +5,7 @@ mod recovery;
 
 #[test]
 fn short_circuit_values_end_at_payload_owners() {
-    for target in [Target::Pc, Target::T7Pc] {
+    for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
         for source in [
             "return function(o) local x=o:get() local y=x and x.field f(y,false) end",
             "return function(o,k) local x=o:get(k) return x or o.field end",
@@ -26,14 +26,14 @@ fn method_key_spills_do_not_declare_self_temporaries() {
         .map(|i| format!("o:method{i}('value{i}');"))
         .collect();
     let source = format!("return function(o) {calls} end");
-    for target in [Target::Pc, Target::T7Pc] {
+    for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
         recovery::assert_exact(&source, "test.lua", target);
     }
 }
 
 #[test]
 fn conditional_calls_can_build_table_arguments() {
-    for target in [Target::Pc, Target::T7Pc] {
+    for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
         for source in [
             "return function(o,k,x) if not o.callbacks[k] or not o.callbacks[k](o,o,{controller=x}) then o:remove(k,o) end end",
             "return function(o,k,x) if not o.callbacks[k] or not o.callbacks[k](o,{{x},field=x}) then o:remove(k) end end",
@@ -53,7 +53,7 @@ fn loop_break_conditions_keep_reused_locals() {
         "return function(n) for i=1,n do local v=f(i) if not v or v<Limit then break end g(v) end end",
         "return function(n) for i=1,n do local v=f(i) if not v then break end if v<Limit then break end g(v) end end",
     ] {
-        for target in [Target::Pc, Target::T7Pc] {
+        for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
             recovery::assert_exact(source, "test.lua", target);
         }
     }
@@ -67,7 +67,7 @@ fn nested_boolean_results_keep_their_materialization_boundary() {
         "return function() return outer() or (a() and b() and not c()) end",
         "return function() return outer() and (a() and not b()) end",
     ] {
-        for target in [Target::Pc, Target::T7Pc] {
+        for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
             recovery::assert_exact(source, "test.lua", target);
         }
     }
@@ -76,7 +76,7 @@ fn nested_boolean_results_keep_their_materialization_boundary() {
 #[test]
 fn discarded_short_circuit_initializers_do_not_declare_scratch_locals() {
     let source = "return function(o) local x=0, not P.enabled and get(o:read()) o.list:find({value=x},nil,false,nil) end";
-    for target in [Target::Pc, Target::T7Pc] {
+    for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
         recovery::assert_exact(source, "test.lua", target);
     }
 }
@@ -100,7 +100,7 @@ fn recovered_local_lifetimes_and_condition_boundaries_are_exact() {
         "return function() return a() and b() and not (c() or not d()) end",
         "repeat break until true repeat break until true repeat break until true",
     ] {
-        for target in [Target::Pc, Target::T7Pc] {
+        for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
             recovery::assert_exact(source, "test.lua", target);
         }
     }
@@ -120,7 +120,7 @@ fn formerly_supported_boolean_and_constructor_assignments_are_exact() {
         "return function(a,b) a = a or {x=1} E.g() end",
         "return function(a,b) local t={x=1} if b then E.g(t) end end",
     ] {
-        for target in [Target::Pc, Target::T7Pc] {
+        for target in [Target::Pc, Target::T7Pc, Target::T7Ps4, Target::T7Ps4Hash2] {
             recovery::assert_exact(source, "test.lua", target);
         }
     }
