@@ -12,6 +12,8 @@ pub fn parse(bytes: &[u8], integer_literals: bool) -> Result<Constant> {
 /// values must fit the target; `hl` values must have four low zero bits.
 /// Rejects malformed tokens and disabled extensions. Unary minus is handled
 /// by expression parsing rather than this unsigned-token API.
+/// T8 accepts the tool-specific `xh` suffix for exact 64-bit hash payloads,
+/// independently of the legacy integer-literal flag.
 pub fn parse_for_target(
     bytes: &[u8],
     integer_literals: bool,
@@ -23,6 +25,17 @@ pub fn parse_for_target(
     }
     let lower = s.to_ascii_lowercase();
     if let Some(hex) = lower.strip_prefix("0x") {
+        if let Some(digits) = hex.strip_suffix("xh") {
+            if target != crate::bytecode::Target::T8Ps4 {
+                return Err(Error::new("XHash literals require a T8 target"));
+            }
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(Error::new("malformed XHash literal"));
+            }
+            return u64::from_str_radix(digits, 16)
+                .map(Constant::XHash)
+                .map_err(|_| Error::new("XHash literal exceeds 64 bits"));
+        }
         if hex.ends_with("hi") || hex.ends_with("hl") {
             if !integer_literals {
                 return Err(Error::new(

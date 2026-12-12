@@ -52,6 +52,7 @@ enum ConstantKey<'a> {
     Number(u32),
     String(Option<&'a [u8]>),
     Ui64(u64),
+    XHash(u64),
 }
 
 impl<'a> From<&'a Constant> for ConstantKey<'a> {
@@ -63,6 +64,7 @@ impl<'a> From<&'a Constant> for ConstantKey<'a> {
             Constant::Number(bits) => Self::Number(if bits & 0x7fff_ffff == 0 { 0 } else { *bits }),
             Constant::String(value) => Self::String(value.as_deref()),
             Constant::Ui64(value) => Self::Ui64(*value),
+            Constant::XHash(value) => Self::XHash(*value),
         }
     }
 }
@@ -218,12 +220,21 @@ fn compile_inner(
     scope::validate(&tree)?;
     let mut main = super::engine::Engine::main(&tree, identity, target)?;
     super::optimize::specialize(&mut main)?;
-    if target.generation() == crate::bytecode::Generation::T7 {
+    if target.generation().has_bitwise() {
         lower_t7(&mut main)?;
     }
     let mut chunk = Chunk {
         target,
-        types: canonical_types(),
+        types: {
+            let mut types = canonical_types();
+            if target == crate::bytecode::Target::T8Ps4 {
+                types.push(TypeEntry {
+                    id: 13,
+                    name: b"TXHASH\0".to_vec(),
+                });
+            }
+            types
+        },
         main,
     };
     crate::bytecode::initialize_padding(&mut chunk)?;

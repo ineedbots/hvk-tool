@@ -6,6 +6,10 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Name(Vec<u8>),
+    /// T8 hashed identifier, retaining its function-name spelling.
+    HashName(Vec<u8>),
+    /// T8 quoted hash literal.
+    HashString(Vec<u8>),
     Keyword(String),
     Numeral(Vec<u8>),
     String(Vec<u8>),
@@ -33,6 +37,8 @@ pub struct Lexer<'a> {
     line_start: usize,
     tokens: usize,
     bitwise: bool,
+    hashes: bool,
+    require_string: bool,
 }
 impl<'a> Lexer<'a> {
     /// Start lexing, skipping a leading shebang line or UTF-8 BOM when present.
@@ -58,7 +64,9 @@ impl<'a> Lexer<'a> {
             line: 1,
             line_start: pos,
             tokens: 0,
-            bitwise: target.generation() == crate::bytecode::Generation::T7,
+            bitwise: target.generation().has_bitwise(),
+            hashes: target == crate::bytecode::Target::T8Ps4,
+            require_string: false,
         }
     }
     pub(super) fn line(&self) -> usize {
@@ -203,8 +211,30 @@ impl<'a> Lexer<'a> {
         let offset = self.pos;
         let line = self.line;
         let column = self.pos - self.line_start + 1;
-        let kind = match self.peek() {
+        let quoted = matches!(self.peek(), Some(b'\'' | b'"'));
+        let mut kind = match self.peek() {
             None => Kind::Eof,
+            Some(b'@') if self.hashes => {
+                self.pos += 1;
+                if matches!(self.peek(), Some(b'\'' | b'"')) {
+                    Kind::HashString(self.quoted(self.source[self.pos])?)
+                } else {
+                    let start = self.pos;
+                    if !self
+                        .peek()
+                        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+                    {
+                        return Err(self.error("expected identifier or quoted string after @"));
+                    }
+                    while self
+                        .peek()
+                        .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    {
+                        self.pos += 1;
+                    }
+                    Kind::HashName(self.source[start..self.pos].to_vec())
+                }
+            }
             Some(b'\'' | b'"') => Kind::String(self.quoted(self.source[self.pos])?),
             Some(b'[') if self.delimiter(self.pos, b'[').is_some() => {
                 Kind::String(self.long_string(self.delimiter(self.pos, b'[').unwrap())?)
@@ -291,6 +321,24 @@ impl<'a> Lexer<'a> {
                 Kind::Symbol(self.source[offset..self.pos].to_vec())
             }
         };
+        // The shipping T8 lexer rewrites a quoted string immediately after
+        // the ordinary `require` name. Parenthesized calls and long strings
+        // have intervening tokens and retain their literal string payload.
+        if self.hashes
+            && self.require_string
+            && quoted
+            && let Kind::String(value) = &mut kind
+        {
+            if value.len() > 255 {
+                return Err(self.error("T8 require string exceeds 255 bytes"));
+            }
+            let path: Vec<_> = value
+                .iter()
+                .map(|&b| if b == b'.' { b'/' } else { b })
+                .collect();
+            *value = format!("x64:{:x}", crate::hash::xhash(&path)).into_bytes();
+        }
+        self.require_string = matches!(&kind,Kind::Name(name) if name==b"require");
         Ok(Token {
             kind,
             offset,

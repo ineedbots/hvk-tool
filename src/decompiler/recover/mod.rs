@@ -54,6 +54,16 @@ pub(super) fn recover(
     identity: &str,
     target: Target,
 ) -> Result<Program> {
+    recover_with_hash_names(p, analysis, identity, target, &[])
+}
+
+pub(super) fn recover_with_hash_names(
+    p: &Prototype,
+    analysis: &Analysis,
+    identity: &str,
+    target: Target,
+    hash_names: &[String],
+) -> Result<Program> {
     if p.parameters != 0 || p.upvalues != 0 {
         return Err(Error::new(
             "main chunk has parameters or upvalues; exact source recovery is unsupported",
@@ -70,8 +80,24 @@ pub(super) fn recover(
         target,
         work: super::analysis::MAX_WORK,
         value_depth: 0,
+        hash_names: BTreeMap::new(),
+        hash_words: Default::default(),
+        hash_prefixes: None,
         used_names: BTreeSet::new(),
     };
+    if target == Target::T8Ps4 {
+        for name in hash_names {
+            context
+                .hash_names
+                .entry(crate::hash::xhash(name.as_bytes()))
+                .or_insert_with(|| name.as_bytes().to_vec());
+        }
+        context.hash_words = std::sync::Arc::new(hashes::collect_preimages(
+            p,
+            &mut context.hash_names,
+            &mut context.work,
+        )?);
+    }
     collect_globals(p, &mut context.globals, target)?;
     context.used_names = context.globals.clone();
     let mut main = recover_function(p, analysis, vec![], &mut context)?;
@@ -102,6 +128,9 @@ struct Context {
     anon_hash: u32,
     work: usize,
     value_depth: usize,
+    hash_names: BTreeMap<u64, Vec<u8>>,
+    hash_words: std::sync::Arc<Vec<Vec<u8>>>,
+    hash_prefixes: Option<std::sync::Arc<std::collections::HashMap<u64, Vec<u8>>>>,
     used_names: BTreeSet<String>,
 }
 
@@ -219,6 +248,8 @@ struct RecoveryState {
 
 #[derive(Clone)]
 struct ConditionNode {
+    // Preserve a negated group's explicit NOT when combining later atoms.
+    grouped: bool,
     // A jump to LOADBOOL labels produces a Boolean, whereas a jump to the
     // value join preserves the tested operand (including nil or false).
     materialized: bool,
@@ -236,6 +267,7 @@ const VALUE_FALSE: usize = usize::MAX - 1;
 mod boolean;
 mod control;
 mod exec;
+mod hashes;
 mod loops;
 mod methods;
 mod state;

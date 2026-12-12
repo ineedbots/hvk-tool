@@ -125,7 +125,7 @@ pub(crate) fn instruction_for_target(
     path: &str,
     target: crate::bytecode::Target,
 ) -> String {
-    if target.generation() == crate::bytecode::Generation::T7 && op::t7::is_bitwise(i.opcode()) {
+    if target.generation().has_bitwise() && op::t7::is_bitwise(i.opcode()) {
         let b = u16::from(i.b())
             | if op::is_bk_for_target(i.opcode(), target) {
                 256

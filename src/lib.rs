@@ -7,6 +7,8 @@
 //! T7 PC format 14 also supports native compilation, verified source recovery,
 //! raw/editable/checked assembly and semantic analysis. Some T7 recovery shapes
 //! remain unsupported; decompilation never emits source that fails byte parity.
+//! T8 PS4 adds exact XHash constants and partial verified source recovery.
+//! See `docs/t8-ps4.md` for the measured corpus and outstanding cases.
 //!
 //! # Example
 //!

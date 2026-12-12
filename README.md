@@ -10,6 +10,11 @@ linked status table and reproduction instructions.
 [T7 PS4](docs/t7-ps4.md) is selected with `--target t7-ps4` and shares the
 T7 instruction set and format-14 layout.
 
+[T8 PS4](docs/t8-ps4.md) is available as the in-progress `--target t8-ps4`
+target, including exact 64-bit XHash constants. All supplied chunks pass binary
+and assembly roundtrips; source recovery currently passes 4,079/4,087 unique
+chunks. The linked report documents the remaining 8 failures.
+
 Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte
 and matches 144 C-generated test chunks. Native decompilation supports closures,
@@ -202,5 +207,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 ~~~
 
 Default builds select `hvk-tool`. Build the optional Windows x64 DLL harness
-with `cargo build --release --locked -p hvk-dev-tools`; see the
+with `cargo build --release --locked -p hvk-dev-tools --bin havok-dll-compiler`; see the
 [DLL harness documentation](docs/havok-dll-oracle.md) for invocation details.
+
+The separate [T8 hash-name research tool](docs/t8-hash-search.md) supports
+CPU and optional OpenCL GPU candidate searches. Its plain-text results can
+be supplied to `decompile --hash-names` without relaxing exact byte verification.

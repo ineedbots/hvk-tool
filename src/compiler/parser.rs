@@ -14,6 +14,8 @@ pub enum Expr {
     Bool(bool),
     Number(Constant),
     String(Vec<u8>),
+    /// T8 field name retaining the @ marker for function identity construction.
+    HashName(Vec<u8>),
     Name(Vec<u8>),
     Vararg,
     Group(Box<Expr>),
@@ -141,6 +143,21 @@ impl Parser<'_> {
         }
         match self.advance()? {
             Kind::Name(n) => Ok(n),
+            _ => unreachable!(),
+        }
+    }
+    fn field_key(&mut self) -> Result<Expr> {
+        if let Kind::HashName(name) = self.token.kind.clone() {
+            self.advance()?;
+            Ok(Expr::HashName(name))
+        } else {
+            Ok(Expr::String(self.name()?))
+        }
+    }
+    fn method_name(&mut self) -> Result<Vec<u8>> {
+        match self.field_key()? {
+            Expr::HashName(n) => Ok([b"@".as_slice(), &n].concat()),
+            Expr::String(n) => Ok(n),
             _ => unreachable!(),
         }
     }
@@ -279,6 +296,10 @@ impl Parser<'_> {
         } else {
             let kind = self.token.kind.clone();
             match kind {
+                Kind::HashString(s) | Kind::HashName(s) => {
+                    self.advance()?;
+                    ParsedExpr::leaf(Expr::Number(Constant::XHash(crate::hash::xhash(&s))))
+                }
                 Kind::Numeral(n) => {
                     self.advance()?;
                     ParsedExpr::leaf(Expr::Number(literal::parse_for_target(
@@ -331,7 +352,7 @@ impl Parser<'_> {
             if self.eat(".")? {
                 value = ParsedExpr {
                     depth: value.depth + 1,
-                    value: Expr::Index(Box::new(value.value), Box::new(Expr::String(self.name()?))),
+                    value: Expr::Index(Box::new(value.value), Box::new(self.field_key()?)),
                 };
             } else if self.eat("[")? {
                 let key = self.tracked_expr(0)?;
@@ -341,7 +362,7 @@ impl Parser<'_> {
                     value: Expr::Index(Box::new(value.value), Box::new(key.value)),
                 };
             } else if self.eat(":")? {
-                let name = self.name()?;
+                let name = self.method_name()?;
                 let (args, depth) = self.args()?;
                 value = ParsedExpr {
                     depth: 1 + value.depth.max(depth),
@@ -377,10 +398,8 @@ impl Parser<'_> {
                 "and" => (2, 2),
                 "==" | "~=" | "<=" | ">=" | "<" | ">" => (3, 3),
                 ".." => (5, 4),
-                "<<" | ">>" if self.target.generation() == crate::bytecode::Generation::T7 => {
-                    (5, 5)
-                }
-                "&" | "|" if self.target.generation() == crate::bytecode::Generation::T7 => (4, 4),
+                "<<" | ">>" if self.target.generation().has_bitwise() => (5, 5),
+                "&" | "|" if self.target.generation().has_bitwise() => (4, 4),
                 "+" | "-" => (6, 6),
                 "*" | "/" | "%" => (7, 7),
                 "^" => (10, 9),
@@ -508,11 +527,11 @@ impl Parser<'_> {
         if self.eat("function")? {
             let mut name = Expr::Name(self.name()?);
             while self.eat(".")? {
-                name = Expr::Index(Box::new(name), Box::new(Expr::String(self.name()?)));
+                name = Expr::Index(Box::new(name), Box::new(self.field_key()?));
             }
             let method = self.eat(":")?;
             if method {
-                name = Expr::Index(Box::new(name), Box::new(Expr::String(self.name()?)));
+                name = Expr::Index(Box::new(name), Box::new(self.field_key()?));
             }
             return Ok(Statement::Function(name, self.function(method)?, method));
         }

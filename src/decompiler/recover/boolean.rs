@@ -9,7 +9,8 @@ impl Engine<'_, '_> {
         if target > end
             && end > 0
             && self.is_loop_exit(end - 1)?
-            && self.loop_exit.is_some_and(|exit| exit == target)
+            && let Some(exit) = self.loop_exit
+            && self.jump_chain_contains(exit, target)?
         {
             return Ok(end - 1);
         }
@@ -43,7 +44,7 @@ impl Engine<'_, '_> {
                     let value = if a.jump == VALUE_FALSE {
                         Expr::Binary(
                             Binary::And,
-                            Box::new(if a.materialized {
+                            Box::new(if a.materialized && !a.grouped {
                                 Expr::Unary(Unary::Not, Box::new(a.jump_expr.clone()))
                             } else {
                                 a.fall_expr.clone()
@@ -53,7 +54,7 @@ impl Engine<'_, '_> {
                     } else if a.jump == VALUE_TRUE {
                         Expr::Binary(
                             Binary::Or,
-                            Box::new(if a.materialized {
+                            Box::new(if a.materialized && !a.grouped {
                                 Expr::Unary(Unary::Not, Box::new(a.fall_expr.clone()))
                             } else {
                                 a.jump_expr.clone()
@@ -63,7 +64,7 @@ impl Engine<'_, '_> {
                     } else {
                         continue;
                     };
-                    let value = if a.materialized {
+                    let value = if a.materialized && !a.grouped {
                         if let Expr::Binary(op @ (Binary::And | Binary::Or), left, right) = value {
                             if matches!(
                                 right.as_ref(),
@@ -107,6 +108,7 @@ impl Engine<'_, '_> {
                     };
                     expression_depth(&value, 0)?;
                     nodes[k] = ConditionNode {
+                        grouped: a.grouped || b.grouped,
                         start: a.start,
                         fall: b.fall,
                         jump: b.jump,
@@ -119,10 +121,16 @@ impl Engine<'_, '_> {
                     merged = true;
                     break;
                 }
-                if a.jump == b.jump && a.materialized != b.materialized {
+                // A Boolean prefix can feed a raw value operand. A raw prefix
+                // feeding a separately materialized Boolean must retain that
+                // inner boundary rather than Booleanizing the raw prefix.
+                if a.jump == b.jump
+                    && a.materialized != b.materialized
+                    && (!a.materialized || a.grouped || a.jump != VALUE_TRUE)
+                {
                     continue;
                 }
-                let (fall_expr, jump_expr) = if a.jump == b.jump {
+                let (mut fall_expr, jump_expr) = if a.jump == b.jump {
                     (
                         Expr::Binary(
                             Binary::And,
@@ -151,9 +159,20 @@ impl Engine<'_, '_> {
                 } else {
                     continue;
                 };
+                // A physical NOT tested with inverted polarity closes an
+                // explicitly negated group. Flattening its complement into
+                // later OR atoms would remove that NOT during recompilation.
+                let closing_not = b.materialized
+                    && (a.jump != b.jump || a.materialized)
+                    && matches!(&b.fall_expr, Expr::Unary(Unary::Not, inner)
+                        if matches!(&**inner, Expr::Unary(Unary::Not, _)));
+                if closing_not {
+                    fall_expr = Expr::Unary(Unary::Not, Box::new(jump_expr.clone()));
+                }
                 expression_depth(&fall_expr, 0)?;
                 expression_depth(&jump_expr, 0)?;
                 nodes[k] = ConditionNode {
+                    grouped: a.grouped || b.grouped || closing_not,
                     start: a.start,
                     fall: b.fall,
                     jump: b.jump,
@@ -163,6 +182,7 @@ impl Engine<'_, '_> {
                     // Booleanizing a nil prefix would fold away its explicit
                     // LOADNIL/TEST when this graph becomes an operand value.
                     materialized: b.materialized
+                        && (a.jump != b.jump || a.materialized)
                         && !condition_contains_nil(&a.fall_expr, &mut self.context.work)?,
                 };
                 nodes.remove(k + 1);
@@ -237,6 +257,115 @@ impl Engine<'_, '_> {
         let first = self.analysis.code[pc];
         let jp = if first.op == Op::Jump { pc } else { pc + 1 };
         let mut final_pc = self.jump_target(jp)?;
+        if first.op == Op::Test
+            && final_pc == pc + 2
+            && let Some(store) = self.analysis.code.get(final_pc).copied()
+            && matches!(store.op, Op::SetField | Op::SetTable)
+            && store.c >= 256
+            && self
+                .tables
+                .get(&store.a)
+                .is_some_and(|t| t.hashes < t.hash_limit)
+        {
+            self.prepare(pc, None)?;
+            let guard = self.take(first.a)?;
+            let start = guard.start(pc);
+            let value = self.constant(u32::from(store.c - 256))?;
+            let key = if store.op == Op::SetField {
+                Value {
+                    expression: self.constant(u32::from(store.b))?,
+                    pending: None,
+                }
+            } else {
+                self.rk(store.b)?
+            };
+            let sequence = key.start(final_pc).min(start);
+            let prefix = Expr::Binary(
+                if first.c == 0 {
+                    Binary::And
+                } else {
+                    Binary::Or
+                },
+                Box::new(guard.expression),
+                Box::new(if first.c == 0 {
+                    Expr::Nil
+                } else {
+                    Expr::Bool(true)
+                }),
+            );
+            self.table_item(
+                store.a,
+                TableItem {
+                    key: Some(key.expression),
+                    value: Expr::Binary(
+                        if first.c == 0 {
+                            Binary::Or
+                        } else {
+                            Binary::And
+                        },
+                        Box::new(prefix),
+                        Box::new(value),
+                    ),
+                    sequence,
+                },
+            )?;
+            let table = self.tables.get_mut(&store.a).unwrap();
+            table.hashes += 1;
+            table.absorbed += 1;
+            return Ok(Some(self.analysis.next(final_pc)));
+        }
+        // Constant branches can collapse both edges onto a closure producer.
+        // Retain the TEST/JMP as a redundant Boolean prefix, without turning
+        // an enclosing call's callee/constructor operands into local variables.
+        if first.op == Op::Test
+            && final_pc == pc + 2
+            && let Some(closure) = self.analysis.code.get(final_pc).copied()
+            && closure.op == Op::Closure
+            && usize::from(closure.a) >= self.locals.len()
+        {
+            let after = self.analysis.next(final_pc);
+            if let Some(capture) = self.analysis.code[final_pc + 1..after]
+                .iter()
+                .filter(|c| c.a == 1 && self.pending.contains_key(&(c.bx as u16)))
+                .map(|c| c.bx as u16)
+                .max()
+            {
+                self.promote(capture)?;
+            }
+            self.prepare(pc, None)?;
+            let guard = self.take(first.a)?;
+            let start = guard.start(pc);
+            let next = self.closure(final_pc)?;
+            let pending = self
+                .pending
+                .get_mut(&closure.a)
+                .ok_or_else(|| Error::new("guarded closure did not produce a pending value"))?;
+            let function = std::mem::replace(&mut pending.expression, Expr::Nil);
+            let prefix = Expr::Binary(
+                if first.c == 0 {
+                    Binary::And
+                } else {
+                    Binary::Or
+                },
+                Box::new(guard.expression),
+                Box::new(if first.c == 0 {
+                    Expr::Nil
+                } else {
+                    Expr::Bool(true)
+                }),
+            );
+            pending.expression = Expr::Binary(
+                if first.c == 0 {
+                    Binary::Or
+                } else {
+                    Binary::And
+                },
+                Box::new(prefix),
+                Box::new(function),
+            );
+            pending.start = start;
+            return Ok(Some(next));
+        }
         if first.op == Op::TestSet && final_pc == pc + 2 && self.pending.contains_key(&first.a) {
             self.promote(first.a)?;
         }
@@ -341,6 +470,43 @@ impl Engine<'_, '_> {
         {
             return Ok(None);
         }
+        // An assignment to an earlier local can sit between a later local's
+        // initializer and its first read. Preserve that untouched definition
+        // before entering speculative value recovery.
+        if usize::from(register) < self.locals.len() {
+            let mut stable: BTreeSet<_> = self
+                .pending
+                .range(register + 1..)
+                .map(|(&r, _)| r)
+                .collect();
+            for q in pc..final_pc {
+                self.charge(self.analysis.writes[q].len() + self.analysis.reads[q].len() + 1)?;
+                for r in &self.analysis.writes[q] {
+                    stable.remove(r);
+                }
+                for r in &self.analysis.reads[q] {
+                    stable.remove(r);
+                }
+            }
+            if let Some(&top) = stable.last() {
+                self.promote(top)?;
+            }
+        }
+        // A comparison can consume its operand once while that operand's
+        // local slot remains reserved in subsequent short-circuit branches.
+        // Their first allocation above the tested pending value proves this
+        // lifetime even when the Boolean result targets an earlier local.
+        if (usize::from(register) < self.locals.len()
+            || self.analysis.reads[pc].iter().any(|&r| r < register))
+            && let Some(floor) = self.first_write_before(pc + 2, leaf_end)?
+            && let Some(top) = self.analysis.reads[pc]
+                .iter()
+                .copied()
+                .filter(|r| *r < floor && self.pending.contains_key(r))
+                .max()
+        {
+            self.promote(top)?;
+        }
         if first.op == Op::TestSet
             && first.b + 1 == register
             && let (Some(prefix), Some(excess)) =
@@ -357,7 +523,16 @@ impl Engine<'_, '_> {
                 return Err(Error::new("discarded initializer has no local declaration"));
             }
         }
-        if let Some(previous) = self.pending.get(&register)
+        // TEST plus the value's final consumer gives a temporary two uses.
+        // Reusing its slot in the RHS distinguishes it from a surviving local.
+        let temporary_result = first.op == Op::Test
+            && first.a == register
+            && self.pending.get(&register).is_some_and(|p| p.uses >= 2)
+            && self
+                .first_write_before(pc + 2, leaf_end)?
+                .is_some_and(|r| r <= register);
+        if !temporary_result
+            && let Some(previous) = self.pending.get(&register)
             && (previous.uses > 1 || !self.analysis.reads[pc].contains(&register))
             && self.analysis.code[pc..leaf_end]
                 .iter()
@@ -484,6 +659,31 @@ impl Engine<'_, '_> {
         {
             self.promote(first.a)?;
         }
+        // Values computed before the first test cannot move into one of its
+        // conditional operands. Retain a pending definition whose first access
+        // in this region is a later read, before any overwrite. This includes
+        // an already evaluated second call in `a and ... and b`.
+        let mut before: BTreeSet<_> = self
+            .pending
+            .keys()
+            .copied()
+            .filter(|r| !self.analysis.reads[pc].contains(r) && *r != register)
+            .collect();
+        let mut evaluated = None;
+        for q in pc + 1..leaf_end {
+            self.charge(self.analysis.reads[q].len() + self.analysis.writes[q].len() + 1)?;
+            for r in &self.analysis.reads[q] {
+                if before.remove(r) {
+                    evaluated = Some(evaluated.map_or(*r, |old: u16| old.max(*r)));
+                }
+            }
+            for r in &self.analysis.writes[q] {
+                before.remove(r);
+            }
+        }
+        if let Some(top) = evaluated {
+            self.promote(top)?;
+        }
         let initial = self.save()?;
         self.value_mode = true;
         self.value_target = Some(register);
@@ -562,6 +762,7 @@ impl Engine<'_, '_> {
                         return Err(Error::new("value leaves temporaries"));
                     }
                     nodes.push(ConditionNode {
+                        grouped: false,
                         start,
                         fall: VALUE_FALSE,
                         jump: VALUE_TRUE,
@@ -576,8 +777,17 @@ impl Engine<'_, '_> {
                 let i = self.analysis.code[q];
                 if q > pc
                     && i.is_test()
-                    && (self.tables.contains_key(&register)
-                        || (i.op == Op::TestSet && i.a != register))
+                    && ((self.tables.contains_key(&register)
+                        && !self.analysis.reads[q].contains(&register))
+                        || (i.op == Op::TestSet && i.a != register)
+                        || (i.op == Op::Test
+                            && i.a > register
+                            && usize::from(i.a) >= self.locals.len()
+                            && self.jump_target(q + 1)? < leaf_end
+                            && !self.analysis.code[self.jump_target(q + 1)?].is_test()
+                            && (!self.analysis.writes[self.jump_target(q + 1)?]
+                                .contains(&register)
+                                || self.analysis.reads[self.jump_target(q + 1)?].contains(&i.a))))
                     && let Some(next) = self.try_value(q, leaf_end)?
                 {
                     q = next;
@@ -595,6 +805,7 @@ impl Engine<'_, '_> {
                         return Err(Error::new("constant jump outside value labels"));
                     };
                     nodes.push(ConditionNode {
+                        grouped: false,
                         start,
                         fall: q + 1,
                         jump,
@@ -650,6 +861,7 @@ impl Engine<'_, '_> {
                         return Err(Error::new("jump outside value"));
                     };
                     nodes.push(ConditionNode {
+                        grouped: false,
                         start,
                         fall: if q + 2 == leaf_end && labels {
                             VALUE_FALSE
@@ -758,6 +970,7 @@ impl Engine<'_, '_> {
             if start == pc && self.analysis.code[start].op == Op::Jump {
                 let target = self.jump_target(start)?;
                 nodes.push(ConditionNode {
+                    grouped: false,
                     start,
                     fall: start + 1,
                     jump: self.condition_target(end, target)?,
@@ -785,8 +998,42 @@ impl Engine<'_, '_> {
             }
             let result = (|| -> Result<()> {
                 let mut q = start;
-                while q < test {
-                    q = self.exec(q)?;
+                loop {
+                    while q < test {
+                        q = self.exec(q)?;
+                    }
+                    // An equality operand can itself be a materialized
+                    // comparison: `a == (b == c)`. Its LOADBOOL pair belongs
+                    // to the operand, not another statement-condition atom.
+                    let target = self.jump_target(test + 1)?;
+                    let mut operand_end = None;
+                    for next in [target.saturating_add(1), target.saturating_add(2)] {
+                        if next >= end || next < test + 4 {
+                            continue;
+                        }
+                        let no = self.analysis.code[next - 2];
+                        let yes = self.analysis.code[next - 1];
+                        if no.op == Op::LoadBool
+                            && no.b == 0
+                            && no.c == 1
+                            && yes.op == Op::LoadBool
+                            && yes.b == 1
+                            && yes.c == 0
+                            && no.a == yes.a
+                            && self.analysis.code[next].is_test()
+                            && self.analysis.reads[next].contains(&no.a)
+                            && self.try_value(test, next)? == Some(next)
+                        {
+                            operand_end = Some(next);
+                            break;
+                        }
+                    }
+                    if let Some(next) = operand_end {
+                        q = next;
+                        test = next;
+                    } else {
+                        break;
+                    }
                 }
                 if self.analysis.code[test].op == Op::Test {
                     let target = self.jump_target(test + 1)?;
@@ -813,6 +1060,7 @@ impl Engine<'_, '_> {
                 let target = self.jump_target(test + 1)?;
                 let jump = self.condition_target(end, target)?;
                 nodes.push(ConditionNode {
+                    grouped: false,
                     start,
                     fall: test + 2,
                     jump,

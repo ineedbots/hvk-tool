@@ -1,4 +1,4 @@
-//! Stripped T6 format 13 and T7 PC/PS4 format 14 chunks; see docs/bytecode.md.
+//! Stripped T6 format 13 and T7/T8 format 14 chunks; see docs/bytecode.md.
 mod codec;
 /// Field-level diagnostics for differential and round-trip comparisons.
 pub mod compare;
@@ -41,6 +41,8 @@ pub enum Constant {
     String(Option<Vec<u8>>),
     /// Exact 64-bit integer payload, independent of target address width.
     Ui64(u64),
+    /// T8 serialized tag 13: exact 64-bit XHash payload.
+    XHash(u64),
 }
 
 /// A function prototype and its nested functions in serialized order.
@@ -97,12 +99,18 @@ pub enum Generation {
     T6,
     /// T7 instruction set with bitwise operations; hashing depends on platform.
     T7,
+    /// T8 instruction family with 64-bit XHash constants.
+    T8,
+}
+impl Generation {
+    /// Whether this generation uses the format-14 instruction family and bitwise syntax.
+    pub const fn has_bitwise(self) -> bool { matches!(self, Self::T7 | Self::T8) }
 }
 
 impl Target {
     /// Select instruction and syntax rules independently of serialization width.
     pub const fn generation(self) -> Generation {
-        match self { Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
+        match self { Self::T8Ps4 => Generation::T8, Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
     }
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
@@ -134,12 +142,14 @@ targets! {
     T7Ps4 = "t7-ps4",
     /// T7 PS4 compatibility chunks using stride-two function hashes.
     T7Ps4Hash2 = "t7-ps4-hash2",
+    /// T8 PS4: format 14, little endian, 64-bit sizes and XHash constants.
+    T8Ps4 = "t8-ps4",
 }
 impl Target {
     /// Byte sampling stride for source/function hashes, independent of opcodes.
     pub const fn hash_stride(self) -> usize {
         match self {
-            Self::T7Pc | Self::T7Ps4 => 1,
+            Self::T7Pc | Self::T7Ps4 | Self::T8Ps4 => 1,
             _ => 2,
         }
     }
@@ -156,7 +166,7 @@ impl Target {
         if self.size_width() == 8 {
             header[8] = 8;
         }
-        if self.generation() == Generation::T7 {
+        if self.generation().has_bitwise() {
             header[5] = 14;
         }
         header
@@ -165,7 +175,13 @@ impl Target {
     pub fn size_width(self) -> usize {
         if matches!(
             self,
-            Self::Ps4 | Self::Pc64 | Self::Ps5 | Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2
+            Self::Ps4
+                | Self::Pc64
+                | Self::Ps5
+                | Self::T7Pc
+                | Self::T7Ps4
+                | Self::T7Ps4Hash2
+                | Self::T8Ps4
         ) {
             8
         } else {

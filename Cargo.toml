@@ -9,7 +9,7 @@ version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-description = "Native Rust compiler, decompiler and assembly tools for T6 and T7 HavokScript"
+description = "Native Rust compiler, decompiler and assembly tools for T6, T7 and T8 HavokScript"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

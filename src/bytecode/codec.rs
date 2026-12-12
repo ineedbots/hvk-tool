@@ -122,6 +122,9 @@ impl<'a> Reader<'a> {
                         u64::from_le_bytes(bytes)
                     })
                 }
+                13 if self.target == Target::T8Ps4 => {
+                    Constant::XHash(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+                }
                 tag => return Err(Error::at(at, format!("unsupported constant tag {tag}"))),
             };
             constants.push(value);
@@ -164,6 +167,7 @@ impl<'a> Reader<'a> {
 /// labels that profile PS4 for compatibility. Select PC64/PS5 with `read_for_target`.
 /// T7 PC and both PS4 hash profiles share the format 14 header; `read` labels it T7 PC.
 /// Select T7 PS4 explicitly with `read_for_target` to retain platform identity.
+/// The format-14 `TXHASH` type entry identifies the supported T8 PS4 profile.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -188,6 +192,7 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
     } else if header == Target::Ps4.header() {
         Target::Ps4
     } else if header == Target::T7Pc.header() {
+        // The additional serialized type identifies T8 despite the shared header.
         Target::T7Pc
     } else {
         return Err(Error::at(0, "unsupported HavokScript header"));
@@ -201,6 +206,9 @@ pub fn read(bytes: &[u8]) -> Result<Chunk> {
             .string(true)?
             .ok_or_else(|| Error::at(r.pos, "empty type name"))?;
         types.push(TypeEntry { id, name });
+    }
+    if r.target == Target::T7Pc && types.iter().any(|t| t.id == 13 && t.name == b"TXHASH\0") {
+        r.target = Target::T8Ps4;
     }
     let main = r.prototype(0)?;
     if r.pos != bytes.len() {
@@ -336,6 +344,13 @@ impl Writer<'_> {
                     self.byte(4)?;
                     self.string(x.as_deref(), false)?;
                 }
+                Constant::XHash(x) => {
+                    if self.target != Target::T8Ps4 {
+                        return Err(Error::new("XHash constants require a T8 target"));
+                    }
+                    self.byte(13)?;
+                    self.put(&x.to_le_bytes())?;
+                }
                 Constant::Ui64(x) => {
                     self.byte(11)?;
                     self.put(&if self.target.is_big_endian() {
@@ -442,6 +457,12 @@ pub fn read_for_target(bytes: &[u8], target: Target) -> Result<Chunk> {
     let mut chunk = read(bytes)?;
     if chunk.target.header() != target.header() {
         return Err(Error::at(0, "input header differs from selected target"));
+    }
+    if (chunk.target == Target::T8Ps4) != (target == Target::T8Ps4) {
+        return Err(Error::at(
+            14,
+            "serialized type table differs from selected generation",
+        ));
     }
     chunk.target = target;
     Ok(chunk)

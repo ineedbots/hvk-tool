@@ -246,6 +246,58 @@ impl Engine<'_, '_> {
         };
         let target = self.jump_target(pc + width - 1)?;
         let false_start = self.condition_target(end, target)?;
+        // `condition or true` can jump straight into its own then arm.
+        // Find its escape without treating nested loop breaks as arm exits.
+        if width == 2 && false_start == pc + 2 {
+            let mut q = pc + 2;
+            while q < end {
+                self.charge(1)?;
+                if self.analysis.code[q].op == Op::Jump
+                    && let Some(loop_test) = self.generic_target(q)
+                {
+                    if loop_test + 1 >= end {
+                        break;
+                    }
+                    q = self.analysis.next(loop_test + 1);
+                    continue;
+                }
+                if self.analysis.code[q].op == Op::ForPrep {
+                    let target =
+                        usize::try_from(q as i64 + 1 + i64::from(self.analysis.code[q].sbx))
+                            .map_err(|_| Error::new("negative FORPREP target"))?;
+                    if target <= q || target >= end {
+                        break;
+                    }
+                    q = self.analysis.next(target);
+                    continue;
+                }
+                if self.analysis.code[q].op == Op::Jump
+                    && !self.analysis.code[q - 1].is_test()
+                    && self.jump_target(q)? > q + 1
+                    && self.jump_target(q)? <= end
+                    && !self.analysis.predecessors[q + 1]
+                        .iter()
+                        .any(|&pred| pred < q && pred > 0 && self.analysis.code[pred - 1].is_test())
+                {
+                    let after = self.jump_target(q)?;
+                    let condition = Expr::Binary(
+                        Binary::Or,
+                        Box::new(negate(self.condition_expr(pc)?)),
+                        Box::new(Expr::Bool(true)),
+                    );
+                    self.promote_all()?;
+                    let then_body = self.branch(pc + 2, q, depth)?;
+                    let else_body = self.branch(q + 1, after, depth)?;
+                    self.statements.push(Statement::If {
+                        condition,
+                        then_body,
+                        else_body: Some(else_body),
+                    });
+                    return Ok(after);
+                }
+                q = self.analysis.next(q);
+            }
+        }
         // Comparisons used as values end in a false/true LOADBOOL pair.
         // The test's jump selects true; condition_expr describes fallthrough.
         if pc + 4 <= end && false_start == pc + 3 {
@@ -355,6 +407,9 @@ impl Engine<'_, '_> {
                 if self.analysis.code[next].op == Op::Jump
                     && (next == 0 || !self.analysis.code[next - 1].is_test())
                     && self.jump_target(next)? == false_start
+                    && !self.analysis.predecessors[next + 1].iter().any(|&pred| {
+                        pred < next && pred > 0 && self.analysis.code[pred - 1].is_test()
+                    })
                 {
                     false_start = next;
                     break;
@@ -396,6 +451,30 @@ impl Engine<'_, '_> {
             }
             then_end -= 1;
             has_else = true;
+        }
+        // An arm's escape may be threaded through the next statement's
+        // constant short-circuit prefix, directly to its LOADBOOL label.
+        // Keep that next value expression outside both lexical arm scopes.
+        if has_else
+            && after > 0
+            && after < self.analysis.code.len()
+            && self.analysis.code[after].op == Op::LoadBool
+            && self.analysis.code[after - 1].op == Op::LoadBool
+            && self.analysis.code[after - 1].c == 1
+            && self.analysis.code[after - 1].a == self.analysis.code[after].a
+        {
+            let result = self.analysis.code[after].a;
+            for q in false_start..after.saturating_sub(1) {
+                self.charge(1)?;
+                if self.analysis.code[q].op == Op::Jump
+                    && (q == 0 || !self.analysis.code[q - 1].is_test())
+                    && self.jump_target(q)? == after
+                    && self.analysis.writes[q + 1].contains(&result)
+                {
+                    after = q;
+                    break;
+                }
+            }
         }
         let then_body = self.branch(then_start, then_end, depth)?;
         let else_body = if has_else {
@@ -445,6 +524,7 @@ impl Engine<'_, '_> {
             }
             let target = self.jump_target(test + 1)?;
             nodes.push(ConditionNode {
+                grouped: false,
                 start,
                 fall: test + 2,
                 jump: if self.jump_chain_contains(exit, target)? {
@@ -549,6 +629,14 @@ impl Engine<'_, '_> {
             if self.analysis.reads[cursor].contains(&register) {
                 if matches!(instruction.op, Op::Call | Op::TailCall) && instruction.a == register {
                     self.wrap_local_scope(base);
+                } else if matches!(instruction.op, Op::GetField | Op::GetTable | Op::SelfOp)
+                    && instruction.a == register
+                    && instruction.b == register
+                {
+                    // An indexed/method callee can reuse the register through
+                    // several producers before CALL proves the old scope ended.
+                    cursor = self.analysis.next(cursor);
+                    continue;
                 }
                 break;
             }
