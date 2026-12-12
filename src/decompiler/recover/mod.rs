@@ -85,7 +85,7 @@ pub(super) fn recover_with_hash_names(
         hash_prefixes: None,
         used_names: BTreeSet::new(),
     };
-    if target == Target::T8Ps4 {
+    if target.generation() == crate::bytecode::Generation::T8 {
         for name in hash_names {
             context
                 .hash_names

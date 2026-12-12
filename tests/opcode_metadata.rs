@@ -77,6 +77,7 @@ fn canonical_targets_keep_their_names_headers_and_widths() {
         (Target::T7Ps4, "t7-ps4", false, 8),
         (Target::T7Ps4Hash2, "t7-ps4-hash2", false, 8),
         (Target::T8Ps4, "t8-ps4", false, 8),
+        (Target::T8Pc, "t8-pc", false, 8),
     ];
     assert_eq!(Target::value_variants().len(), expected.len());
     for (target, name, big_endian, width) in expected {

@@ -161,3 +161,6 @@ T8 PS4 uses `--target t8-ps4` and `.hvk 1 t8-ps4`. Its `xhash` constants
 preserve every bit of the serialized 64-bit payload. Codec and assembly corpus
 coverage is complete for the supplied originals; source recovery remains in
 progress. See [T8 PS4 status](t8-ps4.md).
+
+T8 PC assembly uses `.hvk 1 t8-pc` and the same `xhash` constant representation
+as T8 PS4. Assemble with `--target t8-pc` when selecting the target explicitly.

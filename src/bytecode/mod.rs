@@ -110,7 +110,7 @@ impl Generation {
 impl Target {
     /// Select instruction and syntax rules independently of serialization width.
     pub const fn generation(self) -> Generation {
-        match self { Self::T8Ps4 => Generation::T8, Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
+        match self { Self::T8Pc | Self::T8Ps4 => Generation::T8, Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
     }
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
@@ -144,12 +144,14 @@ targets! {
     T7Ps4Hash2 = "t7-ps4-hash2",
     /// T8 PS4: format 14, little endian, 64-bit sizes and XHash constants.
     T8Ps4 = "t8-ps4",
+    /// T8 PC x64: format 14, little endian, 64-bit sizes and XHash constants.
+    T8Pc = "t8-pc",
 }
 impl Target {
     /// Byte sampling stride for source/function hashes, independent of opcodes.
     pub const fn hash_stride(self) -> usize {
         match self {
-            Self::T7Pc | Self::T7Ps4 | Self::T8Ps4 => 1,
+            Self::T7Pc | Self::T7Ps4 | Self::T8Pc | Self::T8Ps4 => 1,
             _ => 2,
         }
     }
@@ -181,6 +183,7 @@ impl Target {
                 | Self::T7Pc
                 | Self::T7Ps4
                 | Self::T7Ps4Hash2
+                | Self::T8Pc
                 | Self::T8Ps4
         ) {
             8

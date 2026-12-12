@@ -26,7 +26,7 @@ pub fn parse_for_target(
     let lower = s.to_ascii_lowercase();
     if let Some(hex) = lower.strip_prefix("0x") {
         if let Some(digits) = hex.strip_suffix("xh") {
-            if target != crate::bytecode::Target::T8Ps4 {
+            if target.generation() != crate::bytecode::Generation::T8 {
                 return Err(Error::new("XHash literals require a T8 target"));
             }
             if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {

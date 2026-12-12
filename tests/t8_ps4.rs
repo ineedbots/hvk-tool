@@ -88,7 +88,7 @@ fn external_preimages_preserve_exactness_checks() {
 
 #[test]
 fn repeated_negated_operands_keep_nested_materialization() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "local a,b,c,flag,other=...; a=(((not other and not other) and (not other or b <= c))) and ((math.abs((0.5 * 0)) * (- (c * a)))) or b; return a, f(a,b), f((math.abs((0.5 * 0)) * (- (c * a))),...)",
             "test.lua",
@@ -99,7 +99,7 @@ fn repeated_negated_operands_keep_nested_materialization() {
 
 #[test]
 fn comparison_operand_local_survives_value_branches() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "local mode = Engine.mode(); local base = mode == Enum.Mode.Special and CoD.Score.Special or CoD.Score.Normal; if not CoD.cache then CoD.cache = {} end; return CoD.cache",
             "test.lua",
@@ -169,6 +169,14 @@ fn independent_tag_13_fixture_preserves_every_bit() {
     assert_eq!(chunk.target, Target::T8Ps4);
     assert_eq!(chunk.main.constants, [Constant::XHash(0xfedcba9876543210)]);
     assert_eq!(bytecode::write(&chunk).unwrap(), bytes);
+    let pc = bytecode::read_for_target(&bytes, Target::T8Pc).unwrap();
+    assert_eq!(pc.target, Target::T8Pc);
+    assert_eq!(pc.main, chunk.main);
+    assert_eq!(bytecode::write(&pc).unwrap(), bytes);
+    let pc_text = assembly::disassemble_editable(&pc).unwrap();
+    let restored_pc = assembly::assemble_checked(&pc_text).unwrap();
+    assert_eq!(restored_pc.target, Target::T8Pc);
+    assert_eq!(bytecode::write(&restored_pc).unwrap(), bytes);
     let text = assembly::disassemble_editable(&chunk).unwrap();
     assert!(text.contains("xhash 0xfedcba9876543210"));
     assert_eq!(
@@ -300,7 +308,7 @@ fn shipping_require_sugar_hashes_only_immediately_quoted_paths() {
 
 #[test]
 fn indexed_local_keeps_its_explicit_assignment_move() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "return function(o,flag) local result if flag then local a=o.a local b=o.b result=b end return result end",
             "test.lua",
@@ -316,7 +324,7 @@ fn indexed_local_keeps_its_explicit_assignment_move() {
 
 #[test]
 fn an_object_alias_keeps_its_store_and_register_lifetime() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         for source in [
             "return function(a,b,c) local self=a self.field=true end",
             "return function(a,b,c) local self=a self.field=true f() end",
@@ -329,7 +337,7 @@ fn an_object_alias_keeps_its_store_and_register_lifetime() {
 
 #[test]
 fn a_compared_local_remains_live_across_boolean_branches() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         for source in [
             "return function(o) local flag=false if o then local session=f() local n=g(session) or 0 flag=n>1 or h()=='x' end return flag end",
             "return function(o) local flag=false if o then local session=f() flag=(g(session) or 0)>1 or h()=='x' end return flag end",
@@ -343,7 +351,7 @@ fn a_compared_local_remains_live_across_boolean_branches() {
 
 #[test]
 fn nested_boolean_operands_recover_their_own_result_registers() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         for source in [
             "return function(data,model) local scene=data and data.scenes and data.scenes[(model:create('i'):get() or 0)+1] if scene then f(scene) end end",
             "return function(a,b,c,d) return f(a,c,d) or b and g(b,a,'x') end",
@@ -359,7 +367,7 @@ fn nested_boolean_operands_recover_their_own_result_registers() {
 
 #[test]
 fn a_guarded_closure_stays_inside_its_constructor_argument() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         for source in [
             "f('name',{value=Flags.enabled or function() return 1 end})",
             "f('name',{value=Flags.enabled and function() return 1 end})",
@@ -376,7 +384,7 @@ fn a_guarded_closure_stays_inside_its_constructor_argument() {
 
 #[test]
 fn a_reused_constructor_register_can_become_an_indexed_callee() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         for source in [
             "return function(c) local p=f() local q=g() if ready() then local t={field=c,other=true} end Engine.h(c) end",
             "return function(c) local p=f() local q=g() do local t=ready() and {field=c,other=true} end Engine:h(c) end",
@@ -388,7 +396,7 @@ fn a_reused_constructor_register_can_become_an_indexed_callee() {
 
 #[test]
 fn threaded_else_breaks_keep_their_physical_branches() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "return function(t,n) local x=0 if flag() then for i=n,0,-1 do local v=f(i) if v==t then x=i else break end end else for i=n,n+5 do local v=f(i) if v==t then x=i else break end end end return x end",
             "test.lua",
@@ -399,7 +407,7 @@ fn threaded_else_breaks_keep_their_physical_branches() {
 
 #[test]
 fn empty_constructor_can_be_a_short_circuit_operand() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "return function(o,arg) o._autoSize=arg and {} or nil end",
             "test.lua",
@@ -410,7 +418,7 @@ fn empty_constructor_can_be_a_short_circuit_operand() {
 
 #[test]
 fn negated_boolean_group_keeps_its_materialization_boundary() {
-    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4] {
+    for target in [Target::Pc, Target::T7Pc, Target::T8Ps4, Target::T8Pc] {
         common::recovery::assert_exact(
             "return function() return not (a() or b() or not c()) and not d() and (e() and f()) end",
             "test.lua",
