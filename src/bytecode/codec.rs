@@ -122,7 +122,7 @@ impl<'a> Reader<'a> {
                         u64::from_le_bytes(bytes)
                     })
                 }
-                13 if self.target == Target::T8Ps4 => {
+                13 if self.target.generation() == crate::bytecode::Generation::T8 => {
                     Constant::XHash(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
                 }
                 tag => return Err(Error::at(at, format!("unsupported constant tag {tag}"))),
@@ -345,7 +345,7 @@ impl Writer<'_> {
                     self.string(x.as_deref(), false)?;
                 }
                 Constant::XHash(x) => {
-                    if self.target != Target::T8Ps4 {
+                    if self.target.generation() != crate::bytecode::Generation::T8 {
                         return Err(Error::new("XHash constants require a T8 target"));
                     }
                     self.byte(13)?;
@@ -452,13 +452,17 @@ pub(crate) fn initialize_padding(chunk: &mut Chunk) -> Result<()> {
 /// Requires the input header to match `target`, then preserves that identity in
 /// the returned chunk. PS3, Wii U and Xbox 360 are wire-compatible and cannot be
 /// distinguished from their headers. PS4, PC64 and PS5 likewise share a header.
+/// T8 PC and PS4 share their header and type table; explicit selection preserves
+/// the platform identity, while automatic detection defaults to T8 PS4.
 /// Other read errors are the same as [`read`].
 pub fn read_for_target(bytes: &[u8], target: Target) -> Result<Chunk> {
     let mut chunk = read(bytes)?;
     if chunk.target.header() != target.header() {
         return Err(Error::at(0, "input header differs from selected target"));
     }
-    if (chunk.target == Target::T8Ps4) != (target == Target::T8Ps4) {
+    if (chunk.target.generation() == crate::bytecode::Generation::T8)
+        != (target.generation() == crate::bytecode::Generation::T8)
+    {
         return Err(Error::at(
             14,
             "serialized type table differs from selected generation",

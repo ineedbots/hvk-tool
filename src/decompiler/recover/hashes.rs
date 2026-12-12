@@ -91,7 +91,7 @@ impl Engine<'_, '_> {
         target: &mut Expr,
         expected: u32,
     ) -> Result<()> {
-        if self.context.target != Target::T8Ps4 {
+        if self.context.target.generation() != crate::bytecode::Generation::T8 {
             return Ok(());
         }
         let mut cursor = &*target;
@@ -268,7 +268,8 @@ impl Engine<'_, '_> {
                     );
                     ranges.push((start, name.len()));
                 }
-                if names::named_hash(&self.context.identity, &name, Target::T8Ps4) == expected {
+                if names::named_hash(&self.context.identity, &name, self.context.target) == expected
+                {
                     solved = Some((name, ranges));
                     break;
                 }
@@ -285,7 +286,7 @@ impl Engine<'_, '_> {
                     }
                 }
                 let name = String::from_utf8(bytes.clone()).unwrap();
-                let base = names::named_hash(&self.context.identity, &name, Target::T8Ps4);
+                let base = names::named_hash(&self.context.identity, &name, self.context.target);
                 let delta = expected.wrapping_sub(base);
                 if delta & 31 != 0 {
                     continue;
@@ -331,7 +332,9 @@ impl Engine<'_, '_> {
                         }
                     }
                     let name = String::from_utf8(bytes).unwrap();
-                    if names::named_hash(&self.context.identity, &name, Target::T8Ps4) == expected {
+                    if names::named_hash(&self.context.identity, &name, self.context.target)
+                        == expected
+                    {
                         solved = Some((name, ranges));
                         break;
                     }

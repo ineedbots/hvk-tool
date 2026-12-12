@@ -5,7 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(version, about = "Native Rust HavokScript tools (T6, T7 and T8 PS4)")]
+#[command(
+    version,
+    about = "Native Rust HavokScript tools (T6, T7 and T8 PC/PS4)"
+)]
 struct Cli {
     #[arg(long, value_enum, default_value = "t6-pc", global = true)]
     target: bytecode::Target,
@@ -24,7 +27,7 @@ struct Files {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Disassemble a stripped T6, T7 or T8 PS4 chunk into lossless assembly.
+    /// Disassemble a stripped T6, T7 or T8 PC/PS4 chunk into lossless assembly.
     Disassemble {
         #[command(flatten)]
         files: Files,
@@ -32,7 +35,7 @@ enum Command {
         #[arg(long)]
         editable: bool,
     },
-    /// Assemble lossless .hvka text into a stripped T6, T7 or T8 PS4 chunk.
+    /// Assemble lossless .hvka text into a stripped T6, T7 or T8 PC/PS4 chunk.
     Assemble {
         #[command(flatten)]
         files: Files,
@@ -40,7 +43,7 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Compile Lua source into stripped T6, T7 or T8 PS4 bytecode.
+    /// Compile Lua source into stripped T6, T7 or T8 PC/PS4 bytecode.
     Compile {
         #[command(flatten)]
         files: Files,

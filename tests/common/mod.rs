@@ -87,7 +87,7 @@ pub fn corpus_inputs<'a>(
         return;
     };
     let root = PathBuf::from(root);
-    let hash_names: Vec<String> = if target == Target::T8Ps4
+    let hash_names: Vec<String> = if target.generation() == bytecode::Generation::T8
         && let Some(path) = std::env::var_os("HVK_T8_HASH_NAMES")
     {
         assert!(fs::metadata(&path).unwrap().len() <= bytecode::MAX_BYTES as u64);

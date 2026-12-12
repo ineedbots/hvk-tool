@@ -4,7 +4,17 @@
 > by Git and are not included in release archives; regenerate them using the
 > documented tools and your own reference inputs.
 
-Updated 2026-12-11.
+Updated 2026-12-12.
+
+## T8 PC
+
+The explicit `t8-pc` target implements BO4 PC x64 native compilation,
+byte-verified decompilation and raw/checked editable assembly. All 4,793
+supplied file occurrences (4,447 unique chunks) pass exact codec, assembly,
+analysis and source roundtrips with the external T8 identifier dictionary.
+Each occurrence is checked, including duplicates and compiled `default.txt`.
+PC and PS4 share the observed wire format; explicit selection preserves their
+separate platform identities. See [T8 PC](t8-pc.md) for reproduction and limits.
 
 ## T8 PS4 in progress
 

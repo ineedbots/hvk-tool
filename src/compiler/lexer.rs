@@ -65,7 +65,7 @@ impl<'a> Lexer<'a> {
             line_start: pos,
             tokens: 0,
             bitwise: target.generation().has_bitwise(),
-            hashes: target == crate::bytecode::Target::T8Ps4,
+            hashes: target.generation() == crate::bytecode::Generation::T8,
             require_string: false,
         }
     }

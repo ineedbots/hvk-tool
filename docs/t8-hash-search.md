@@ -1,7 +1,7 @@
 # T8 hash-name research tool
 
 `t8-hash-search` is an optional development executable, separate from the
-portable `hvk-tool` CLI. It inventories compiled T8 PS4 chunks, extracts
+portable `hvk-tool` CLI. It inventories compiled T8 PC/PS4 chunks, extracts
 candidate identifiers from chunk strings and reference text, and searches for
 XHash preimages. It does not generate approximate Lua or change bytecode.
 

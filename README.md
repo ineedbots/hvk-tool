@@ -10,10 +10,13 @@ linked status table and reproduction instructions.
 [T7 PS4](docs/t7-ps4.md) is selected with `--target t7-ps4` and shares the
 T7 instruction set and format-14 layout.
 
-[T8 PS4](docs/t8-ps4.md) is available as the in-progress `--target t8-ps4`
-target, including exact 64-bit XHash constants. All supplied chunks pass binary
-and assembly roundtrips; source recovery currently passes 4,079/4,087 unique
-chunks. The linked report documents the remaining 8 failures.
+[T8 PC](docs/t8-pc.md) and [T8 PS4](docs/t8-ps4.md) support explicit
+`--target t8-pc` / `--target t8-ps4` selection, including exact 64-bit XHash
+constants, native compilation and byte-verified source recovery. The PS4 corpus
+passes all 4,087 unique source roundtrips with an external identifier dictionary;
+the self-contained baseline is 4,079/4,087. All 4,793 PC file occurrences pass
+exact roundtrips with that dictionary. See the target reports for corpus
+verification commands and dictionary requirements.
 
 Native compilation, checked bytecode I/O and versioned lossless assembly/
 disassembly work. The compiler reproduces scoreboard_target.luac byte for byte

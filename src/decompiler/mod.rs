@@ -65,8 +65,8 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Re
             ));
         }
     }
-    if !hash_names.is_empty() && chunk.target != crate::bytecode::Target::T8Ps4 {
-        return Err(crate::Error::new("hash names require the T8 PS4 target"));
+    if !hash_names.is_empty() && chunk.target.generation() != crate::bytecode::Generation::T8 {
+        return Err(crate::Error::new("hash names require a T8 target"));
     }
     let identity = crate::hash::source_identity(chunk_path)?;
     let expected_hash =

@@ -227,7 +227,7 @@ fn compile_inner(
         target,
         types: {
             let mut types = canonical_types();
-            if target == crate::bytecode::Target::T8Ps4 {
+            if target.generation() == crate::bytecode::Generation::T8 {
                 types.push(TypeEntry {
                     id: 13,
                     name: b"TXHASH\0".to_vec(),
