@@ -342,7 +342,7 @@ pub const T7_NAMES: [&str; 100] = {
 
 /// Physical names for a specific bytecode generation. Unknown words are retained.
 pub fn names_for_target(target: super::Target) -> &'static [&'static str] {
-    if target.generation() == crate::bytecode::Generation::T7 {
+    if target.generation().has_bitwise() {
         &T7_NAMES
     } else {
         &NAMES
@@ -352,7 +352,7 @@ pub fn names_for_target(target: super::Target) -> &'static [&'static str] {
 /// Physical operand layout for a specific bytecode generation.
 /// T7 inserts eight ABC bitwise variants before the T6 CONCAT opcode.
 pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
-    if target.generation() == crate::bytecode::Generation::T7 {
+    if target.generation().has_bitwise() {
         match op {
             0..=59 => mode(op),
             t7::CONCAT..=t7::DATA => mode(op - t7::INSERTED_BITWISE),
@@ -368,7 +368,7 @@ pub fn mode_for_target(op: u8, target: super::Target) -> Mode {
 /// This is an analysis view only: callers must retain the original raw word.
 /// Disabled T7 structure/intrinsic operations have no supported mapping.
 pub(crate) fn common_opcode(op: u8, target: super::Target) -> Option<u8> {
-    if target.generation() != crate::bytecode::Generation::T7 {
+    if !target.generation().has_bitwise() {
         return (usize::from(op) < NAMES.len()).then_some(op);
     }
     match op {
@@ -382,7 +382,7 @@ pub(crate) fn common_opcode(op: u8, target: super::Target) -> Option<u8> {
 
 /// Whether an RK-B constant is carried by this target's physical opcode.
 pub fn is_bk_for_target(op: u8, target: super::Target) -> bool {
-    if target.generation() == crate::bytecode::Generation::T7 && t7::is_bitwise(op) {
+    if target.generation().has_bitwise() && t7::is_bitwise(op) {
         return op % 2 == 1;
     }
     common_opcode(op, target).is_some_and(is_bk)

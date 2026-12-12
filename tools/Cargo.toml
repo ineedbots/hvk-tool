@@ -9,3 +9,15 @@ publish = false
 [[bin]]
 name = "havok-dll-compiler"
 path = "oracle-main.rs"
+
+[[bin]]
+name = "t8-hash-search"
+path = "hash-search/main.rs"
+
+[features]
+gpu = ["dep:opencl3"]
+
+[dependencies]
+hvk-tool = { path = ".." }
+clap = { version = "4.5", features = ["derive"] }
+opencl3 = { version = "0.12.4", optional = true }

@@ -238,12 +238,18 @@ impl Engine<'_, '_> {
         let i = self.analysis.code[pc];
         self.prepare(pc, Some(i.a))?;
         let key = self.rk(i.c)?;
-        let Expr::String(key) = key.expression else {
-            return Err(Error::new("SELF key is not a name"));
+        let key = match key.expression {
+            Expr::String(key) if crate::decompiler::writer::is_identifier(&key) => key,
+            Expr::XHash(hash) => {
+                let name = self
+                    .context
+                    .hash_names
+                    .get(&hash)
+                    .ok_or_else(|| Error::new("SELF hash key has no verified name preimage"))?;
+                [b"@".as_slice(), name].concat()
+            }
+            _ => return Err(Error::new("SELF key is not an identifier")),
         };
-        if !crate::decompiler::writer::is_identifier(&key) {
-            return Err(Error::new("SELF key is not an identifier"));
-        }
         let v = self.take(i.b)?;
         let start = v.start(pc);
         if self.pending.keys().any(|&r| r >= i.a) {
@@ -341,13 +347,17 @@ pub(super) fn resolve_method_statements(
                     let mut parts = vec![];
                     let mut head = &*target;
                     while let Expr::Index(object, key) = head {
-                        let Expr::String(key) = &**key else {
-                            break;
+                        let (key, hashed) = match &**key {
+                            Expr::String(key) => (key, false),
+                            Expr::HashName(key) => (key, true),
+                            _ => break,
                         };
-                        parts.push(
+                        parts.push(format!(
+                            "{}{}",
+                            if hashed { "@" } else { "" },
                             String::from_utf8(key.clone())
-                                .map_err(|_| Error::new("invalid function field name"))?,
-                        );
+                                .map_err(|_| Error::new("invalid function field name"))?
+                        ));
                         head = object;
                     }
                     let root = match head {

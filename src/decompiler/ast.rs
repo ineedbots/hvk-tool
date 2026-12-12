@@ -43,6 +43,10 @@ pub enum Expr {
     Nil,
     Bool(bool),
     Number(u32),
+    /// Exact T8 hash value; its original string preimage is not required.
+    XHash(u64),
+    /// A verified T8 hash preimage with a function-name-compatible case spelling.
+    HashName(Vec<u8>),
     String(Vec<u8>),
     Vararg,
     Global(String),

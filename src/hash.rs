@@ -45,6 +45,23 @@ pub fn function_hash_for_target(source: &str, name: Option<&str>, target: Target
     cod_hash_for_target(&bytes, target)
 }
 
+/// Compute the shipping T8 name hash: case-insensitive wrapping FNV-1a,
+/// masked to 63 bits after each byte. Empty strings hash to zero; embedded
+/// NUL terminates the name and at most 1023 bytes participate.
+pub fn xhash(bytes: &[u8]) -> u64 {
+    let bytes = bytes.split(|&b| b == 0).next().unwrap_or_default();
+    if bytes.is_empty() {
+        return 0;
+    }
+    bytes
+        .iter()
+        .take(1023)
+        .fold(0xcbf29ce484222325u64, |h, &b| {
+            let b = b.to_ascii_lowercase() as i8 as i64 as u64;
+            (h ^ b).wrapping_mul(0x100000001b3) & 0x7fff_ffff_ffff_ffff
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

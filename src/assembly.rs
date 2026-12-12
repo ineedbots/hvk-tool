@@ -183,6 +183,7 @@ fn print_proto(
                 crate::assembly_annotations::constant(c)
             )
             .unwrap(),
+            Constant::XHash(x) => writeln!(text, "xhash 0x{x:016x}").unwrap(),
             Constant::Ui64(x) => writeln!(text, "ui64 0x{x:016x}").unwrap(),
         }
     }
@@ -361,6 +362,14 @@ impl<'a> Parser<'a> {
         while self.peek() != ".hash" {
             let t = self.line()?;
             constants.push(match t.as_slice() {
+                ["xhash", x] => Constant::XHash(
+                    u64::from_str_radix(
+                        x.strip_prefix("0x")
+                            .ok_or_else(|| self.error("XHash requires hexadecimal"))?,
+                        16,
+                    )
+                    .map_err(|_| self.error("invalid XHash constant"))?,
+                ),
                 ["nil"] => Constant::Nil,
                 ["boolean", x] => Constant::Boolean(byte(x)?),
                 ["light", x] => Constant::LightUserData(
@@ -500,7 +509,7 @@ pub fn assemble_checked(text: &str) -> Result<Chunk> {
 }
 
 fn validate_operands(chunk: &Chunk) -> Result<()> {
-    if chunk.target.generation() == crate::bytecode::Generation::T7 {
+    if chunk.target.generation().has_bitwise() {
         // T7 additionally checks execution edges and payload ownership.
         crate::decompiler::analyze(chunk).map(|_| ())
     } else {

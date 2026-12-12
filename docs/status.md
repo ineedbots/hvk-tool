@@ -4,7 +4,23 @@
 > by Git and are not included in release archives; regenerate them using the
 > documented tools and your own reference inputs.
 
-Updated 2026-12-07.
+Updated 2026-12-11.
+
+## T8 PS4 in progress
+
+The explicit `t8-ps4` profile adds format-14 XHash constants and native source
+literal support. All 4,436 supplied file occurrences (4,087 unique chunks) pass
+exact codec, raw/editable assembly and analysis checks. With the locally
+generated external identifier preimages/aliases, **all 4,087 unique originals
+pass exact native decompile-to-compile byte verification**. The self-contained
+baseline without external names is 4,079/4,087. See [T8 PS4 status](t8-ps4.md)
+for the corpus gate and configuration.
+
+The optional [CPU/OpenCL hash-name tool](t8-hash-search.md) searches readable
+names and constructs hash-equivalent native identifier aliases. The main CLI
+accepts them through `decompile --hash-names`; the full exact-byte gate remains
+mandatory. GPU execution is optional and separate from the portable main CLI.
+No independent canonical T8 compiler execution has been verified.
 
 ## Native T6 compiler implemented
 

@@ -22,6 +22,7 @@ impl Engine<'_, '_> {
                 Constant::Nil => Expr::Nil,
                 Constant::Boolean(v) => Expr::Bool(*v != 0),
                 Constant::Number(bits) => Expr::Number(*bits),
+                Constant::XHash(value) => Expr::XHash(*value),
                 Constant::String(Some(bytes)) => Expr::String(bytes[..bytes.len() - 1].to_vec()),
                 _ => {
                     return Err(Error::new(
@@ -58,23 +59,34 @@ impl Engine<'_, '_> {
             });
     }
 
-    pub(super) fn assign(&mut self, target: Expr, value: Expr) -> Result<()> {
+    pub(super) fn assign(&mut self, mut target: Expr, value: Expr) -> Result<()> {
         if let Expr::Function(function) = &value
             && self.is_named(function)
         {
             let hash = self.context.hashes[&function.id];
+            self.resolve_hash_function_target(&mut target, hash)?;
             let mut parts = vec![];
             let mut head = &target;
             while let Expr::Index(object, key) = head {
-                let Expr::String(key) = key.as_ref() else {
-                    return Err(Error::new("named function has a non-name target"));
+                let (key, hashed) = match key.as_ref() {
+                    Expr::String(key) => (key, false),
+                    Expr::HashName(key) => (key, true),
+                    _ => return Err(Error::new("named function has a non-name target")),
                 };
-                if !crate::decompiler::writer::is_identifier(key) {
+                if !(if hashed {
+                    crate::decompiler::writer::is_hash_identifier(key)
+                } else {
+                    crate::decompiler::writer::is_identifier(key)
+                }) {
                     return Err(Error::new(
                         "named function target is not an identifier path",
                     ));
                 }
-                parts.push(String::from_utf8(key.clone()).unwrap());
+                parts.push(format!(
+                    "{}{}",
+                    if hashed { "@" } else { "" },
+                    String::from_utf8(key.clone()).unwrap()
+                ));
                 head = object;
             }
             parts.reverse();
@@ -227,9 +239,11 @@ impl Engine<'_, '_> {
                 return Err(Error::new("cannot declare SELF temporaries"));
             }
             if usize::from(register) != self.locals.len() {
-                return Err(Error::new(
-                    "local register gap or overlapping pending value",
-                ));
+                return Err(Error::new(format!(
+                    "{}: local register gap or overlapping pending value (R{register}, next local R{})",
+                    self.analysis.path,
+                    self.locals.len()
+                )));
             }
             let id = self.local(register)?;
             self.locals.push(id);
@@ -375,7 +389,11 @@ impl Engine<'_, '_> {
     }
 
     pub(super) fn first_write(&mut self, from: usize) -> Result<Option<u16>> {
-        for pc in from..self.analysis.code.len() {
+        self.first_write_before(from, self.analysis.code.len())
+    }
+
+    pub(super) fn first_write_before(&mut self, from: usize, end: usize) -> Result<Option<u16>> {
+        for pc in from..end {
             self.charge(1)?;
             let i = self.analysis.code[pc];
             // A method name outside RK's constant window is loaded above the
@@ -499,6 +517,7 @@ impl Engine<'_, '_> {
                 || dest.is_some_and(|d| usize::from(d) < self.locals.len()));
         let next = self.analysis.next(pc);
         let first = if statement_end
+            && next < self.block_end
             && !self
                 .analysis
                 .code
@@ -516,7 +535,7 @@ impl Engine<'_, '_> {
             let p = &self.pending[&r];
             let constant = matches!(
                 p.expression,
-                Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::String(_)
+                Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::XHash(_) | Expr::String(_)
             ) && self.prototype.constants.len() <= 256;
             let fold_risk = match i.op {
                 Op::Add
@@ -547,6 +566,8 @@ impl Engine<'_, '_> {
                                 p.expression,
                                 Expr::Binary(
                                     Binary::Eq
+                                        | Binary::And
+                                        | Binary::Or
                                         | Binary::Ne
                                         | Binary::Lt
                                         | Binary::Le
@@ -613,7 +634,12 @@ impl Engine<'_, '_> {
             let value = values.first().cloned().unwrap_or(Expr::Nil);
             if !matches!(
                 value,
-                Expr::Local(_) | Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::String(_)
+                Expr::Local(_)
+                    | Expr::Nil
+                    | Expr::Bool(_)
+                    | Expr::Number(_)
+                    | Expr::XHash(_)
+                    | Expr::String(_)
             ) {
                 break;
             }
@@ -970,6 +996,7 @@ pub(super) fn snapshot_expression(
         Expr::Nil
         | Expr::Bool(_)
         | Expr::Number(_)
+        | Expr::XHash(_)
         | Expr::String(_)
         | Expr::Upvalue(_)
         | Expr::Global(_) => expression.clone(),

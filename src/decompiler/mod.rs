@@ -9,7 +9,7 @@ pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
-/// Validate a stripped T6/T7 PC chunk and build control-flow/register-use analysis.
+/// Validate a supported stripped chunk and build control-flow/register-use analysis.
 /// The raw chunk is never modified; all normalization lives in this view.
 /// Rejects serialization errors, invalid instruction references/control flow,
 /// unsupported opcodes and analysis resource-limit violations.
@@ -34,10 +34,40 @@ fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
 /// Analysis/recovery limits and constants without an exact supported source
 /// representation also return errors. This function does not write files.
 pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
-    crate::stack::run(|| decompile_inner(chunk, chunk_path))
+    decompile_with_hash_names(chunk, chunk_path, &[])
 }
 
-fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
+/// Recover exact source using additional T8 identifier preimages. Each name's
+/// XHash is computed internally; supplied names never override hash validation
+/// or the final byte-for-byte recompilation check. Case aliases are still solved
+/// against the original function-name hashes. Names must be ASCII identifiers.
+pub fn decompile_with_hash_names(
+    chunk: &Chunk,
+    chunk_path: &str,
+    hash_names: &[String],
+) -> Result<String> {
+    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names))
+}
+
+fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Result<String> {
+    if hash_names.len() > crate::bytecode::MAX_ITEMS {
+        return Err(crate::Error::new("too many hash names"));
+    }
+    let mut name_bytes = 0usize;
+    for name in hash_names {
+        name_bytes = name_bytes.saturating_add(name.len());
+        if name_bytes > crate::bytecode::MAX_BYTES {
+            return Err(crate::Error::new("hash names exceed size limit"));
+        }
+        if name.len() > 1023 || !writer::is_hash_identifier(name.as_bytes()) {
+            return Err(crate::Error::new(
+                "hash names must be ASCII identifiers of at most 1023 bytes",
+            ));
+        }
+    }
+    if !hash_names.is_empty() && chunk.target != crate::bytecode::Target::T8Ps4 {
+        return Err(crate::Error::new("hash names require the T8 PS4 target"));
+    }
     let identity = crate::hash::source_identity(chunk_path)?;
     let expected_hash =
         crate::hash::function_hash_for_target(&identity, Some("(main chunk)"), chunk.target);
@@ -48,7 +78,17 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     }
     let expected = crate::bytecode::write(chunk)?;
     let analysis = analyze_serializable(chunk)?;
-    let program = recover::recover(&chunk.main, &analysis, &identity, chunk.target)?;
+    let program = if hash_names.is_empty() {
+        recover::recover(&chunk.main, &analysis, &identity, chunk.target)?
+    } else {
+        recover::recover_with_hash_names(
+            &chunk.main,
+            &analysis,
+            &identity,
+            chunk.target,
+            hash_names,
+        )?
+    };
     let source = writer::write(&program)?;
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),

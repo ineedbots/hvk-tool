@@ -68,7 +68,7 @@ pub(crate) fn role(op: u8, field: usize) -> Role {
 // Only the operand layout is borrowed for bitwise operations; semantic decoding
 // keeps their operations distinct from ADD.
 fn operand_form(opcode: u8, target: Target) -> Option<u8> {
-    if target.generation() == crate::bytecode::Generation::T7 && op::t7::is_bitwise(opcode) {
+    if target.generation().has_bitwise() && op::t7::is_bitwise(opcode) {
         Some(op::ADD + u8::from(op::is_bk_for_target(opcode, target)))
     } else {
         op::common_opcode(opcode, target)
@@ -188,7 +188,7 @@ pub(crate) fn validate(p: &Prototype, path: &str) -> Result<()> {
 }
 
 pub(crate) fn validate_for_target(p: &Prototype, path: &str, target: Target) -> Result<()> {
-    if target.generation() == crate::bytecode::Generation::T7 {
+    if target.generation().has_bitwise() {
         validate_payloads(p, path)?;
     }
     for (pc, &word) in p.code.iter().enumerate() {
@@ -200,7 +200,7 @@ pub(crate) fn validate_for_target(p: &Prototype, path: &str, target: Target) -> 
             if form.is_none() {
                 return Err(Error::new("unknown opcode"));
             }
-            if target.generation() == crate::bytecode::Generation::T7
+            if target.generation().has_bitwise()
                 && matches!(op, op::GETFIELD | op::GETFIELD_R1)
                 && i.c() > 255
             {

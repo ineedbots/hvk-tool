@@ -87,6 +87,24 @@ pub fn corpus_inputs<'a>(
         return;
     };
     let root = PathBuf::from(root);
+    let hash_names: Vec<String> = if target == Target::T8Ps4
+        && let Some(path) = std::env::var_os("HVK_T8_HASH_NAMES")
+    {
+        assert!(fs::metadata(&path).unwrap().len() <= bytecode::MAX_BYTES as u64);
+        let bytes = fs::read(path).unwrap();
+        println!(
+            "External T8 preimages SHA-256: {:x}",
+            Sha256::digest(&bytes)
+        );
+        String::from_utf8(bytes)
+            .unwrap()
+            .lines()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut seen = std::collections::BTreeMap::new();
     let mut count = 0;
     let mut unique = 0;
@@ -115,7 +133,7 @@ pub fn corpus_inputs<'a>(
             if matches!(target, Target::Xbox360 | Target::Ps4 | Target::T7Pc) {
                 assert_eq!(bytecode::read(&bytes)?, chunk, "{file} detected profile");
             }
-            if target.generation() == bytecode::Generation::T7 {
+            if target.generation().has_bitwise() {
                 // Independent observed shipping rule, not the native hash helper.
                 let hash = format!("@{logical}(main chunk)")
                     .bytes()
@@ -139,7 +157,7 @@ pub fn corpus_inputs<'a>(
                 "{file} editable assembly"
             );
             decompiler::analyze(&chunk)?;
-            recovery::exact_source(&chunk, logical)?;
+            recovery::exact_source_with_hash_names(&chunk, logical, &hash_names)?;
             Ok(())
         })();
         if let Err(e) = result {

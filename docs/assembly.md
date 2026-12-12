@@ -97,7 +97,7 @@ decimal offset or @label, relative to the following instruction. Labels are
 unique within a prototype. .word U32 preserves opaque/payload encodings.
 
 Constants remain ordered: nil; boolean BYTE; light U64; number U32_BITS;
-string HEX_BYTES; null-string; ui64 U64. Hex string bytes include the
+string HEX_BYTES; null-string; ui64 U64; and, for T8, xhash U64. Hex string bytes include the
 terminating NUL. Numbers accept unsigned decimal or 0x hex; float comments
 are informational only. Strings currently use hex rather than quoted escapes.
 
@@ -156,3 +156,8 @@ instruction and operand rules. The explicit profile is retained through assembly
 
 For T7 PS4 chunks with stride-two function hashing, use `--target t7-ps4-hash2`
 and `.hvk 1 t7-ps4-hash2`; see [PS4 hash profiles](t7-ps4.md).
+
+T8 PS4 uses `--target t8-ps4` and `.hvk 1 t8-ps4`. Its `xhash` constants
+preserve every bit of the serialized 64-bit payload. Codec and assembly corpus
+coverage is complete for the supplied originals; source recovery remains in
+progress. See [T8 PS4 status](t8-ps4.md).

@@ -7,12 +7,7 @@ use crate::{
 
 /// Check whether bytes form a non-keyword ASCII Lua identifier.
 pub fn is_identifier(bytes: &[u8]) -> bool {
-    bytes
-        .first()
-        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
+    is_hash_identifier(bytes)
         && !matches!(
             bytes,
             b"and"
@@ -39,6 +34,16 @@ pub fn is_identifier(bytes: &[u8]) -> bool {
                 | b"until"
                 | b"while"
         )
+}
+
+/// T8 @ identifiers use the same byte grammar but may name reserved words.
+pub(crate) fn is_hash_identifier(bytes: &[u8]) -> bool {
+    bytes
+        .first()
+        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
 }
 
 fn append(out: &mut String, text: &str) -> Result<()> {
@@ -339,6 +344,12 @@ impl Writer<'_> {
                     if method { ":" } else { "." },
                     std::str::from_utf8(bytes).unwrap()
                 )),
+                Expr::HashName(bytes) if is_hash_identifier(bytes) => Ok(format!(
+                    "{}{}@{}",
+                    self.function_name(obj, false)?,
+                    if method { ":" } else { "." },
+                    std::str::from_utf8(bytes).unwrap()
+                )),
                 _ => Err(Error::new("function statement requires identifier keys")),
             },
             _ => Err(Error::new("invalid function statement target")),
@@ -413,6 +424,11 @@ impl Writer<'_> {
             Nil => Ok("nil".into()),
             Bool(b) => Ok(b.to_string()),
             Number(bits) => number(*bits),
+            XHash(value) => Ok(format!("0x{value:016x}xh")),
+            HashName(name) if is_hash_identifier(name) => {
+                Ok(format!("@{}", std::str::from_utf8(name).unwrap()))
+            }
+            HashName(_) => Err(Error::new("invalid hash identifier")),
             String(bytes) => string(bytes),
             Vararg => Ok("...".into()),
             Global(name) => {
@@ -440,7 +456,11 @@ impl Writer<'_> {
             } => {
                 let head = self.prefix(function)?;
                 let method = if let Some(method) = method {
-                    if !is_identifier(method.as_bytes()) {
+                    if !is_identifier(method.as_bytes())
+                        && !method
+                            .strip_prefix('@')
+                            .is_some_and(|s| is_hash_identifier(s.as_bytes()))
+                    {
                         return Err(Error::new("invalid method name"));
                     }
                     format!(":{method}")

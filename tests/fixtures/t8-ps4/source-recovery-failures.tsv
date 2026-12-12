@@ -1,0 +1,9 @@
+# SHA256	file	diagnostic
+a09121dbf7171db3e8666136649520ca4c10a4121f049a6ba2b25908f5665104	core_common/lua/shared/codloadoutsshared.lua	main instruction 529: named function has a non-name target
+259b58beda4e15cf89c767c797ac8d3db6b3123eed51fa51cecd979962629ec1	core_common/lua/shared/codshared.lua	main instruction 929: named function has a non-name target
+eb70796c2483818d0a41e6afbe3e9b79b33509bc2435cb58327b0789143fa73d	core_ui/ui/utility/blackmarkettableutility.lua	main instruction 975: named function has a non-name target
+a1b7b295749d8a1780b2d3474175614588de0663f5199d8fa18440e7f0acb8de	core_ui/ui/utility/cacutility.lua	main instruction 1951: named function has a non-name target
+f90cb11f2a6c0eb45a9194f20e7e98bd7c6ff3437ab54138343f723632a35d95	core_ui/ui/utility/directorutility.lua	main instruction 921: named function has a non-name target
+27d2d78c2bc81b3a0137706ffcf27f4eb80921204c9adc99c23d84c46ca7833f	core_ui/ui/utility/hudutility.lua	main instruction 2643: named function has a non-name target
+782659399b41f68ae27a64f44d458bd4232f17ad31433a28b91d5800068eb4ab	core_ui/ui/utility/playerroleutility.lua	main instruction 605: named function has a non-name target
+93db1f8ef3d880ddca31d479931830b4888645ae3fdd22163375004d98da611c	core_ui/ui/utility/wzutility.lua	main instruction 1066: named function has a non-name target

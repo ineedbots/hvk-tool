@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(version, about = "Native Rust HavokScript tools (T6 and T7 PC/PS4)")]
+#[command(version, about = "Native Rust HavokScript tools (T6, T7 and T8 PS4)")]
 struct Cli {
     #[arg(long, value_enum, default_value = "t6-pc", global = true)]
     target: bytecode::Target,
@@ -24,7 +24,7 @@ struct Files {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Disassemble a stripped T6 or T7 PC/PS4 chunk into lossless assembly.
+    /// Disassemble a stripped T6, T7 or T8 PS4 chunk into lossless assembly.
     Disassemble {
         #[command(flatten)]
         files: Files,
@@ -32,7 +32,7 @@ enum Command {
         #[arg(long)]
         editable: bool,
     },
-    /// Assemble lossless .hvka text into a stripped T6 or T7 PC/PS4 chunk.
+    /// Assemble lossless .hvka text into a stripped T6, T7 or T8 PS4 chunk.
     Assemble {
         #[command(flatten)]
         files: Files,
@@ -40,7 +40,7 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Compile Lua source into stripped T6 or T7 PC/PS4 bytecode.
+    /// Compile Lua source into stripped T6, T7 or T8 PS4 bytecode.
     Compile {
         #[command(flatten)]
         files: Files,
@@ -50,12 +50,15 @@ enum Command {
         #[arg(long)]
         integer_literals: bool,
     },
-    /// Decompile supported T6/T7 PC/PS4 bytecode; require an exact recompilation match.
+    /// Decompile supported T6/T7/T8 bytecode; require an exact recompilation match.
     Decompile {
         #[command(flatten)]
         files: Files,
         #[arg(long)]
         chunk_path: String,
+        /// Additional T8 hash preimages, one ASCII identifier per line.
+        #[arg(long)]
+        hash_names: Option<PathBuf>,
     },
 }
 
@@ -204,10 +207,24 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             )?;
             write_output(&files, &bytecode::write(&chunk)?)?;
         }
-        Command::Decompile { files, chunk_path } => {
+        Command::Decompile {
+            files,
+            chunk_path,
+            hash_names,
+        } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read_for_target(&input, target)?;
-            let source = hvk_tool::decompiler::decompile(&chunk, &chunk_path)?;
+            let names = if let Some(path) = hash_names {
+                String::from_utf8(read_limited(&path, bytecode::MAX_BYTES)?)?
+                    .lines()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let source =
+                hvk_tool::decompiler::decompile_with_hash_names(&chunk, &chunk_path, &names)?;
             write_output(&files, source.as_bytes())?;
         }
     }

@@ -6,7 +6,15 @@ use hvk_tool::{
 };
 
 pub fn exact_source(chunk: &Chunk, logical: &str) -> hvk_tool::Result<String> {
-    let source = decompiler::decompile(chunk, logical)?;
+    exact_source_with_hash_names(chunk, logical, &[])
+}
+
+pub fn exact_source_with_hash_names(
+    chunk: &Chunk,
+    logical: &str,
+    names: &[String],
+) -> hvk_tool::Result<String> {
+    let source = decompiler::decompile_with_hash_names(chunk, logical, names)?;
     let rebuilt = codegen::compile_for_target(source.as_bytes(), logical, false, chunk.target)?;
     assert_eq!(
         bytecode::write(&rebuilt)?,

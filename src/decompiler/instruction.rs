@@ -161,7 +161,7 @@ impl Instruction {
     /// T7 bitwise variants have distinct semantic operations. Disabled structure
     /// and intrinsic opcodes are rejected rather than treated as executable code.
     pub fn decode_for_target(raw: u32, target: crate::bytecode::Target) -> Result<Self> {
-        if target.generation() != crate::bytecode::Generation::T7 {
+        if !target.generation().has_bitwise() {
             return Self::decode(raw);
         }
         let physical = Raw(raw).opcode();

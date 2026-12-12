@@ -534,7 +534,7 @@ impl Engine {
         } else {
             // T7 shipping closures exceed T6's 60-upvalue source limit. Use
             // the existing codec's supported bound of 255 for this target.
-            let limit = if self.target.generation() == crate::bytecode::Generation::T7 {
+            let limit = if self.target.generation().has_bitwise() {
                 255
             } else {
                 60
@@ -558,6 +558,10 @@ impl Engine {
             Expr::Number(Constant::Number(n)) => Ok(E::num(*n)),
             Expr::Number(c) => Ok(E::new(K::Const, self.constant(c.clone())?)),
             Expr::String(s) => self.string(s),
+            Expr::HashName(s) => Ok(E::new(
+                K::Const,
+                self.constant(Constant::XHash(crate::hash::xhash(s)))?,
+            )),
             Expr::Name(n) => {
                 let mut e = self.resolve(self.frames.len() - 1, n)?;
                 if e.k == K::Global {
@@ -592,7 +596,14 @@ impl Engine {
             } => {
                 let mut f = self.expr(function)?;
                 if let Some(name) = method {
-                    let mut key = self.string(name)?;
+                    let mut key = if let Some(name) = name.strip_prefix(b"@") {
+                        E::new(
+                            K::Const,
+                            self.constant(Constant::XHash(crate::hash::xhash(name)))?,
+                        )
+                    } else {
+                        self.string(name)?
+                    };
                     let r = self.any_reg(&mut f)?;
                     self.free_exp(&f)?;
                     let base = self.f().next;
@@ -1280,6 +1291,12 @@ fn function_name(expr: &Expr) -> Option<String> {
             if let Expr::String(key) = key.as_ref() {
                 Some(format!(
                     "{}.{}",
+                    function_name(base)?,
+                    String::from_utf8_lossy(key)
+                ))
+            } else if let Expr::HashName(key) = key.as_ref() {
+                Some(format!(
+                    "{}.@{}",
                     function_name(base)?,
                     String::from_utf8_lossy(key)
                 ))

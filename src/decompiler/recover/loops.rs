@@ -57,6 +57,7 @@ impl Engine<'_, '_> {
                     for &test in &chain {
                         let target = child.jump_target(test + 1)?;
                         nodes.push(ConditionNode {
+                            grouped: false,
                             start: test,
                             fall: if test + 2 == back + 1 {
                                 VALUE_TRUE
@@ -129,6 +130,7 @@ impl Engine<'_, '_> {
                 let right = child.condition_expr(test)?;
                 let target = child.jump_target(test + 1)?;
                 nodes.push(ConditionNode {
+                    grouped: false,
                     start: cursor,
                     fall: if test + 2 == back + 1 {
                         VALUE_TRUE

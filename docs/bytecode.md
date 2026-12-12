@@ -4,6 +4,12 @@ T7 PC format 14 uses header `1b4c7561510e0104080404000000` with the same
 mixed-width serialized fields as T6 PC64, and a different opcode table. See
 [T7 PC](t7-pc.md) for evidence, current source/assembly support and remaining work.
 
+[T8 PS4](t8-ps4.md) shares that header and adds `13: TXHASH` to the
+serialized type table. Its tag-13 constant payload is an exact little-endian
+u64. The reader uses the type entry to select the supported T8 profile; the
+header alone cannot distinguish T7 from T8. Explicit generation mismatches
+are rejected. T8 source recovery remains incomplete; see the linked status.
+
 The T6 profiles below are derived from pinned hksc ldump.c/lundump.c and dedicated C# HksChunk.cs.
 PC uses little-endian multi-byte fields. Header:
 
