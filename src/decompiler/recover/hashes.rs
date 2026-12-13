@@ -285,7 +285,8 @@ impl Engine<'_, '_> {
                         }
                     }
                 }
-                let name = String::from_utf8(bytes.clone()).unwrap();
+                let name = String::from_utf8(bytes.clone())
+                    .map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))?;
                 let base = names::named_hash(&self.context.identity, &name, self.context.target);
                 let delta = expected.wrapping_sub(base);
                 if delta & 31 != 0 {
@@ -312,9 +313,9 @@ impl Engine<'_, '_> {
                     }
                     sums
                 };
+                self.charge((1usize << split) + (1usize << (weights.len() - split)))?;
                 let left = sums(&weights[..split]);
                 let right = sums(&weights[split..]);
-                self.charge(left.len() + right.len())?;
                 let left: std::collections::HashMap<_, _> = left
                     .into_iter()
                     .enumerate()
@@ -331,7 +332,8 @@ impl Engine<'_, '_> {
                             bytes[slot] = bytes[slot].to_ascii_uppercase();
                         }
                     }
-                    let name = String::from_utf8(bytes).unwrap();
+                    let name = String::from_utf8(bytes)
+                        .map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))?;
                     if names::named_hash(&self.context.identity, &name, self.context.target)
                         == expected
                     {
@@ -413,7 +415,12 @@ impl Engine<'_, '_> {
             }
             self.context.hash_prefixes = Some(std::sync::Arc::new(prefixes));
         }
-        let prefixes = std::sync::Arc::clone(self.context.hash_prefixes.as_ref().unwrap());
+        let prefixes = std::sync::Arc::clone(
+            self.context
+                .hash_prefixes
+                .as_ref()
+                .ok_or_else(|| Error::new("missing hash prefixes"))?,
+        );
         for last in &*words {
             self.charge(last.len() + 1)?;
             if let Some(prefix) = prefixes.get(&undo(target, last)) {

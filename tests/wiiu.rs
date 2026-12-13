@@ -36,6 +36,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "WIIU"), ignore = "requires HVK_WIIU_ROOT")]
 fn supplied_wiiu_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::WiiU,

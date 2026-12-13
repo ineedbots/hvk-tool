@@ -1,16 +1,45 @@
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, process::Command};
+#[allow(dead_code)]
+mod common;
 
-struct Directory(PathBuf);
-impl Drop for Directory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+#[test]
+fn force_protects_hash_dictionary() {
+    let dir = common::TempDir::new();
+    let dict = dir.0.join("names.txt");
+    let input = dir.0.join("chunk.lua");
+    fs::write(&dict, b"Engine\n").unwrap();
+    let chunk = hvk_tool::compiler::codegen::compile_for_target(
+        b"return @Engine",
+        "test.lua",
+        false,
+        hvk_tool::bytecode::Target::T8Pc,
+    )
+    .unwrap();
+    fs::write(&input, hvk_tool::bytecode::write(&chunk).unwrap()).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_hvk-tool"))
+        .args([
+            "decompile",
+            "--target",
+            "t8-pc",
+            "--chunk-path",
+            "test.lua",
+            "--force",
+            "--hash-names",
+        ])
+        .arg(&dict)
+        .arg("-o")
+        .arg(dir.0.join(".").join("names.txt"))
+        .arg(input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("different files"));
+    assert_eq!(fs::read(dict).unwrap(), b"Engine\n");
 }
 
 #[test]
 fn public_output_protection_and_force_replacement() {
-    let dir = Directory(std::env::temp_dir().join(format!("hvk-output-{}", std::process::id())));
-    fs::create_dir(&dir.0).unwrap();
+    let dir = common::TempDir::new();
     let input = dir.0.join("input.lua");
     let output = dir.0.join("output.lua");
     fs::write(&input, b"return 42").unwrap();
@@ -35,7 +64,12 @@ fn public_output_protection_and_force_replacement() {
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("already exists"));
     assert_eq!(fs::read(&output).unwrap(), b"preserve me");
-    assert!(run(&output, true).status.success());
+    let replaced = run(&output, true);
+    assert!(
+        replaced.status.success(),
+        "{}",
+        String::from_utf8_lossy(&replaced.stderr)
+    );
     assert_eq!(fs::read(&output).unwrap(), expected);
     for force in [false, true] {
         let alias = dir.0.join(".").join("input.lua");

@@ -1,10 +1,10 @@
-//! Native T6 HavokScript compilation, exact source recovery and lossless assembly.
+//! Native T6/T7/T8 HavokScript compilation, exact source recovery and lossless assembly.
 //!
-//! Supports PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped format 13 chunks. The bytecode target
+//! Supports T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped format 13 chunks. The bytecode target
 //! controls byte order and size fields independently of the host architecture.
 //! Binary I/O preserves serialized bits; decompilation returns source only after
 //! a complete native recompilation matches the input bytes.
-//! T7 PC format 14 also supports native compilation, verified source recovery,
+//! T7 PC and PS4 format 14 also supports native compilation, verified source recovery,
 //! raw/editable/checked assembly and semantic analysis. Some T7 recovery shapes
 //! remain unsupported; decompilation never emits source that fails byte parity.
 //! T8 PC and PS4 add exact XHash constants and byte-verified source recovery.
@@ -35,12 +35,13 @@ mod assembly_annotations;
 mod assembly_operands;
 /// Platform profiles, binary codec and raw instruction representations.
 pub mod bytecode;
-/// Lua source parsing, binding analysis and native T6 code generation.
+/// Lua source parsing, binding analysis and native T6/T7/T8 code generation.
 pub mod compiler;
 /// Bounded bytecode analysis and byte-verified Lua source reconstruction.
 pub mod decompiler;
-/// T6 source identities and function hashes.
+/// Source identities, target-specific function hashes and T8 XHash.
 pub mod hash;
+pub mod output;
 mod stack;
 
 use std::fmt;

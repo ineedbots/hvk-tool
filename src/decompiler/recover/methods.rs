@@ -143,7 +143,7 @@ impl Engine<'_, '_> {
                                 };
                                 Expr::Index(Box::new(obj), Box::new(key))
                             }
-                            _ => unreachable!(),
+                            _ => return Err(Error::new("unexpected method assignment opcode")),
                         });
                     }
                     self.promote_all()?;
@@ -261,7 +261,10 @@ impl Engine<'_, '_> {
             statement: self.statements.len(),
             single: false,
             open: false,
-            method: Some(String::from_utf8(key).unwrap()),
+            method: Some(
+                String::from_utf8(key)
+                    .map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))?,
+            ),
             self_object: false,
             uses: 1,
         };
@@ -374,7 +377,9 @@ pub(super) fn resolve_method_statements(
                         let dotted = format!("{root}.{}", parts.join("."));
                         let hash = context.hashes[&function.id];
                         if names::named_hash(&context.identity, &dotted, context.target) != hash {
-                            let (parent, last) = dotted.rsplit_once('.').unwrap();
+                            let (parent, last) = dotted
+                                .rsplit_once('.')
+                                .ok_or_else(|| Error::new("missing method separator"))?;
                             if names::named_hash(
                                 &context.identity,
                                 &format!("{parent}:{last}"),

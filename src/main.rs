@@ -1,6 +1,6 @@
 use clap::{Args, Parser, Subcommand};
 use hvk_tool::{assembly, bytecode};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
     about = "Native Rust HavokScript tools (T6, T7 and T8 PC/PS4)"
 )]
 struct Cli {
+    /// Game and platform profile for both reading and writing.
     #[arg(long, value_enum, default_value = "t6-pc", global = true)]
     target: bytecode::Target,
     #[command(subcommand)]
@@ -18,9 +19,12 @@ struct Cli {
 
 #[derive(Args)]
 struct Files {
+    /// Source, bytecode or assembly file to read.
     input: PathBuf,
+    /// Destination file.
     #[arg(short, long)]
     output: PathBuf,
+    /// Replace an existing destination while protecting input files.
     #[arg(long)]
     force: bool,
 }
@@ -47,6 +51,7 @@ enum Command {
     Compile {
         #[command(flatten)]
         files: Files,
+        /// Original logical Lua path without the leading @, used for function hashes.
         #[arg(long)]
         chunk_path: String,
         /// Enable HavokScript hi/hl hexadecimal integer literal extensions.
@@ -57,6 +62,7 @@ enum Command {
     Decompile {
         #[command(flatten)]
         files: Files,
+        /// Original logical Lua path without the leading @, used for function hashes.
         #[arg(long)]
         chunk_path: String,
         /// Additional T8 hash preimages, one ASCII identifier per line.
@@ -79,10 +85,15 @@ fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error
     Ok(bytes)
 }
 
-fn check_output(files: &Files) -> Result<(), Box<dyn std::error::Error>> {
+fn check_output(
+    files: &Files,
+    dictionary: Option<&Path>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let input = fs::canonicalize(&files.input)?;
     if let Ok(output) = fs::canonicalize(&files.output) {
-        if input == output {
+        if input == output
+            || dictionary.map(fs::canonicalize).transpose()?.as_ref() == Some(&output)
+        {
             return Err("input and output must be different files".into());
         }
         if !files.force {
@@ -95,72 +106,17 @@ fn check_output(files: &Files) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn publish_new(temp: &Path, output: &Path) -> std::io::Result<()> {
-    publish_new_with(temp, output, |source, destination| {
-        fs::hard_link(source, destination)
-    })
-}
-
-fn publish_new_with(
-    temp: &Path,
-    output: &Path,
-    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    match link(temp, output) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) => {
-            // create_new preserves no-clobber behavior on FAT/exFAT and shares
-            // without hard links. Copying is not atomic on these filesystems.
-            let mut input = fs::File::open(temp)?;
-            let mut destination = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(output)?;
-            let result =
-                std::io::copy(&mut input, &mut destination).and_then(|_| destination.sync_all());
-            drop(destination);
-            if result.is_err() {
-                let _ = fs::remove_file(output);
-            }
-            result
-        }
-    }
-}
-
-fn write_output(files: &Files, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-    check_output(files)?;
-    let parent = files
-        .output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    // create_new avoids following a preexisting temporary file or symlink.
-    let (temp, mut file) = (0..100)
-        .find_map(|counter| {
-            let temp = parent.join(format!(".hvk-tool-{}-{counter}.tmp", std::process::id()));
-            match OpenOptions::new().write(true).create_new(true).open(&temp) {
-                Ok(file) => Some(Ok((temp, file))),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
-                Err(e) => Some(Err(e)),
-            }
-        })
-        .ok_or("cannot allocate temporary output file")??;
-    let result = (|| -> std::io::Result<()> {
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        if files.force {
-            fs::rename(&temp, &files.output)?;
-        } else {
-            // Publishing via hard link fails atomically if the destination appeared.
-            publish_new(&temp, &files.output)?;
-        }
-        Ok(())
-    })();
-    let _ = fs::remove_file(&temp);
-    result?;
-    Ok(())
+fn write_output(
+    files: &Files,
+    dictionary: Option<&Path>,
+    bytes: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
+    check_output(files, dictionary)?;
+    hvk_tool::output::publish(
+        &files.output,
+        files.force,
+        |file| Ok(file.write_all(bytes)?),
+    )
 }
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
@@ -171,7 +127,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         | Command::Compile { files, .. }
         | Command::Decompile { files, .. } => files,
     };
-    check_output(files)?;
+    let dictionary = match &cli.command {
+        Command::Decompile { hash_names, .. } => hash_names.as_deref(),
+        _ => None,
+    };
+    check_output(files, dictionary)?;
     match cli.command {
         Command::Disassemble { files, editable } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
@@ -181,7 +141,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 assembly::disassemble(&chunk)?
             };
-            write_output(&files, text.as_bytes())?;
+            write_output(&files, None, text.as_bytes())?;
         }
         Command::Assemble { files, check } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
@@ -194,7 +154,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             if chunk.target != target {
                 return Err("assembly target differs from --target".into());
             }
-            write_output(&files, &bytecode::write(&chunk)?)?;
+            write_output(&files, None, &bytecode::write(&chunk)?)?;
         }
         Command::Compile {
             files,
@@ -208,7 +168,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 integer_literals,
                 target,
             )?;
-            write_output(&files, &bytecode::write(&chunk)?)?;
+            write_output(&files, None, &bytecode::write(&chunk)?)?;
         }
         Command::Decompile {
             files,
@@ -217,18 +177,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read_for_target(&input, target)?;
-            let names = if let Some(path) = hash_names {
-                String::from_utf8(read_limited(&path, bytecode::MAX_BYTES)?)?
-                    .lines()
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .collect()
+            let names = if let Some(path) = &hash_names {
+                hvk_tool::decompiler::parse_hash_names(&read_limited(path, bytecode::MAX_BYTES)?)?
             } else {
                 Vec::new()
             };
             let source =
                 hvk_tool::decompiler::decompile_with_hash_names(&chunk, &chunk_path, &names)?;
-            write_output(&files, source.as_bytes())?;
+            write_output(&files, hash_names.as_deref(), source.as_bytes())?;
         }
     }
     Ok(())
@@ -281,29 +237,5 @@ mod tests {
                     .unwrap();
             assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
         }
-    }
-
-    struct Directory(PathBuf);
-    impl Drop for Directory {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn no_hard_links_falls_back_without_overwriting() {
-        let dir = std::env::temp_dir().join(format!("hvk-no-hardlinks-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let _cleanup = Directory(dir.clone());
-        let temp = dir.join("temp");
-        let output = dir.join("output");
-        fs::write(&temp, b"compiled").unwrap();
-        let unsupported =
-            |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
-        publish_new_with(&temp, &output, unsupported).unwrap();
-        assert_eq!(fs::read(&output).unwrap(), b"compiled");
-        fs::write(&temp, b"replacement").unwrap();
-        assert!(publish_new_with(&temp, &output, unsupported).is_err());
-        assert_eq!(fs::read(&output).unwrap(), b"compiled");
     }
 }

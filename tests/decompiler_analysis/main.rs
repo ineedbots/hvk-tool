@@ -6,7 +6,6 @@ use hvk_tool::{
         instruction::{Instruction, Op},
     },
 };
-#[path = "../tools/decompiler_snapshot.rs"]
 mod snapshot;
 
 fn analyze(code: &str) -> decompiler::analysis::Function {

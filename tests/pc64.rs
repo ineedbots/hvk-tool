@@ -40,6 +40,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "PC64"), ignore = "requires HVK_PC64_ROOT")]
 fn supplied_pc64_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::Pc64,

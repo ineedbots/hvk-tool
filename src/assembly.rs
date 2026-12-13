@@ -362,35 +362,24 @@ impl<'a> Parser<'a> {
         while self.peek() != ".hash" {
             let t = self.line()?;
             constants.push(match t.as_slice() {
-                ["xhash", x] => Constant::XHash(
-                    u64::from_str_radix(
-                        x.strip_prefix("0x")
-                            .ok_or_else(|| self.error("XHash requires hexadecimal"))?,
-                        16,
-                    )
-                    .map_err(|_| self.error("invalid XHash constant"))?,
-                ),
-                ["nil"] => Constant::Nil,
-                ["boolean", x] => Constant::Boolean(byte(x)?),
-                ["light", x] => Constant::LightUserData(
-                    if let Some(x) = x.strip_prefix("0x") {
-                        u64::from_str_radix(x, 16)
-                    } else {
-                        x.parse()
-                    }
-                    .map_err(|_| self.error("invalid lightuserdata constant"))?,
-                ),
-                ["number", x] => Constant::Number(num(x)?),
-                ["null-string"] => Constant::String(None),
-                ["string", x] => Constant::String(Some(unhex(x)?)),
-                ["ui64", x] => {
+                [kind @ ("xhash" | "light" | "ui64"), x] => {
                     let value = if let Some(x) = x.strip_prefix("0x") {
                         u64::from_str_radix(x, 16)
                     } else {
                         x.parse()
-                    };
-                    Constant::Ui64(value.map_err(|_| self.error("invalid UI64 constant"))?)
+                    }
+                    .map_err(|_| self.error("invalid unsigned 64-bit constant"))?;
+                    match *kind {
+                        "xhash" => Constant::XHash(value),
+                        "light" => Constant::LightUserData(value),
+                        _ => Constant::Ui64(value),
+                    }
                 }
+                ["nil"] => Constant::Nil,
+                ["boolean", x] => Constant::Boolean(byte(x)?),
+                ["number", x] => Constant::Number(num(x)?),
+                ["null-string"] => Constant::String(None),
+                ["string", x] => Constant::String(Some(unhex(x)?)),
                 _ => return Err(self.error("invalid constant")),
             });
         }
@@ -510,7 +499,7 @@ pub fn assemble_checked(text: &str) -> Result<Chunk> {
 
 fn validate_operands(chunk: &Chunk) -> Result<()> {
     if chunk.target.generation().has_bitwise() {
-        // T7 additionally checks execution edges and payload ownership.
+        // T7 and T8 additionally check execution edges and payload ownership.
         crate::decompiler::analyze(chunk).map(|_| ())
     } else {
         crate::assembly_operands::validate(&chunk.main, "main")

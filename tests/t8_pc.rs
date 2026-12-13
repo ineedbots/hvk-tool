@@ -89,6 +89,7 @@ fn manifest_preserves_every_occurrence() {
 
 /// Verify each occurrence, including duplicates, without skipping source checks.
 #[test]
+#[cfg_attr(not(hvk_corpus = "T8_PC"), ignore = "requires HVK_T8_PC_ROOT")]
 fn shipping_roundtrips() {
     let inputs = include_str!("fixtures/t8-pc/manifest.tsv")
         .lines()

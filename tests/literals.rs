@@ -54,3 +54,31 @@ fn decimal_constants_match_optional_c_reference() {
         .collect();
     assert_eq!(chunk.main.constants, expected);
 }
+
+#[test]
+fn integer_recovery_preserves_width_and_alignment() {
+    use clap::ValueEnum;
+    use hvk_tool::{
+        bytecode::{self, Target},
+        compiler::codegen::compile_for_target,
+        decompiler::decompile,
+    };
+    for &target in Target::value_variants() {
+        let literal = if target.size_width() == 8 {
+            "0xffffffffffffffffhi"
+        } else {
+            "0xffffffffhi"
+        };
+        let source = format!("return {literal}, 0xfffffffffffffff0hl");
+        let mut chunk = compile_for_target(source.as_bytes(), "test.lua", true, target).unwrap();
+        let recovered = decompile(&chunk, "test.lua").unwrap();
+        assert!(recovered.contains(literal));
+        let rebuilt = compile_for_target(recovered.as_bytes(), "test.lua", true, target).unwrap();
+        assert_eq!(
+            bytecode::write(&rebuilt).unwrap(),
+            bytecode::write(&chunk).unwrap()
+        );
+        chunk.main.constants[1] = Constant::Ui64(1);
+        assert!(decompile(&chunk, "test.lua").is_err());
+    }
+}

@@ -102,6 +102,10 @@ fn boolean_while_conditions_in_child_functions_are_exact() {
 }
 
 #[test]
+#[cfg_attr(
+    not(hvk_corpus = "DECOMPILER_GAME"),
+    ignore = "requires HVK_DECOMPILER_GAME_ROOT"
+)]
 fn exact_game_source_regression_corpus() {
     exact_corpus(
         "HVK_DECOMPILER_GAME_ROOT",
@@ -111,6 +115,10 @@ fn exact_game_source_regression_corpus() {
 }
 
 #[test]
+#[cfg_attr(
+    not(hvk_corpus = "DECOMPILER_FULL_PC"),
+    ignore = "requires HVK_DECOMPILER_FULL_PC_ROOT"
+)]
 fn exact_full_pc_source_regression_corpus() {
     exact_corpus(
         "HVK_DECOMPILER_FULL_PC_ROOT",
@@ -121,10 +129,7 @@ fn exact_full_pc_source_regression_corpus() {
 
 fn exact_corpus(variable: &str, manifest: &str, expected_count: usize) {
     use sha2::{Digest, Sha256};
-    let Some(root) = std::env::var_os(variable) else {
-        eprintln!("SKIP: {variable} is unset; private corpus checks were not run");
-        return;
-    };
+    let root = std::env::var_os(variable).unwrap_or_else(|| panic!("requires {variable}"));
     let root = std::path::PathBuf::from(root);
     let mut count = 0;
     for line in manifest.lines().skip(1) {

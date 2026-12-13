@@ -54,7 +54,7 @@ roundtrips across both hash profiles.
 The manifest pins every original SHA-256. Verification requires exact codec,
 raw/editable/checked assembly, analysis and decompile-to-compile roundtrips for
 every distinct chunk. Private bytes remain outside Git. A missing optional root
-reports SKIP; the require flag makes it an error. Public tests cover explicit
+marks the test ignored; the require flag makes it an error. Public tests cover explicit
 profile selection, ambiguous-header handling, compilation and CLI roundtrips.
 
 As with T7 PC, exact corpus recovery does not prove universal compiler parity.

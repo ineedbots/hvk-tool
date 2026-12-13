@@ -76,12 +76,20 @@ fn pinned_reference_cases_without_external_tools() {
             format!("{:x}", Sha256::digest(source.as_bytes())),
             fields[1]
         );
-        let chunk = codegen::compile(source.as_bytes(), "test.lua").unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytecode::write(&chunk).unwrap())),
-            fields[2],
-            "{source}"
-        );
+        use bytecode::Target;
+        for (target, expected) in [
+            (Target::Pc, fields[2]),
+            (Target::Ps3, fields[3]),
+            (Target::Ps4, fields[4]),
+        ] {
+            let chunk =
+                codegen::compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+            assert_eq!(
+                format!("{:x}", Sha256::digest(bytecode::write(&chunk).unwrap())),
+                expected,
+                "{target:?} {source}"
+            );
+        }
     }
 }
 

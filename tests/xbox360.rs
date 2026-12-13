@@ -32,6 +32,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "XBOX360"), ignore = "requires HVK_XBOX360_ROOT")]
 fn supplied_xbox360_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::Xbox360,

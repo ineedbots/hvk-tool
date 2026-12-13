@@ -253,10 +253,84 @@ impl Engine<'_, '_> {
         result
     }
 
-    pub(super) fn try_value_inner(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+    fn preserve_boolean_operands(
+        &mut self,
+        pc: usize,
+        register: u16,
+        final_pc: usize,
+        leaf_end: usize,
+    ) -> Result<()> {
         let first = self.analysis.code[pc];
-        let jp = if first.op == Op::Jump { pc } else { pc + 1 };
-        let mut final_pc = self.jump_target(jp)?;
+        // A tested definition read again on the value's fallthrough is a
+        // surviving local. Taking it as a temporary would consume it at the
+        // first test and lose the later operand (including assignment RHSs
+        // whose result register lies below that local).
+        let constructor_floor = if self.analysis.reads[pc]
+            .iter()
+            .any(|r| self.tables.contains_key(r))
+        {
+            self.first_write(final_pc)?
+        } else {
+            None
+        };
+        if let Some(top) = self.analysis.reads[pc]
+            .iter()
+            .copied()
+            .filter(|r| {
+                *r != register
+                    && self.pending.get(r).is_some_and(|p| {
+                        p.uses
+                            .saturating_sub(self.tables.get(r).map_or(0, |t| t.absorbed))
+                            > 1
+                            || (self.tables.contains_key(r)
+                                && constructor_floor.is_some_and(|floor| *r < floor))
+                            || self
+                                .pending
+                                .keys()
+                                .any(|other| *other > *r && *other < register)
+                    })
+            })
+            .max()
+        {
+            self.promote(top)?;
+        }
+        if first.op == Op::Test
+            && pc > 0
+            && self.analysis.code[pc - 1].op == Op::LoadBool
+            && self.pending.get(&first.a).is_some_and(|p| p.uses > 1)
+        {
+            self.promote(first.a)?;
+        }
+        // Values computed before the first test cannot move into one of its
+        // conditional operands. Retain a pending definition whose first access
+        // in this region is a later read, before any overwrite. This includes
+        // an already evaluated second call in `a and ... and b`.
+        let mut before: BTreeSet<_> = self
+            .pending
+            .keys()
+            .copied()
+            .filter(|r| !self.analysis.reads[pc].contains(r) && *r != register)
+            .collect();
+        let mut evaluated = None;
+        for q in pc + 1..leaf_end {
+            self.charge(self.analysis.reads[q].len() + self.analysis.writes[q].len() + 1)?;
+            for r in &self.analysis.reads[q] {
+                if before.remove(r) {
+                    evaluated = Some(evaluated.map_or(*r, |old: u16| old.max(*r)));
+                }
+            }
+            for r in &self.analysis.writes[q] {
+                before.remove(r);
+            }
+        }
+        if let Some(top) = evaluated {
+            self.promote(top)?;
+        }
+        Ok(())
+    }
+
+    fn guarded_value(&mut self, pc: usize, final_pc: usize) -> Result<Option<usize>> {
+        let first = self.analysis.code[pc];
         if first.op == Op::Test
             && final_pc == pc + 2
             && let Some(store) = self.analysis.code.get(final_pc).copied()
@@ -309,7 +383,10 @@ impl Engine<'_, '_> {
                     sequence,
                 },
             )?;
-            let table = self.tables.get_mut(&store.a).unwrap();
+            let table = self
+                .tables
+                .get_mut(&store.a)
+                .ok_or_else(|| Error::new("missing boolean table destination"))?;
             table.hashes += 1;
             table.absorbed += 1;
             return Ok(Some(self.analysis.next(final_pc)));
@@ -364,6 +441,16 @@ impl Engine<'_, '_> {
                 Box::new(function),
             );
             pending.start = start;
+            return Ok(Some(next));
+        }
+        Ok(None)
+    }
+
+    pub(super) fn try_value_inner(&mut self, pc: usize, end: usize) -> Result<Option<usize>> {
+        let first = self.analysis.code[pc];
+        let jp = if first.op == Op::Jump { pc } else { pc + 1 };
+        let mut final_pc = self.jump_target(jp)?;
+        if let Some(next) = self.guarded_value(pc, final_pc)? {
             return Ok(Some(next));
         }
         if first.op == Op::TestSet && final_pc == pc + 2 && self.pending.contains_key(&first.a) {
@@ -449,7 +536,12 @@ impl Engine<'_, '_> {
             } else if writes.len() != 1 {
                 return Ok(None);
             } else {
-                (*writes.first().unwrap(), final_pc)
+                (
+                    *writes
+                        .first()
+                        .ok_or_else(|| Error::new("missing boolean write"))?,
+                    final_pc,
+                )
             }
         };
         if (first.op == Op::TestSet && first.a != register)
@@ -515,7 +607,10 @@ impl Engine<'_, '_> {
             && prefix.statement == excess.statement
             && !matches!(prefix.expression, Expr::Function(_))
         {
-            let excess = self.pending.remove(&register).unwrap();
+            let excess = self
+                .pending
+                .remove(&register)
+                .ok_or_else(|| Error::new("missing pending boolean value"))?;
             self.promote(first.b)?;
             if let Some(Statement::Local { values, .. }) = self.statements.last_mut() {
                 values.push(excess.expression);
@@ -545,7 +640,7 @@ impl Engine<'_, '_> {
                 .filter(|(_, p)| p.start <= start)
                 .map(|(&r, _)| r)
                 .max()
-                .unwrap();
+                .ok_or_else(|| Error::new("missing pending boolean register"))?;
             self.promote(top)?;
         }
         if first.op == Op::TestSet
@@ -619,71 +714,7 @@ impl Engine<'_, '_> {
                 self.promote(first.a)?;
             }
         }
-        // A tested definition read again on the value's fallthrough is a
-        // surviving local. Taking it as a temporary would consume it at the
-        // first test and lose the later operand (including assignment RHSs
-        // whose result register lies below that local).
-        let constructor_floor = if self.analysis.reads[pc]
-            .iter()
-            .any(|r| self.tables.contains_key(r))
-        {
-            self.first_write(final_pc)?
-        } else {
-            None
-        };
-        if let Some(top) = self.analysis.reads[pc]
-            .iter()
-            .copied()
-            .filter(|r| {
-                *r != register
-                    && self.pending.get(r).is_some_and(|p| {
-                        p.uses
-                            .saturating_sub(self.tables.get(r).map_or(0, |t| t.absorbed))
-                            > 1
-                            || (self.tables.contains_key(r)
-                                && constructor_floor.is_some_and(|floor| *r < floor))
-                            || self
-                                .pending
-                                .keys()
-                                .any(|other| *other > *r && *other < register)
-                    })
-            })
-            .max()
-        {
-            self.promote(top)?;
-        }
-        if first.op == Op::Test
-            && pc > 0
-            && self.analysis.code[pc - 1].op == Op::LoadBool
-            && self.pending.get(&first.a).is_some_and(|p| p.uses > 1)
-        {
-            self.promote(first.a)?;
-        }
-        // Values computed before the first test cannot move into one of its
-        // conditional operands. Retain a pending definition whose first access
-        // in this region is a later read, before any overwrite. This includes
-        // an already evaluated second call in `a and ... and b`.
-        let mut before: BTreeSet<_> = self
-            .pending
-            .keys()
-            .copied()
-            .filter(|r| !self.analysis.reads[pc].contains(r) && *r != register)
-            .collect();
-        let mut evaluated = None;
-        for q in pc + 1..leaf_end {
-            self.charge(self.analysis.reads[q].len() + self.analysis.writes[q].len() + 1)?;
-            for r in &self.analysis.reads[q] {
-                if before.remove(r) {
-                    evaluated = Some(evaluated.map_or(*r, |old: u16| old.max(*r)));
-                }
-            }
-            for r in &self.analysis.writes[q] {
-                before.remove(r);
-            }
-        }
-        if let Some(top) = evaluated {
-            self.promote(top)?;
-        }
+        self.preserve_boolean_operands(pc, register, final_pc, leaf_end)?;
         let initial = self.save()?;
         self.value_mode = true;
         self.value_target = Some(register);
@@ -1166,7 +1197,11 @@ impl Engine<'_, '_> {
                         })
                 });
             if constant_precedes_expression {
-                let start = right.pending.as_ref().unwrap().start;
+                let start = right
+                    .pending
+                    .as_ref()
+                    .ok_or_else(|| Error::new("missing right operand"))?
+                    .start;
                 for q in 0..start {
                     self.charge(1)?;
                     if instruction_constants(self.analysis.code[q]).contains(&u32::from(i.b - 256))

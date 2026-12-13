@@ -551,6 +551,168 @@ impl Engine {
         };
         Ok(E::new(K::Up, i))
     }
+    fn binary(&mut self, op: &str, left: &Expr, right: &Expr) -> Result<E> {
+        let mut l = self.expr(left)?;
+        match op {
+            "and" => self.go(&mut l, true)?,
+            "or" => self.go(&mut l, false)?,
+            ".." => {
+                self.next_reg(&mut l)?;
+            }
+            "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
+                if l.k != K::Num || l.jumps() {
+                    self.rk(&mut l)?;
+                }
+            }
+            _ => {
+                self.rk(&mut l)?;
+            }
+        }
+        let mut r = self.expr(right)?;
+        match op {
+            "and" | "or" => {
+                self.discharge(&mut r)?;
+                if op == "and" {
+                    r.f.extend(l.f);
+                } else {
+                    r.t.extend(l.t);
+                }
+                Ok(r)
+            }
+            ".." => {
+                if r.jumps() {
+                    self.any_reg(&mut r)?;
+                } else {
+                    self.discharge(&mut r)?;
+                }
+                if r.k == K::Reloc && Instruction(self.f().code[r.i]).opcode() == op::CONCAT {
+                    self.free_exp(&l)?;
+                    self.set_b(r.i, l.i)?;
+                    Ok(r)
+                } else {
+                    self.next_reg(&mut r)?;
+                    let b = l.i;
+                    let c = r.i;
+                    self.free_exp(&r)?;
+                    self.free_exp(&l)?;
+                    Ok(E::new(K::Reloc, self.abc(op::CONCAT, 0, b, c)?))
+                }
+            }
+            "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
+                if l.k == K::Num && r.k == K::Num && !l.jumps() && !r.jumps() {
+                    let a = f32::from_bits(l.n);
+                    let b = f32::from_bits(r.n);
+                    let n = match op {
+                        "+" => Some(a + b),
+                        "-" => Some(a - b),
+                        "*" => Some(a * b),
+                        "/" if b != 0.0 => Some(a / b),
+                        "%" if b != 0.0 => {
+                            Some((f64::from(a) - f64::from((a / b).floor()) * f64::from(b)) as f32)
+                        }
+                        "^" => Some(f64::from(a).powf(f64::from(b)) as f32),
+                        _ => fold_bitwise(op, a, b),
+                    };
+                    if let Some(n) = n.filter(|v| !v.is_nan()) {
+                        return Ok(E::num(n.to_bits()));
+                    }
+                }
+                let c = self.rk(&mut r)?;
+                let b = self.rk(&mut l)?;
+                if b > c {
+                    self.free_exp(&l)?;
+                    self.free_exp(&r)?;
+                } else {
+                    self.free_exp(&r)?;
+                    self.free_exp(&l)?;
+                }
+                let op = match op {
+                    "+" => op::ADD,
+                    "-" => op::SUB,
+                    "*" => op::MUL,
+                    "/" => op::DIV,
+                    "%" => op::MOD,
+                    "<<" => SHIFT_LEFT,
+                    ">>" => SHIFT_RIGHT,
+                    "&" => BITWISE_AND,
+                    "|" => BITWISE_OR,
+                    _ => op::POW,
+                };
+                Ok(E::new(K::Reloc, self.abc(op, 0, b, c)?))
+            }
+            _ => {
+                let mut b = self.rk(&mut l)?;
+                let mut c = self.rk(&mut r)?;
+                self.free_exp(&r)?;
+                self.free_exp(&l)?;
+                let (opcode, mut cond) = match op {
+                    "==" => (op::EQ, 1),
+                    "~=" => (op::EQ, 0),
+                    "<" => (op::LT, 1),
+                    "<=" => (op::LE, 1),
+                    ">" => (op::LT, 0),
+                    ">=" => (op::LE, 0),
+                    _ => return Err(Error::new("unknown comparison")),
+                };
+                if cond == 0 && opcode != op::EQ {
+                    std::mem::swap(&mut b, &mut c);
+                    cond = 1;
+                }
+                self.abc(opcode, cond, b, c)?;
+                let jumps = self.jump()?;
+                let mut e = E::new(K::Jump, jumps[0]);
+                e.t.extend(jumps.into_iter().skip(1));
+                Ok(e)
+            }
+        }
+    }
+
+    fn unary(&mut self, op: &str, arg: &Expr) -> Result<E> {
+        let mut e = self.expr(arg)?;
+        match op {
+            "-" => {
+                if e.k == K::Num && !e.jumps() {
+                    e.n = (-f32::from_bits(e.n)).to_bits();
+                } else {
+                    self.any_reg(&mut e)?;
+                    let r = self.rk(&mut e)?;
+                    self.free_exp(&e)?;
+                    e = E::new(K::Reloc, self.abc(op::UNM, 0, r, 0)?);
+                }
+            }
+            "#" => {
+                self.any_reg(&mut e)?;
+                let r = self.rk(&mut e)?;
+                self.free_exp(&e)?;
+                e = E::new(K::Reloc, self.abc(op::LEN, 0, r, 0)?);
+            }
+            "not" => {
+                self.discharge(&mut e)?;
+                match e.k {
+                    K::Nil | K::False => e.k = K::True,
+                    K::Num | K::Const | K::True => e.k = K::False,
+                    K::Jump => self.invert(&e)?,
+                    _ => {
+                        if e.k != K::Reg {
+                            self.reserve(1)?;
+                            let r = self.f().next - 1;
+                            self.discharge_reg(&mut e, r)?;
+                        }
+                        self.free_exp(&e)?;
+                        e.i = self.abc(op::NOT, 0, e.i, 0)?;
+                        e.k = K::Reloc;
+                    }
+                }
+                std::mem::swap(&mut e.t, &mut e.f);
+                for &j in e.t.iter().chain(&e.f) {
+                    self.patchtest(j, None)?;
+                }
+            }
+            _ => return Err(Error::new("unknown unary operator")),
+        }
+        Ok(e)
+    }
+
     fn expr(&mut self, expr: &Expr) -> Result<E> {
         match expr {
             Expr::Nil => Ok(E::new(K::Nil, 0)),
@@ -639,168 +801,8 @@ impl Engine {
                 self.f().next = base + 1;
                 Ok(E::new(K::Call, pc))
             }
-            Expr::Unary(op, arg) => {
-                let mut e = self.expr(arg)?;
-                match op.as_str() {
-                    "-" => {
-                        if e.k == K::Num && !e.jumps() {
-                            e.n = (-f32::from_bits(e.n)).to_bits();
-                        } else {
-                            self.any_reg(&mut e)?;
-                            let r = self.rk(&mut e)?;
-                            self.free_exp(&e)?;
-                            e = E::new(K::Reloc, self.abc(op::UNM, 0, r, 0)?);
-                        }
-                    }
-                    "#" => {
-                        self.any_reg(&mut e)?;
-                        let r = self.rk(&mut e)?;
-                        self.free_exp(&e)?;
-                        e = E::new(K::Reloc, self.abc(op::LEN, 0, r, 0)?);
-                    }
-                    "not" => {
-                        self.discharge(&mut e)?;
-                        match e.k {
-                            K::Nil | K::False => e.k = K::True,
-                            K::Num | K::Const | K::True => e.k = K::False,
-                            K::Jump => self.invert(&e)?,
-                            _ => {
-                                if e.k != K::Reg {
-                                    self.reserve(1)?;
-                                    let r = self.f().next - 1;
-                                    self.discharge_reg(&mut e, r)?;
-                                }
-                                self.free_exp(&e)?;
-                                e.i = self.abc(op::NOT, 0, e.i, 0)?;
-                                e.k = K::Reloc;
-                            }
-                        }
-                        std::mem::swap(&mut e.t, &mut e.f);
-                        for &j in e.t.iter().chain(&e.f) {
-                            self.patchtest(j, None)?;
-                        }
-                    }
-                    _ => return Err(Error::new("unknown unary operator")),
-                }
-                Ok(e)
-            }
-            Expr::Binary(op, left, right) => {
-                let mut l = self.expr(left)?;
-                match op.as_str() {
-                    "and" => self.go(&mut l, true)?,
-                    "or" => self.go(&mut l, false)?,
-                    ".." => {
-                        self.next_reg(&mut l)?;
-                    }
-                    "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
-                        if l.k != K::Num || l.jumps() {
-                            self.rk(&mut l)?;
-                        }
-                    }
-                    _ => {
-                        self.rk(&mut l)?;
-                    }
-                }
-                let mut r = self.expr(right)?;
-                match op.as_str() {
-                    "and" | "or" => {
-                        self.discharge(&mut r)?;
-                        if op == "and" {
-                            r.f.extend(l.f);
-                        } else {
-                            r.t.extend(l.t);
-                        }
-                        Ok(r)
-                    }
-                    ".." => {
-                        if r.jumps() {
-                            self.any_reg(&mut r)?;
-                        } else {
-                            self.discharge(&mut r)?;
-                        }
-                        if r.k == K::Reloc && Instruction(self.f().code[r.i]).opcode() == op::CONCAT
-                        {
-                            self.free_exp(&l)?;
-                            self.set_b(r.i, l.i)?;
-                            Ok(r)
-                        } else {
-                            self.next_reg(&mut r)?;
-                            let b = l.i;
-                            let c = r.i;
-                            self.free_exp(&r)?;
-                            self.free_exp(&l)?;
-                            Ok(E::new(K::Reloc, self.abc(op::CONCAT, 0, b, c)?))
-                        }
-                    }
-                    "+" | "-" | "*" | "/" | "%" | "^" | "<<" | ">>" | "&" | "|" => {
-                        if l.k == K::Num && r.k == K::Num && !l.jumps() && !r.jumps() {
-                            let a = f32::from_bits(l.n);
-                            let b = f32::from_bits(r.n);
-                            let n = match op.as_str() {
-                                "+" => Some(a + b),
-                                "-" => Some(a - b),
-                                "*" => Some(a * b),
-                                "/" if b != 0.0 => Some(a / b),
-                                "%" if b != 0.0 => Some(
-                                    (f64::from(a) - f64::from((a / b).floor()) * f64::from(b))
-                                        as f32,
-                                ),
-                                "^" => Some(f64::from(a).powf(f64::from(b)) as f32),
-                                _ => fold_bitwise(op, a, b),
-                            };
-                            if let Some(n) = n.filter(|v| !v.is_nan()) {
-                                return Ok(E::num(n.to_bits()));
-                            }
-                        }
-                        let c = self.rk(&mut r)?;
-                        let b = self.rk(&mut l)?;
-                        if b > c {
-                            self.free_exp(&l)?;
-                            self.free_exp(&r)?;
-                        } else {
-                            self.free_exp(&r)?;
-                            self.free_exp(&l)?;
-                        }
-                        let op = match op.as_str() {
-                            "+" => op::ADD,
-                            "-" => op::SUB,
-                            "*" => op::MUL,
-                            "/" => op::DIV,
-                            "%" => op::MOD,
-                            "<<" => SHIFT_LEFT,
-                            ">>" => SHIFT_RIGHT,
-                            "&" => BITWISE_AND,
-                            "|" => BITWISE_OR,
-                            _ => op::POW,
-                        };
-                        Ok(E::new(K::Reloc, self.abc(op, 0, b, c)?))
-                    }
-                    _ => {
-                        let mut b = self.rk(&mut l)?;
-                        let mut c = self.rk(&mut r)?;
-                        self.free_exp(&r)?;
-                        self.free_exp(&l)?;
-                        let (opcode, mut cond) = match op.as_str() {
-                            "==" => (op::EQ, 1),
-                            "~=" => (op::EQ, 0),
-                            "<" => (op::LT, 1),
-                            "<=" => (op::LE, 1),
-                            ">" => (op::LT, 0),
-                            ">=" => (op::LE, 0),
-                            _ => return Err(Error::new("unknown comparison")),
-                        };
-                        if cond == 0 && opcode != op::EQ {
-                            std::mem::swap(&mut b, &mut c);
-                            cond = 1;
-                        }
-                        self.abc(opcode, cond, b, c)?;
-                        let jumps = self.jump()?;
-                        let mut e = E::new(K::Jump, jumps[0]);
-                        e.t.extend(jumps.into_iter().skip(1));
-                        Ok(e)
-                    }
-                }
-            }
+            Expr::Unary(op, arg) => self.unary(op, arg),
+            Expr::Binary(op, left, right) => self.binary(op, left, right),
             Expr::Table(fields) => {
                 let pc = self.abc(op::NEWTABLE, 0, 0, 0)?;
                 let mut table = E::new(K::Reloc, pc);
@@ -1038,6 +1040,86 @@ impl Engine {
         self.f().scopes[index].breaks.extend(list);
         Ok(())
     }
+    fn assignment(&mut self, targets: &[Expr], values: &[Expr]) -> Result<()> {
+        let mut vars: Vec<E> = vec![];
+        for target in targets {
+            let var = self.expr(target)?;
+            if var.k == K::Local {
+                let next = self.f().next;
+                let mut conflict = false;
+                for previous in &mut vars {
+                    if previous.k == K::Index {
+                        if previous.i == var.i {
+                            previous.i = next;
+                            conflict = true;
+                        }
+                        if previous.a == var.i {
+                            previous.a = next;
+                            conflict = true;
+                        }
+                    }
+                }
+                if conflict {
+                    self.abc(op::MOVE, next, var.i, 0)?;
+                    self.reserve(1)?;
+                }
+            }
+            vars.push(var);
+        }
+        let last = self.explist(values)?;
+        if targets.len() == values.len() {
+            let mut value = last.ok_or_else(|| Error::new("missing assignment value"))?;
+            self.discharge(&mut value)?;
+            self.store(
+                vars.last()
+                    .ok_or_else(|| Error::new("missing assignment target"))?,
+                &mut value,
+            )?;
+            vars.pop();
+        } else {
+            self.adjust(targets.len(), values.len(), last)?;
+        }
+        for var in vars.iter().rev() {
+            let reg = self
+                .f()
+                .next
+                .checked_sub(1)
+                .ok_or_else(|| Error::new("assignment stack underflow"))?;
+            self.store(var, &mut E::new(K::Reg, reg))?;
+        }
+        Ok(())
+    }
+
+    fn return_values(&mut self, values: &[Expr]) -> Result<()> {
+        let first;
+        let count;
+        if values.is_empty() {
+            first = 0;
+            count = 1;
+        } else {
+            let mut last = self.explist(values)?.unwrap();
+            if last.multi() {
+                self.returns(&mut last, None)?;
+                if last.k == K::Call && values.len() == 1 {
+                    let i = Instruction(self.f().code[last.i]);
+                    self.f().code[last.i] = (i.0 & 0x1ffffff) | (u32::from(op::TAILCALL) << 25);
+                }
+                first = self.active();
+                count = 0;
+            } else {
+                first = if values.len() == 1 {
+                    self.any_reg(&mut last)?
+                } else {
+                    self.next_reg(&mut last)?;
+                    self.active()
+                };
+                count = values.len() + 1;
+            }
+        }
+        self.abc(op::RETURN, first, count, 0)?;
+        Ok(())
+    }
+
     fn statement(&mut self, stmt: &Statement) -> Result<()> {
         match stmt {
             Statement::Local(names, values) => {
@@ -1087,50 +1169,7 @@ impl Engine {
                 let mut value = self.closure(params, *vararg, body, name)?;
                 self.store(&var, &mut value)?;
             }
-            Statement::Assign(targets, values) => {
-                let mut vars: Vec<E> = vec![];
-                for target in targets {
-                    let var = self.expr(target)?;
-                    if var.k == K::Local {
-                        let next = self.f().next;
-                        let mut conflict = false;
-                        for previous in &mut vars {
-                            if previous.k == K::Index {
-                                if previous.i == var.i {
-                                    previous.i = next;
-                                    conflict = true;
-                                }
-                                if previous.a == var.i {
-                                    previous.a = next;
-                                    conflict = true;
-                                }
-                            }
-                        }
-                        if conflict {
-                            self.abc(op::MOVE, next, var.i, 0)?;
-                            self.reserve(1)?;
-                        }
-                    }
-                    vars.push(var);
-                }
-                let last = self.explist(values)?;
-                if targets.len() == values.len() {
-                    let mut value = last.ok_or_else(|| Error::new("missing assignment value"))?;
-                    self.discharge(&mut value)?;
-                    self.store(vars.last().unwrap(), &mut value)?;
-                    vars.pop();
-                } else {
-                    self.adjust(targets.len(), values.len(), last)?;
-                }
-                for var in vars.iter().rev() {
-                    let reg = self
-                        .f()
-                        .next
-                        .checked_sub(1)
-                        .ok_or_else(|| Error::new("assignment stack underflow"))?;
-                    self.store(var, &mut E::new(K::Reg, reg))?;
-                }
-            }
+            Statement::Assign(targets, values) => self.assignment(targets, values)?,
             Statement::Call(expr) => {
                 let e = self.expr(expr)?;
                 if e.k != K::Call {
@@ -1138,35 +1177,7 @@ impl Engine {
                 }
                 self.set_c(e.i, 1)?;
             }
-            Statement::Return(values) => {
-                let first;
-                let count;
-                if values.is_empty() {
-                    first = 0;
-                    count = 1;
-                } else {
-                    let mut last = self.explist(values)?.unwrap();
-                    if last.multi() {
-                        self.returns(&mut last, None)?;
-                        if last.k == K::Call && values.len() == 1 {
-                            let i = Instruction(self.f().code[last.i]);
-                            self.f().code[last.i] =
-                                (i.0 & 0x1ffffff) | (u32::from(op::TAILCALL) << 25);
-                        }
-                        first = self.active();
-                        count = 0;
-                    } else {
-                        first = if values.len() == 1 {
-                            self.any_reg(&mut last)?
-                        } else {
-                            self.next_reg(&mut last)?;
-                            self.active()
-                        };
-                        count = values.len() + 1;
-                    }
-                }
-                self.abc(op::RETURN, first, count, 0)?;
-            }
+            Statement::Return(values) => self.return_values(values)?,
             Statement::Do(body) => self.scoped(body)?,
             Statement::Break => self.do_break()?,
             Statement::While(condition, body) => {

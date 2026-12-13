@@ -1,6 +1,6 @@
 # hvk-tool implementation plan
 
-**Historical design document (prepared 2026-12-06).** The Rust implementation now exists and supports seven T6 targets. The scope and milestones below record the original plan, not current limitations. See [current status](docs/status.md) and [README](README.md).
+**Historical design document (prepared 2026-12-06).** The Rust implementation now exists and supports T6, T7 and T8 targets. The scope and milestones below record the original plan, not current limitations. See [current status](docs/status.md) and [README](README.md).
 
 Original context: This document is a handoff specification for implementing a new project; it does not claim that the Rust implementation exists yet.
 

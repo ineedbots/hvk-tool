@@ -60,7 +60,7 @@ $env:HVK_REQUIRE_T7_PC_FASTFILES = '1'
 cargo test --release --locked --test t7_fastfiles -- --show-output
 ```
 
-A missing optional root reports SKIP on stderr; setting the require flag makes
+A missing optional root marks the test ignored; setting the require flag makes
 it fail. `tests/fixtures/t7-pc-fastfiles/manifest.tsv` is the active corpus.
 The original `tests/fixtures/t7-pc/manifest.tsv` is retained only for the public
 subset/provenance assertion; no second export layout or redundant private

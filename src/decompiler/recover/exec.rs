@@ -33,6 +33,8 @@ impl Engine<'_, '_> {
                                 | Expr::Bool(_)
                                 | Expr::Number(_)
                                 | Expr::String(_)
+                                | Expr::LightUserData(_)
+                                | Expr::Ui64(_)
                                 | Expr::XHash(_)
                                 | Expr::HashName(_)
                         )

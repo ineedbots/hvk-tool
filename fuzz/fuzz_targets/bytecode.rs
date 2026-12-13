@@ -11,7 +11,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = decompiler::analyze(&chunk);
         if let Ok(source) = decompiler::decompile(&chunk, "test.lua") {
             let rebuilt =
-                codegen::compile_for_target(source.as_bytes(), "test.lua", false, chunk.target)
+                codegen::compile_for_target(source.as_bytes(), "test.lua", true, chunk.target)
                     .unwrap();
             assert_eq!(bytecode::write(&rebuilt).unwrap(), data);
         }

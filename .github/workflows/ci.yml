@@ -1,5 +1,12 @@
 name: Native checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
   generated-fixtures:
     strategy:
@@ -14,6 +21,7 @@ jobs:
       # CPU/calibration tests need no GPU or private assets. Hardware tests are
       # ignored by default; the dynamic OpenCL runtime is not loaded here.
       - run: cargo test --locked -p hvk-dev-tools --bin t8-hash-search --features gpu
+      - run: python tools/test-havok-coverage.py
       - run: python tools/generate-havok-stress.py --output artifacts/ci-stress
       - run: cargo test --locked -- --show-output
         env:
@@ -27,7 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f tools/Dockerfile.linux -t hvk-tool-linux-build:local .
-      - run: docker run --rm --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl -- --show-output
+      - run: python3 tools/generate-havok-stress.py --output artifacts/ci-stress
+      - run: docker run --rm -e HVK_DECOMPILER_STRESS_ROOT=artifacts/ci-stress -e HVK_REQUIRE_DECOMPILER_STRESS=1 --mount "type=bind,source=${{ github.workspace }},target=/work" -w /work hvk-tool-linux-build:local cargo test --release --locked --target x86_64-unknown-linux-musl -- --show-output
   static-linux-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -35,8 +44,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python --version
       - run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: python tools/generate-havok-stress.py --output artifacts/ci-stress
       - run: cargo test --release --locked --target aarch64-unknown-linux-musl -- --show-output
+        env:
+          HVK_DECOMPILER_STRESS_ROOT: artifacts/ci-stress
+          HVK_REQUIRE_DECOMPILER_STRESS: "1"
       - run: cargo build --release --locked --target aarch64-unknown-linux-musl

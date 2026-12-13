@@ -29,7 +29,15 @@ fn ps4_profile_and_shared_header_are_explicit() {
             let chunk = common::recovery::assert_exact(source, "test.lua", target);
             let bytes = bytecode::write(&chunk).unwrap();
             assert_eq!(bytecode::read_for_target(&bytes, target).unwrap(), chunk);
-            assert_eq!(bytecode::read(&bytes).unwrap().target, Target::T7Pc);
+            let detected = bytecode::read(&bytes).unwrap();
+            assert_eq!(detected.target, Target::T7Pc);
+            let candidates = detected.matching_targets("test.lua").unwrap();
+            if target == Target::T7Ps4Hash2 {
+                assert_eq!(candidates, [Target::T7Ps4Hash2]);
+            } else {
+                assert_eq!(candidates, [Target::T7Pc, Target::T7Ps4]);
+            }
+            assert!(detected.matching_targets("wrong.lua").unwrap().is_empty());
             assert!(bytecode::read_for_target(&bytes, Target::Ps4).is_err());
             let pc =
                 codegen::compile_for_target(source.as_bytes(), "test.lua", false, Target::T7Pc)
@@ -47,6 +55,7 @@ fn ps4_cli_roundtrips() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "T7_PS4"), ignore = "requires HVK_T7_PS4_ROOT")]
 fn shipping_roundtrips() {
     let hash2: std::collections::BTreeSet<_> =
         include_str!("fixtures/t7-ps4/hash2.txt").lines().collect();

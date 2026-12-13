@@ -83,8 +83,8 @@ Different word tuples can produce the same identifier; reported combination
 counts are **not** unique-name counts. This is a dictionary/pattern search,
 not an exhaustive search of all possible identifiers.
 
-The output is a new plain-text file of CPU-verified candidate names, flushed
-as matches arrive. Existing files are never overwritten. Standard output
+The tool stages CPU-verified candidates in a temporary file and publishes the
+plain-text result only after a successful search. Failed searches can be retried. Existing files are never overwritten. Standard output
 also reports `hash<TAB>name`; progress and timings go to standard error.
 If a GPU batch finds more than 4,096 hits, the command fails explicitly;
 rerun that range with a smaller batch. It never silently drops excess hits.

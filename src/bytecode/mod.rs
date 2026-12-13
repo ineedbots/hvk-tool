@@ -81,18 +81,34 @@ pub struct Chunk {
     pub main: Prototype,
 }
 
-macro_rules! targets {
-    ($($(#[$meta:meta])* $variant:ident = $name:literal),+ $(,)?) => {
-        /// Serialized game/platform profile. Instruction words use the same logical fields.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
-        pub enum Target {
-            $(
-                $(#[$meta])*
-                #[value(name = $name)]
-                $variant,
-            )+
-        }
-        /// Instruction-set generation, independent of the platform ABI.
+impl Chunk {
+    /// List every platform consistent with the wire format and the main hash
+    /// for the supplied logical path. Returns an empty list for a missing or
+    /// mismatched hash. Identical profiles and hash collisions remain ambiguous.
+    /// Use this after [`read`] when the original platform is unknown.
+    pub fn matching_targets(&self, chunk_path: &str) -> crate::Result<Vec<Target>> {
+        use clap::ValueEnum;
+        let identity = crate::hash::source_identity(chunk_path)?;
+        let Some(hash) = self.main.hash else {
+            return Ok(Vec::new());
+        };
+        Ok(Target::value_variants()
+            .iter()
+            .copied()
+            .filter(|&target| {
+                target.header() == self.target.header()
+                    && target.generation() == self.target.generation()
+                    && crate::hash::function_hash_for_target(
+                        &identity,
+                        Some("(main chunk)"),
+                        target,
+                    ) == hash
+            })
+            .collect())
+    }
+}
+
+/// Instruction-set generation, independent of the platform ABI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Generation {
     /// Original T6 instruction set and source hashing rules.
@@ -104,14 +120,34 @@ pub enum Generation {
 }
 impl Generation {
     /// Whether this generation uses the format-14 instruction family and bitwise syntax.
-    pub const fn has_bitwise(self) -> bool { matches!(self, Self::T7 | Self::T8) }
+    pub const fn has_bitwise(self) -> bool {
+        matches!(self, Self::T7 | Self::T8)
+    }
 }
 
 impl Target {
     /// Select instruction and syntax rules independently of serialization width.
     pub const fn generation(self) -> Generation {
-        match self { Self::T8Pc | Self::T8Ps4 => Generation::T8, Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7, _ => Generation::T6 }
+        match self {
+            Self::T8Pc | Self::T8Ps4 => Generation::T8,
+            Self::T7Pc | Self::T7Ps4 | Self::T7Ps4Hash2 => Generation::T7,
+            _ => Generation::T6,
+        }
     }
+}
+
+macro_rules! targets {
+    ($($(#[$meta:meta])* $variant:ident = $name:literal),+ $(,)?) => {
+        /// Serialized game/platform profile. Instruction words use the same logical fields.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+        pub enum Target {
+            $(
+                $(#[$meta])*
+                #[value(name = $name)]
+                $variant,
+            )+
+        }
+        impl Target {
             /// Return the canonical target name used by the CLI and `.hvka` directives.
             pub const fn name(self) -> &'static str {
                 match self { $(Self::$variant => $name),+ }
@@ -159,7 +195,7 @@ impl Target {
     pub const fn is_big_endian(self) -> bool {
         matches!(self, Self::Xbox360 | Self::Ps3 | Self::WiiU)
     }
-    /// Return the exact 14-byte stripped header (T6 format 13 or T7 format 14).
+    /// Return the exact 14-byte stripped header (T6 format 13 or T7/T8 format 14).
     pub fn header(self) -> [u8; 14] {
         let mut header = HEADER;
         if self.is_big_endian() {

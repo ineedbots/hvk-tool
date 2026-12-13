@@ -117,8 +117,7 @@ tokens before comments. Binary model budgets are applied before output.
 
 ## Platform profiles
 
-The first directive is `.hvk 1 t6-pc`, `.hvk 1 t6-xbox360`,
-`.hvk 1 t6-ps3`, `.hvk 1 t6-wiiu`, `.hvk 1 t6-ps4`, `.hvk 1 t6-pc64`, or `.hvk 1 t6-ps5`.
+The first directive is `.hvk 1 <target>`, matching any supported `--target` value.
 Disassembly preserves the input profile. Assembly uses that profile for scalar
 byte order; numeric instruction operands and hexadecimal constant bit patterns
 have identical meanings across these platforms. Pass `--target t6-xbox360` to the
@@ -158,9 +157,9 @@ For T7 PS4 chunks with stride-two function hashing, use `--target t7-ps4-hash2`
 and `.hvk 1 t7-ps4-hash2`; see [PS4 hash profiles](t7-ps4.md).
 
 T8 PS4 uses `--target t8-ps4` and `.hvk 1 t8-ps4`. Its `xhash` constants
-preserve every bit of the serialized 64-bit payload. Codec and assembly corpus
-coverage is complete for the supplied originals; source recovery remains in
-progress. See [T8 PS4 status](t8-ps4.md).
+preserve every bit of the serialized 64-bit payload. Use decimal or `0x` hexadecimal for `xhash`.
+With `--hash-names`, exact recovery passes 4,087 unique PS4 chunks and
+4,793 PC occurrences. Without the dictionary, 4,079 of 4,087 PS4 chunks and 4,785 of 4,793 PC occurrences pass.
 
 T8 PC assembly uses `.hvk 1 t8-pc` and the same `xhash` constant representation
-as T8 PS4. Assemble with `--target t8-pc` when selecting the target explicitly.
+as T8 PS4. Always pass `--target t8-pc` when assembling T8 PC files. The CLI defaults to `t6-pc` and rejects target mismatches.

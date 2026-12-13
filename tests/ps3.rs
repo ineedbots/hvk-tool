@@ -36,6 +36,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "PS3"), ignore = "requires HVK_PS3_ROOT")]
 fn supplied_ps3_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::Ps3,

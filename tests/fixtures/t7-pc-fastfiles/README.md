@@ -18,5 +18,5 @@ The shared platform verification helper checks every original file hash, then
 requires exact codec, raw/editable/checked assembly, analysis and source
 roundtrips for each distinct chunk. Logical identities exclude the enclosing
 fastfile name and replace `.luac` with `.lua`. No failure allowlist is accepted.
-A missing optional root reports SKIP on stderr; a required missing root fails.
+A missing optional root marks the test ignored; a required missing root fails.
 These checks establish supplied-corpus parity, not exhaustive compiler coverage.

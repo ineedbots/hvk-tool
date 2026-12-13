@@ -78,14 +78,8 @@ pub fn corpus_inputs<'a>(
     expected_count: usize,
     expected_unique: Option<usize>,
 ) {
-    let Some(root) = std::env::var_os(root_env) else {
-        assert!(
-            std::env::var_os(require_env).is_none(),
-            "{require_env} requires {root_env}"
-        );
-        eprintln!("SKIP: {root_env} is unset; private corpus checks were not run");
-        return;
-    };
+    let root = std::env::var_os(root_env)
+        .unwrap_or_else(|| panic!("private corpus test requires {root_env} (see {require_env})"));
     let root = PathBuf::from(root);
     let hash_names: Vec<String> = if target.generation() == bytecode::Generation::T8
         && let Some(path) = std::env::var_os("HVK_T8_HASH_NAMES")
@@ -96,12 +90,7 @@ pub fn corpus_inputs<'a>(
             "External T8 preimages SHA-256: {:x}",
             Sha256::digest(&bytes)
         );
-        String::from_utf8(bytes)
-            .unwrap()
-            .lines()
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect()
+        decompiler::parse_hash_names(&bytes).unwrap()
     } else {
         Vec::new()
     };
@@ -134,7 +123,8 @@ pub fn corpus_inputs<'a>(
                 assert_eq!(bytecode::read(&bytes)?, chunk, "{file} detected profile");
             }
             if target.generation().has_bitwise() {
-                // Independent observed shipping rule, not the native hash helper.
+                // Unsigned bytes agree with the signed native hash only for ASCII paths.
+                assert!(logical.is_ascii());
                 let hash = format!("@{logical}(main chunk)")
                     .bytes()
                     .step_by(if target == Target::T7Ps4Hash2 { 2 } else { 1 })

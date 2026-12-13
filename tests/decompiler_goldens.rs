@@ -2,15 +2,12 @@ use hvk_tool::{bytecode, compiler::codegen, decompiler};
 use sha2::{Digest, Sha256};
 
 #[test]
+#[cfg_attr(
+    not(hvk_corpus = "DECOMPILER_GOLDENS"),
+    ignore = "requires HVK_GOLDEN_DIR"
+)]
 fn every_pinned_c_golden_recovers_and_recompiles_exactly() {
-    let Some(root) = std::env::var_os("HVK_GOLDEN_DIR") else {
-        assert!(
-            std::env::var_os("HVK_REQUIRE_DECOMPILER_GOLDENS").is_none(),
-            "HVK_REQUIRE_DECOMPILER_GOLDENS requires HVK_GOLDEN_DIR"
-        );
-        eprintln!("SKIP: set HVK_GOLDEN_DIR to the 144 C golden fixtures");
-        return;
-    };
+    let root = std::env::var_os("HVK_GOLDEN_DIR").expect("requires HVK_GOLDEN_DIR");
     let root = std::path::PathBuf::from(root);
     let mut count = 0;
     for entry in include_str!("fixtures/decompiler-goldens/manifest.tsv")

@@ -43,6 +43,10 @@ pub enum Expr {
     Nil,
     Bool(bool),
     Number(u32),
+    /// Target-width address literal with an `hi` suffix.
+    LightUserData(u64),
+    /// Aligned 64-bit integer literal with an `hl` suffix.
+    Ui64(u64),
     /// Exact T8 hash value; its original string preimage is not required.
     XHash(u64),
     /// A verified T8 hash preimage with a function-name-compatible case spelling.

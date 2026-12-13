@@ -1,4 +1,4 @@
-//! Byte-oriented Lua 5.1/T6 tokenization, ported from hksc llex.c.
+//! Byte-oriented Lua 5.1 and T6/T7/T8 tokenization, ported from hksc llex.c.
 //! Numeral spellings are retained for the separate target-specific literal parser.
 use crate::{Error, Result};
 
@@ -46,7 +46,7 @@ impl<'a> Lexer<'a> {
         Self::for_target(source, crate::bytecode::Target::Pc)
     }
 
-    /// Start lexing with T7 shift tokens enabled only for a T7 target.
+    /// Enable shifts for T7/T8 and hash literals and require rewriting for T8.
     pub fn for_target(source: &'a [u8], target: crate::bytecode::Target) -> Self {
         let pos = if source.first() == Some(&b'#') {
             source

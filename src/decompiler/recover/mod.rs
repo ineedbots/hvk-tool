@@ -145,7 +145,10 @@ fn collect_globals(p: &Prototype, globals: &mut BTreeSet<String>, target: Target
             if !super::writer::is_identifier(bytes) {
                 return Err(Error::new("global name is not a Lua identifier"));
             }
-            globals.insert(String::from_utf8(bytes.to_vec()).unwrap());
+            globals.insert(
+                String::from_utf8(bytes.to_vec())
+                    .map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))?,
+            );
         }
     }
     for child in &p.children {
