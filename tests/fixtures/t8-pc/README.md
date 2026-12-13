@@ -2,7 +2,7 @@
 
 `manifest.tsv` records SHA-256, fastfile-relative physical path and logical source
 path for 4,793 original file occurrences / 4,447 unique chunks in six fastfiles.
-The private root is `E:/Shows/temp/temp/cod_compiled_luas/t8/pc`.
+Supply these files under the directory given by `HVK_T8_PC_ROOT`.
 
 Inputs include compiled `.lua` files and `core_bootstrap/default.txt`. Recovered
 filenames were verified against both asset path and main debug hashes; the

@@ -2,15 +2,13 @@ use hvk_tool::{bytecode, compiler::codegen, decompiler};
 use sha2::{Digest, Sha256};
 
 #[test]
+#[cfg_attr(
+    not(hvk_corpus = "DECOMPILER_STRESS"),
+    ignore = "requires HVK_DECOMPILER_STRESS_ROOT"
+)]
 fn generated_sources_match_independent_compilers_and_decompile_exactly() {
-    let Some(root) = std::env::var_os("HVK_DECOMPILER_STRESS_ROOT") else {
-        assert!(
-            std::env::var_os("HVK_REQUIRE_DECOMPILER_STRESS").is_none(),
-            "HVK_REQUIRE_DECOMPILER_STRESS requires HVK_DECOMPILER_STRESS_ROOT"
-        );
-        eprintln!("SKIP: set HVK_DECOMPILER_STRESS_ROOT to the generated stress sources");
-        return;
-    };
+    let root = std::env::var_os("HVK_DECOMPILER_STRESS_ROOT")
+        .expect("requires HVK_DECOMPILER_STRESS_ROOT");
     let root = std::path::PathBuf::from(root);
     let mut count = 0;
     for entry in include_str!("fixtures/decompiler-stress/manifest.tsv")

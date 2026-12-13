@@ -40,6 +40,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "PS4"), ignore = "requires HVK_PS4_ROOT")]
 fn supplied_ps4_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::Ps4,

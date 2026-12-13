@@ -12,11 +12,12 @@ The explicit `t8-pc` target implements BO4 PC x64 native compilation,
 byte-verified decompilation and raw/checked editable assembly. All 4,793
 supplied file occurrences (4,447 unique chunks) pass exact codec, assembly,
 analysis and source roundtrips with the external T8 identifier dictionary.
+Without the dictionary, 4,785 of 4,793 occurrences pass.
 Each occurrence is checked, including duplicates and compiled `default.txt`.
 PC and PS4 share the observed wire format; explicit selection preserves their
 separate platform identities. See [T8 PC](t8-pc.md) for reproduction and limits.
 
-## T8 PS4 in progress
+## T8 PS4
 
 The explicit `t8-ps4` profile adds format-14 XHash constants and native source
 literal support. All 4,436 supplied file occurrences (4,087 unique chunks) pass
@@ -131,7 +132,7 @@ depends on using the correct original logical path.
 
 Source/binary size is bounded to 64 MiB, token/model budgets to 1,000,000,
 syntax/expression-tree depth to 128, local variables to 200, registers below
-250 and source upvalues to 60 for T6 or 255 for T7. Some resource limits intentionally reject exceptionally
+250 and source upvalues to 60 for T6 or 255 for T7/T8. Some resource limits intentionally reject exceptionally
 deep sources sooner than the reference. Scope errors do not yet have full
 source-span diagnostics. [Stack subprocess tests and coverage-guided fuzzing](fuzzing.md)
 exercise depth boundaries and malformed inputs; recurring campaigns and a larger
@@ -148,9 +149,3 @@ real-game corpus remain valuable release-hardening work.
   hash and original oracle roundtrip results.
 - Native implementation is Rust; source attribution and license texts are in
   THIRD_PARTY_NOTICES and docs. Game fixtures remain private/ignored.
-
-Current development executables: artifacts/windows/hvk-tool.exe and
-artifacts/linux/hvk-tool. The Linux build is statically linked; Windows
-dependency inspection shows system DLLs only. Generated scoreboard outputs
-are artifacts/windows/scoreboard-native.luac and
-artifacts/linux/scoreboard-native.luac. Both have the fixed target hash above.

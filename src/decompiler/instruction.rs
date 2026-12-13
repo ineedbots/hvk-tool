@@ -5,7 +5,7 @@ use crate::{
 };
 
 /// Semantic operation after normalizing physical opcode variants.
-/// Existing discriminants retain T6 reference IDs; T7-only operations add new
+/// Existing discriminants retain T6 reference IDs; T7/T8 bitwise operations add new
 /// semantic IDs. These values are not a physical opcode table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -58,7 +58,7 @@ pub enum Op {
     Vararg = 67,
     NewStruct = 75,
     Data = 76,
-    /// T7 semantic IDs; these discriminants are not physical opcode numbers.
+    /// T7/T8 semantic IDs; these discriminants are not physical opcode numbers.
     ShiftLeft = 100,
     ShiftRight = 101,
     BitwiseAnd = 102,
@@ -158,7 +158,7 @@ impl Instruction {
     }
 
     /// Decode for a specific generation while retaining original physical bits.
-    /// T7 bitwise variants have distinct semantic operations. Disabled structure
+    /// T7/T8 bitwise variants have distinct semantic operations. Disabled structure
     /// and intrinsic opcodes are rejected rather than treated as executable code.
     pub fn decode_for_target(raw: u32, target: crate::bytecode::Target) -> Result<Self> {
         if !target.generation().has_bitwise() {

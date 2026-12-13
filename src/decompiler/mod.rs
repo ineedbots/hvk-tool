@@ -32,9 +32,48 @@ fn analyze_serializable(chunk: &Chunk) -> Result<analysis::Function> {
 /// main-function hash fails before recovery. Exactness uses the input target's
 /// byte order and field widths. Recovered names need not be the original names.
 /// Analysis/recovery limits and constants without an exact supported source
-/// representation also return errors. This function does not write files.
+/// representation also return errors. Recompile `hi`/`hl` with integer literals
+/// enabled. This function does not write files.
 pub fn decompile(chunk: &Chunk, chunk_path: &str) -> Result<String> {
     decompile_with_hash_names(chunk, chunk_path, &[])
+}
+
+/// Parse a bounded UTF-8 dictionary, ignoring empty lines and accepting CRLF.
+/// Each identifier is checked before allocating its owned copy.
+pub fn parse_hash_names(bytes: &[u8]) -> Result<Vec<String>> {
+    if bytes.len() > crate::bytecode::MAX_BYTES {
+        return Err(crate::Error::new("hash names exceed size limit"));
+    }
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| crate::Error::new("invalid UTF-8 in hash names"))?;
+    let mut names = Vec::new();
+    validate_names(text.lines().filter(|line| !line.is_empty()), |name| {
+        names.push(name.to_owned())
+    })?;
+    Ok(names)
+}
+
+fn validate_names<'a>(
+    names: impl Iterator<Item = &'a str>,
+    mut accept: impl FnMut(&str),
+) -> Result<()> {
+    let mut name_bytes = 0usize;
+    for (i, name) in names.enumerate() {
+        if i >= crate::bytecode::MAX_ITEMS {
+            return Err(crate::Error::new("too many hash names"));
+        }
+        name_bytes = name_bytes.saturating_add(name.len());
+        if name_bytes > crate::bytecode::MAX_BYTES {
+            return Err(crate::Error::new("hash names exceed size limit"));
+        }
+        if name.len() > 1023 || !writer::is_hash_identifier(name.as_bytes()) {
+            return Err(crate::Error::new(
+                "hash names must be ASCII identifiers of at most 1023 bytes",
+            ));
+        }
+        accept(name);
+    }
+    Ok(())
 }
 
 /// Recover exact source using additional T8 identifier preimages. Each name's
@@ -50,21 +89,7 @@ pub fn decompile_with_hash_names(
 }
 
 fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Result<String> {
-    if hash_names.len() > crate::bytecode::MAX_ITEMS {
-        return Err(crate::Error::new("too many hash names"));
-    }
-    let mut name_bytes = 0usize;
-    for name in hash_names {
-        name_bytes = name_bytes.saturating_add(name.len());
-        if name_bytes > crate::bytecode::MAX_BYTES {
-            return Err(crate::Error::new("hash names exceed size limit"));
-        }
-        if name.len() > 1023 || !writer::is_hash_identifier(name.as_bytes()) {
-            return Err(crate::Error::new(
-                "hash names must be ASCII identifiers of at most 1023 bytes",
-            ));
-        }
-    }
+    validate_names(hash_names.iter().map(String::as_str), |_| {})?;
     if !hash_names.is_empty() && chunk.target.generation() != crate::bytecode::Generation::T8 {
         return Err(crate::Error::new("hash names require a T8 target"));
     }
@@ -93,7 +118,7 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Re
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),
         chunk_path,
-        false,
+        true,
         chunk.target,
     )?;
     if crate::bytecode::write(&actual)? != expected {

@@ -332,15 +332,13 @@ fn run(cli: Cli) -> Result<()> {
             {
                 let hash = u64::from_str_radix(hash.strip_prefix("0x").unwrap_or(&hash), 16)?;
                 let plan = alias::Plan::calibrate(hash, sum_mod32, prefix, left_bits, right_bits)?;
-                let mut output = fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(output)?;
-                if let Some(name) = alias::search(&plan, start, limit, seconds, &device)? {
-                    writeln!(output, "{name}")?;
-                    println!("0x{hash:016x}\t{name}");
-                }
-                Ok(())
+                hvk_tool::output::publish(&output, false, |output| {
+                    if let Some(name) = alias::search(&plan, start, limit, seconds, &device)? {
+                        writeln!(output, "{name}")?;
+                        println!("0x{hash:016x}\t{name}");
+                    }
+                    Ok(())
+                })
             }
             #[cfg(not(feature = "gpu"))]
             {
@@ -405,58 +403,7 @@ fn run(cli: Cli) -> Result<()> {
             if targets.is_empty() {
                 return Err("no targets".into());
             }
-            let mut output = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(output)?;
-            let mut found = BTreeSet::new();
-            let mut emit = |name: String| -> Result<()> {
-                let h = hvk_tool::hash::xhash(name.as_bytes());
-                if !(if paths {
-                    asset_path(name.as_bytes())
-                } else {
-                    identifier(name.as_bytes())
-                }) || !targets.contains(&h)
-                {
-                    return Err("candidate failed independent CPU hash verification".into());
-                }
-                if found.insert(name.clone()) {
-                    writeln!(output, "{name}")?;
-                    output.flush()?;
-                    println!("0x{h:016x}\t{name}");
-                }
-                Ok(())
-            };
-            if let Some(path) = names {
-                let mut tested = 0u64;
-                for name in fs::read_to_string(path)?.lines() {
-                    let normalized;
-                    let name = if paths {
-                        normalized = name.replace('\\', "/");
-                        normalized.as_str()
-                    } else {
-                        name
-                    };
-                    if name.is_empty() {
-                        continue;
-                    }
-                    if !(if paths {
-                        asset_path(name.as_bytes())
-                    } else {
-                        identifier(name.as_bytes())
-                    }) {
-                        return Err(
-                            "names must contain one valid ASCII identifier or --paths asset path per nonempty line".into()
-                        );
-                    }
-                    tested += 1;
-                    if targets.contains(&hvk_tool::hash::xhash(name.as_bytes())) {
-                        emit(name.to_owned())?;
-                    }
-                }
-                eprintln!("Complete names tested: {tested}");
-            }
-            if let Some(path) = words {
+            let plan = if let Some(path) = words {
                 let words: BTreeSet<String> = fs::read_to_string(path)?
                     .lines()
                     .map(|s| s.to_ascii_lowercase())
@@ -480,35 +427,88 @@ fn run(cli: Cli) -> Result<()> {
                 if start > plan.total {
                     return Err("start exceeds combination space".into());
                 }
-                eprintln!(
-                    "Combination space: {}; testing [{start}, {end}); next index {end}",
-                    plan.total
-                );
-                let now = std::time::Instant::now();
-                match backend {
-                    Backend::Cpu => search::cpu(&plan, &targets, start..end, &mut emit)?,
-                    Backend::Gpu => {
-                        #[cfg(feature = "gpu")]
-                        gpu::search(&plan, &targets, start..end, &device, batch, &mut emit)?;
-                        #[cfg(not(feature = "gpu"))]
-                        {
-                            let _ = (device, batch);
-                            return Err("GPU support is disabled; build with --features gpu".into());
+                Some((plan, end))
+            } else {
+                None
+            };
+            hvk_tool::output::publish(&output, false, |output| {
+                let mut found = BTreeSet::new();
+                let mut emit = |name: String| -> Result<()> {
+                    let h = hvk_tool::hash::xhash(name.as_bytes());
+                    if !(if paths {
+                        asset_path(name.as_bytes())
+                    } else {
+                        identifier(name.as_bytes())
+                    }) || !targets.contains(&h)
+                    {
+                        return Err("candidate failed independent CPU hash verification".into());
+                    }
+                    if found.insert(name.clone()) {
+                        writeln!(output, "{name}")?;
+                        println!("0x{h:016x}\t{name}");
+                    }
+                    Ok(())
+                };
+                if let Some(path) = names {
+                    let mut tested = 0u64;
+                    for name in fs::read_to_string(path)?.lines() {
+                        let normalized;
+                        let name = if paths {
+                            normalized = name.replace('\\', "/");
+                            normalized.as_str()
+                        } else {
+                            name
+                        };
+                        if name.is_empty() {
+                            continue;
+                        }
+                        if !(if paths {
+                            asset_path(name.as_bytes())
+                        } else {
+                            identifier(name.as_bytes())
+                        }) {
+                            return Err("invalid identifier or asset path in names file".into());
+                        }
+                        tested += 1;
+                        if targets.contains(&hvk_tool::hash::xhash(name.as_bytes())) {
+                            emit(name.to_owned())?;
                         }
                     }
+                    eprintln!("Complete names tested: {tested}");
+                }
+                if let Some((plan, end)) = plan {
+                    eprintln!(
+                        "Combination space: {}; testing [{start}, {end}); next index {end}",
+                        plan.total
+                    );
+                    let now = std::time::Instant::now();
+                    match backend {
+                        Backend::Cpu => search::cpu(&plan, &targets, start..end, &mut emit)?,
+                        Backend::Gpu => {
+                            #[cfg(feature = "gpu")]
+                            gpu::search(&plan, &targets, start..end, &device, batch, &mut emit)?;
+                            #[cfg(not(feature = "gpu"))]
+                            {
+                                let _ = (device, batch);
+                                return Err(
+                                    "GPU support is disabled; build with --features gpu".into()
+                                );
+                            }
+                        }
+                    }
+                    eprintln!(
+                        "{} combinations in {:.3}s ({:.2} million/s)",
+                        end - start,
+                        now.elapsed().as_secs_f64(),
+                        (end - start) as f64 / now.elapsed().as_secs_f64() / 1e6
+                    );
                 }
                 eprintln!(
-                    "{} combinations in {:.3}s ({:.2} million/s)",
-                    end - start,
-                    now.elapsed().as_secs_f64(),
-                    (end - start) as f64 / now.elapsed().as_secs_f64() / 1e6
+                    "Verified candidate names: {}. Function-name hashes and full byte parity still require decompilation.",
+                    found.len()
                 );
-            }
-            eprintln!(
-                "Verified candidate names: {}. Function-name hashes and full byte parity still require decompilation.",
-                found.len()
-            );
-            Ok(())
+                Ok(())
+            })
         }
     }
 }
@@ -600,6 +600,24 @@ mod tests {
                 output: found.clone(),
             },
         };
+        let mut invalid = cli();
+        if let Command::Search { words, start, .. } = &mut invalid.command {
+            *words = Some(output.join("words.txt"));
+            *start = u64::MAX;
+        }
+        assert!(run(invalid).is_err());
+        assert!(!found.exists());
+        let names_path = output.join("names.txt");
+        let saved = fs::read(&names_path)?;
+        fs::write(&names_path, b"GetPlayerRole\ninvalid name\n")?;
+        assert!(run(cli()).is_err());
+        assert!(!found.exists());
+        assert!(
+            !fs::read_dir(&root)?
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+        );
+        fs::write(names_path, saved)?;
         run(cli())?;
         let names = fs::read_to_string(&found)?;
         assert_eq!(

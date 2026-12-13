@@ -7,7 +7,7 @@ pub fn cod_hash(bytes: &[u8]) -> u32 {
     cod_hash_for_target(bytes, Target::Pc)
 }
 
-/// Compute the target's function-name hash: T7 PC and standard PS4 sample every byte;
+/// Compute the target's function-name hash: T8 and standard T7 profiles sample every byte;
 /// T6 and T7 PS4 hash2 compatibility chunks sample every second byte.
 /// Signed contributions wrap.
 pub fn cod_hash_for_target(bytes: &[u8], target: Target) -> u32 {

@@ -39,7 +39,12 @@ impl<'a> Reader<'a> {
     }
     fn size(&mut self) -> Result<u64> {
         if self.target.size_width() == 8 {
-            Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+            let bytes = self.take(8)?.try_into().unwrap();
+            Ok(if self.target.is_big_endian() {
+                u64::from_be_bytes(bytes)
+            } else {
+                u64::from_le_bytes(bytes)
+            })
         } else {
             Ok(u64::from(self.u32()?))
         }
@@ -167,7 +172,9 @@ impl<'a> Reader<'a> {
 /// labels that profile PS4 for compatibility. Select PC64/PS5 with `read_for_target`.
 /// T7 PC and both PS4 hash profiles share the format 14 header; `read` labels it T7 PC.
 /// Select T7 PS4 explicitly with `read_for_target` to retain platform identity.
-/// The format-14 `TXHASH` type entry identifies the supported T8 PS4 profile.
+/// The format-14 `TXHASH` type entry defaults to T8 PS4, including PC chunks.
+/// The header cannot identify the T7 PS4 hash stride. Use [`Chunk::matching_targets`]
+/// to test the logical path or select [`Target::T7Ps4Hash2`] for known stride-two assets.
 ///
 /// # Errors
 /// Rejects unsupported headers/debug layouts, invalid metadata, truncated or
@@ -261,7 +268,11 @@ impl Writer<'_> {
     }
     fn size(&mut self, n: u64) -> Result<()> {
         if self.target.size_width() == 8 {
-            self.put(&n.to_le_bytes())
+            self.put(&if self.target.is_big_endian() {
+                n.to_be_bytes()
+            } else {
+                n.to_le_bytes()
+            })
         } else {
             self.u32(u32::try_from(n).map_err(|_| Error::new("size exceeds 32-bit target width"))?)
         }
@@ -500,18 +511,8 @@ mod tests {
 
     #[test]
     fn counting_layout_covers_all_payloads_and_absolute_alignment() {
-        for target in [
-            Target::Pc,
-            Target::Xbox360,
-            Target::Ps4,
-            Target::Ps3,
-            Target::WiiU,
-            Target::Pc64,
-            Target::Ps5,
-            Target::T7Pc,
-            Target::T7Ps4,
-            Target::T7Ps4Hash2,
-        ] {
+        use clap::ValueEnum;
+        for &target in Target::value_variants() {
             for residue in 0..4 {
                 let mut main = prototype();
                 main.hash = Some(0);
@@ -528,6 +529,13 @@ mod tests {
                     }],
                     main,
                 };
+                if target.generation() == crate::bytecode::Generation::T8 {
+                    chunk.types.push(TypeEntry {
+                        id: 13,
+                        name: b"TXHASH\0".to_vec(),
+                    });
+                    chunk.main.constants.push(Constant::XHash(u64::MAX));
+                }
                 assert!(write(&chunk).is_err());
                 let expected = write_with_auto_padding(&chunk, &(0..4).collect()).unwrap();
                 initialize_padding(&mut chunk).unwrap();

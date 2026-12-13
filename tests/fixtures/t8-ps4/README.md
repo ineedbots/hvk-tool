@@ -2,7 +2,7 @@
 
 `manifest.tsv` contains SHA-256, fastfile-relative file path and original logical
 source path for 4,436 compiled `.lua` occurrences (4,087 unique chunks) supplied
-under `E:/Shows/temp/temp/t8-ps4-lua`. Five fastfile directories contain chunks;
+under the directory given by `HVK_T8_PS4_ROOT`. Five fastfile directories contain chunks;
 the supplied `core_bootstrap` directory is empty. No proprietary bytes are stored.
 
 `source-recovery-failures.tsv` pins the 8 unique chunks that fail the self-contained

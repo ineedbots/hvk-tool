@@ -61,8 +61,8 @@ try {
         dll=$dll; dll_sha256_before=$before; dll_sha256_after=$after
         harness_sha256=(Get-FileHash -LiteralPath $harness).Hash
         native_sha256=(Get-FileHash -LiteralPath $native).Hash
-        harness_source_sha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'havok-dll-compiler.rs')).Hash
-        patch_source_sha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'havok-dll-patches.rs')).Hash
+        harness_source_sha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'oracle/mod.rs')).Hash
+        patch_source_sha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'oracle/patches.rs')).Hash
         profile='t6-experimental'; rustc=(& rustc --version); utc=[DateTime]::UtcNow.ToString('o')
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $report.FullName 'provenance.json')
     $rows | Group-Object kind,status | Select-Object Name,Count | Format-Table

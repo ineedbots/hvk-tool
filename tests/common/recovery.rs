@@ -15,7 +15,7 @@ pub fn exact_source_with_hash_names(
     names: &[String],
 ) -> hvk_tool::Result<String> {
     let source = decompiler::decompile_with_hash_names(chunk, logical, names)?;
-    let rebuilt = codegen::compile_for_target(source.as_bytes(), logical, false, chunk.target)?;
+    let rebuilt = codegen::compile_for_target(source.as_bytes(), logical, true, chunk.target)?;
     assert_eq!(
         bytecode::write(&rebuilt)?,
         bytecode::write(chunk)?,

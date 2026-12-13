@@ -22,6 +22,8 @@ impl Engine<'_, '_> {
                 Constant::Nil => Expr::Nil,
                 Constant::Boolean(v) => Expr::Bool(*v != 0),
                 Constant::Number(bits) => Expr::Number(*bits),
+                Constant::LightUserData(value) => Expr::LightUserData(*value),
+                Constant::Ui64(value) => Expr::Ui64(*value),
                 Constant::XHash(value) => Expr::XHash(*value),
                 Constant::String(Some(bytes)) => Expr::String(bytes[..bytes.len() - 1].to_vec()),
                 _ => {
@@ -40,7 +42,7 @@ impl Engine<'_, '_> {
         if !crate::decompiler::writer::is_identifier(&bytes) {
             return Err(Error::new("name is not a Lua identifier"));
         }
-        Ok(String::from_utf8(bytes).unwrap())
+        String::from_utf8(bytes).map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))
     }
 
     pub(super) fn is_named(&self, function: &Function) -> bool {
@@ -85,7 +87,8 @@ impl Engine<'_, '_> {
                 parts.push(format!(
                     "{}{}",
                     if hashed { "@" } else { "" },
-                    String::from_utf8(key.clone()).unwrap()
+                    String::from_utf8(key.clone())
+                        .map_err(|_| Error::new("invalid UTF-8 in recovered identifier"))?
                 ));
                 head = object;
             }
@@ -151,7 +154,7 @@ impl Engine<'_, '_> {
                 };
                 self.context
                     .constraints
-                    .entry(variable.unwrap())
+                    .entry(variable.ok_or_else(|| Error::new("missing function binding"))?)
                     .or_default()
                     .push(Constraint {
                         suffix: dotted,
@@ -535,7 +538,13 @@ impl Engine<'_, '_> {
             let p = &self.pending[&r];
             let constant = matches!(
                 p.expression,
-                Expr::Nil | Expr::Bool(_) | Expr::Number(_) | Expr::XHash(_) | Expr::String(_)
+                Expr::Nil
+                    | Expr::Bool(_)
+                    | Expr::Number(_)
+                    | Expr::LightUserData(_)
+                    | Expr::Ui64(_)
+                    | Expr::XHash(_)
+                    | Expr::String(_)
             ) && self.prototype.constants.len() <= 256;
             let fold_risk = match i.op {
                 Op::Add
@@ -595,21 +604,7 @@ impl Engine<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn parallel_assignment(&mut self, next: usize) -> Result<()> {
-        // The compiler saves overlapping LHS addresses and RHS locals in
-        // temporary registers, then stores targets right to left. Those
-        // snapshots are not source-level locals and must die with the stores.
-        let end = self.statements.len();
-        let mut start = end;
-        while start > 0
-            && matches!(&self.statements[start - 1], Statement::Assign { targets, values } if targets.len() == 1 && values.len() == 1)
-        {
-            self.charge(1)?;
-            start -= 1;
-        }
-        if end - start < 2 {
-            return Ok(());
-        }
+    fn assignment_aliases(&mut self, start: usize) -> Result<(usize, BTreeMap<VariableId, Expr>)> {
         let mut declarations = start;
         let mut aliases = BTreeMap::new();
         let target_floor = self.statements[start..]
@@ -638,6 +633,8 @@ impl Engine<'_, '_> {
                     | Expr::Nil
                     | Expr::Bool(_)
                     | Expr::Number(_)
+                    | Expr::LightUserData(_)
+                    | Expr::Ui64(_)
                     | Expr::XHash(_)
                     | Expr::String(_)
             ) {
@@ -654,6 +651,25 @@ impl Engine<'_, '_> {
             aliases.insert(id, value);
             declarations -= 1;
         }
+        Ok((declarations, aliases))
+    }
+
+    pub(super) fn parallel_assignment(&mut self, next: usize) -> Result<()> {
+        // The compiler saves overlapping LHS addresses and RHS locals in
+        // temporary registers, then stores targets right to left. Those
+        // snapshots are not source-level locals and must die with the stores.
+        let end = self.statements.len();
+        let mut start = end;
+        while start > 0
+            && matches!(&self.statements[start - 1], Statement::Assign { targets, values } if targets.len() == 1 && values.len() == 1)
+        {
+            self.charge(1)?;
+            start -= 1;
+        }
+        if end - start < 2 {
+            return Ok(());
+        }
+        let (declarations, aliases) = self.assignment_aliases(start)?;
         if aliases.is_empty() {
             return Ok(());
         }
@@ -683,7 +699,7 @@ impl Engine<'_, '_> {
             }
         }
         let Statement::Assign { values, .. } = &self.statements[end - 1] else {
-            unreachable!()
+            return Err(Error::new("expected assignment during snapshot recovery"));
         };
         if !matches!(values[0], Expr::Local(id) if aliases.contains_key(&id)) {
             return Ok(());
@@ -698,7 +714,7 @@ impl Engine<'_, '_> {
                 values: vs,
             } = statement
             else {
-                unreachable!()
+                return Err(Error::new("expected assignment during snapshot recovery"));
             };
             let Some(value) = snapshot_expression(&vs[0], &aliases, &assigned, &mut used_aliases)
             else {
@@ -996,6 +1012,8 @@ pub(super) fn snapshot_expression(
         Expr::Nil
         | Expr::Bool(_)
         | Expr::Number(_)
+        | Expr::LightUserData(_)
+        | Expr::Ui64(_)
         | Expr::XHash(_)
         | Expr::String(_)
         | Expr::Upvalue(_)

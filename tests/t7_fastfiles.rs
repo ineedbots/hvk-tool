@@ -46,6 +46,10 @@ fn expanded_manifest_preserves_duplicates_and_previous_inputs() {
 }
 
 #[test]
+#[cfg_attr(
+    not(hvk_corpus = "T7_PC_FASTFILES"),
+    ignore = "requires HVK_T7_PC_FASTFILES_ROOT"
+)]
 fn expanded_shipping_roundtrips() {
     let inputs = entries()
         .into_iter()

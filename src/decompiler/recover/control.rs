@@ -152,9 +152,8 @@ impl Engine<'_, '_> {
         }
         if let Some(first) = self.first_write(cursor)?
             && usize::from(first) > self.locals.len()
-            && self.pending.range(..first).next_back().is_some()
+            && let Some((&top, _)) = self.pending.range(..first).next_back()
         {
-            let top = *self.pending.range(..first).next_back().unwrap().0;
             self.promote(top)?;
             return Ok(None);
         }
@@ -189,7 +188,7 @@ impl Engine<'_, '_> {
                     let object = self.take(store.a)?.expression;
                     Expr::Index(Box::new(object), Box::new(key))
                 }
-                _ => unreachable!(),
+                _ => return Err(Error::new("unexpected assignment opcode")),
             });
         }
         self.statement(Statement::Assign { targets, values })?;
@@ -235,6 +234,59 @@ impl Engine<'_, '_> {
         }
         usize::try_from(pc as i64 + 1 + i64::from(i.sbx))
             .map_err(|_| Error::new("negative jump target"))
+    }
+
+    fn preserve_join_local(
+        &mut self,
+        pc: usize,
+        width: usize,
+        false_start: usize,
+        end: usize,
+    ) -> Result<()> {
+        // A local tested once can be overwritten in both arms and then read
+        // after their join. Its incoming definition has just one use, so the
+        // ordinary pending-use heuristic cannot distinguish it from a test
+        // temporary. Preserve the identity before consuming the condition.
+        if false_start >= 2
+            && self.analysis.code[false_start - 1].op == Op::Jump
+            && !self.analysis.code[false_start - 2].is_test()
+        {
+            let join = self.jump_target(false_start - 1)?;
+            if join > false_start
+                && join <= end
+                && let Some(register) = self.first_write(pc + width)?
+                && self.first_write(false_start)? == Some(register)
+                && self.analysis.reads[pc].contains(&register)
+                && self.pending.contains_key(&register)
+            {
+                let mut cursor = join;
+                while cursor < end {
+                    self.charge(1)?;
+                    let i = self.analysis.code[cursor];
+                    if self.analysis.reads[cursor].contains(&register) {
+                        self.promote(register)?;
+                        break;
+                    }
+                    if self.analysis.writes[cursor].contains(&register)
+                        || i.is_test()
+                        || matches!(
+                            i.op,
+                            Op::Jump
+                                | Op::Return
+                                | Op::TailCall
+                                | Op::Close
+                                | Op::ForPrep
+                                | Op::ForLoop
+                                | Op::TForLoop
+                        )
+                    {
+                        break;
+                    }
+                    cursor = self.analysis.next(cursor);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn conditional(&mut self, pc: usize, end: usize, depth: usize) -> Result<usize> {
@@ -322,49 +374,7 @@ impl Engine<'_, '_> {
             }
             return Err(Error::new("non-forward conditional is not implemented"));
         }
-        // A local tested once can be overwritten in both arms and then read
-        // after their join. Its incoming definition has just one use, so the
-        // ordinary pending-use heuristic cannot distinguish it from a test
-        // temporary. Preserve the identity before consuming the condition.
-        if false_start >= 2
-            && self.analysis.code[false_start - 1].op == Op::Jump
-            && !self.analysis.code[false_start - 2].is_test()
-        {
-            let join = self.jump_target(false_start - 1)?;
-            if join > false_start
-                && join <= end
-                && let Some(register) = self.first_write(pc + width)?
-                && self.first_write(false_start)? == Some(register)
-                && self.analysis.reads[pc].contains(&register)
-                && self.pending.contains_key(&register)
-            {
-                let mut cursor = join;
-                while cursor < end {
-                    self.charge(1)?;
-                    let i = self.analysis.code[cursor];
-                    if self.analysis.reads[cursor].contains(&register) {
-                        self.promote(register)?;
-                        break;
-                    }
-                    if self.analysis.writes[cursor].contains(&register)
-                        || i.is_test()
-                        || matches!(
-                            i.op,
-                            Op::Jump
-                                | Op::Return
-                                | Op::TailCall
-                                | Op::Close
-                                | Op::ForPrep
-                                | Op::ForLoop
-                                | Op::TForLoop
-                        )
-                    {
-                        break;
-                    }
-                    cursor = self.analysis.next(cursor);
-                }
-            }
-        }
+        self.preserve_join_local(pc, width, false_start, end)?;
         self.prepare(pc, None)?;
         let reads = &self.analysis.reads[pc];
         let unrelated: Vec<_> = self

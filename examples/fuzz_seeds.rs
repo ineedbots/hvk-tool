@@ -46,6 +46,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             bytecode::Target::Xbox360,
             bytecode::Target::Ps4,
             bytecode::Target::T7Pc,
+            bytecode::Target::T8Pc,
+            bytecode::Target::T8Ps4,
         ] {
             let chunk = codegen::compile_for_target(source.as_bytes(), "test.lua", false, target)?;
             let name = format!("{i}-{}", target.name());
@@ -59,6 +61,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 assembly::disassemble_editable(&chunk)?,
             )?;
         }
+    }
+    for (i, source) in [
+        r#"return @Engine, @"ui.example", 0xffffffffffffffffxh"#,
+        "require 'ui.example'",
+        "return 0xffffffffhi, 0x123456789abcdef0hl",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("t8-source-{i}");
+        fs::write(root.join("source").join(&name), source)?;
+        let chunk = codegen::compile_for_target(
+            source.as_bytes(),
+            "test.lua",
+            true,
+            bytecode::Target::T8Pc,
+        )?;
+        fs::write(root.join("bytecode").join(&name), bytecode::write(&chunk)?)?;
+        fs::write(
+            root.join("assembly").join(&name),
+            assembly::disassemble_editable(&chunk)?,
+        )?;
     }
     let captures: Vec<_> = (0..88).map(|i| format!("v{i}")).collect();
     let captures = format!(

@@ -36,7 +36,9 @@ cargo +nightly-2026-12-07 fuzz run source -- -max_total_time=120 -timeout=10 -rs
 Seeds are generated solely from inline, public Lua examples. They cover the
 three wire profiles (LE32, BE32, LE64), raw/editable assembly, control flow,
 tables, methods and closures, plus T7 bitwise syntax, folding and format-14
-chunks. The source harness compiles each input for both T6 PC and T7 PC.
+chunks. The source harness compiles for T6 PC, T7 PC and T8 PC/PS4 with
+integer extensions both enabled and disabled. Seeds include `hi`, `hl`,
+`@identifier`, `@"quoted"`, `0x...xh` and quoted `require` paths.
 Private game assets are never used by this
 workflow. Corpus, build, coverage and crash directories are ignored by Git.
 
@@ -70,5 +72,3 @@ compiler fixtures and explicit diagnostics for deeper unsupported recovery.
 Release checks do not reproduce debug frame sizes; the Windows/Linux
 `generated-fixtures` CI jobs run debug tests to cover the original overflow.
 Static and release CI jobs also expose optional-fixture `SKIP:` messages.
-The optional batch worker-stack API remains a future performance consideration;
-this review follow-up does not change the public processing-stack interface.

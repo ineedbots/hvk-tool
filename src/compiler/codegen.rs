@@ -1,4 +1,4 @@
-//! Native T6/T7 compilation entry point and serialized layout.
+//! Native T6/T7/T8 compilation entry point and serialized layout.
 //! Unsupported syntax fails before any bytecode is returned.
 use super::{
     parser::{self},
@@ -187,15 +187,14 @@ fn canonical_types() -> Vec<TypeEntry> {
     .collect()
 }
 
-/// Compile for a T6 platform with float32 numbers. The selected profile controls
+/// Compile for a supported platform with float32 numbers. The selected profile controls
 /// scalar byte order, size_t fields and the accepted lightuserdata width.
 ///
 /// `chunk_path` must be a nonempty ASCII logical path without `@`; it controls
 /// function hashes. `integer_literals` explicitly enables `hi`/`hl` suffixes.
 /// The result has canonical types and padding but is not written to disk.
-/// T7 PC enables bitwise syntax, stride-one function hashing and format-14
-/// opcodes; its compiler parity is currently verified on a subset of shipping
-/// inputs, not an exhaustive canonical compiler input suite.
+/// T7 and T8 enable bitwise syntax and format-14 opcodes. T8 adds XHash.
+/// Shipping round trips do not establish independent compiler parity.
 ///
 /// # Errors
 /// Returns an error for invalid identities, unsupported/invalid Lua, illegal
@@ -242,7 +241,7 @@ fn compile_inner(
 }
 
 // The shared allocator and specialization pass use T6 opcode identities. Keep
-// that internal representation separate from the serialized T7 instruction set.
+// that internal representation separate from the serialized T7/T8 instruction set.
 fn lower_t7(p: &mut crate::bytecode::Prototype) -> Result<()> {
     for word in &mut p.code {
         let op = Instruction(*word).opcode();

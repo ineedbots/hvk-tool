@@ -424,6 +424,9 @@ impl Writer<'_> {
             Nil => Ok("nil".into()),
             Bool(b) => Ok(b.to_string()),
             Number(bits) => number(*bits),
+            LightUserData(value) => Ok(format!("0x{value:x}hi")),
+            Ui64(value) if value & 15 == 0 => Ok(format!("0x{value:x}hl")),
+            Ui64(_) => Err(Error::new("unaligned UI64 has no exact hl literal")),
             XHash(value) => Ok(format!("0x{value:016x}xh")),
             HashName(name) if is_hash_identifier(name) => {
                 Ok(format!("@{}", std::str::from_utf8(name).unwrap()))

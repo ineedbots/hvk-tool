@@ -4,7 +4,7 @@
 > by Git and are not included in release archives; regenerate them using the
 > documented tools and your own reference inputs.
 
-`tools/havok-dll-compiler.rs` implements a Windows x64 development executable
+`tools/oracle/mod.rs` implements a Windows x64 development executable
 that loads a user-supplied HavokScript DLL. It compiles source without executing
 the resulting Lua function. It is separate from the portable hvk-tool runtime.
 No proprietary DLL, PDB, or disassembled code is distributed with the project.
@@ -115,7 +115,7 @@ branch. The DLL unloads when the harness exits.
 | `0x5a850` | Round numeric literals before compilation and constant interning. |
 | `0x7561b` | Select existing uncached global loads, omitting CIV6 cache DATA/constants. |
 
-The implementation is in `tools/havok-dll-patches.rs`. These routines preserve
+The implementation is in `tools/oracle/patches.rs`. These routines preserve
 the pinned DLL's x64 object layouts; they do not turn its in-memory VM into a
 32-bit or float32 VM. The emitted functions are never executed in this VM.
 All other parsing, register allocation, control-flow construction, closure

@@ -1,11 +1,12 @@
-# T8 PS4 implementation status
+# T8 PS4
 
-T8 PS4 is an **in-progress target**, selected with `--target t8-ps4`. Native
+Select T8 PS4 with `--target t8-ps4`. Native
 compilation, disassembly, assembly and byte-verified decompilation are available.
 With the locally generated external preimage/alias dictionary, all **4,087
 unique supplied chunks** pass exact decompile-to-compile verification. The
 self-contained baseline without that dictionary is 4,079/4,087. The dictionary
-is supplied explicitly; no game-specific lookup table is embedded in the tool.
+is supplied explicitly. [T8 PC](t8-pc.md) passes 4,793 of 4,793 occurrences
+with this dictionary and 4,785 without it.
 
 ## Verified format
 
@@ -88,16 +89,8 @@ resolve local table names before hashed field casing, and keep materialized
 comparisons inside other condition operands. These also resolve the previously
 exposed TESTSET and condition-graph failures; no approximate fallback is used.
 
-Validation of the shared recovery changes passes the Windows workspace tests,
-Clippy, formatting and documentation checks; all 6,892 original T6 corpus files
-across seven profiles pass exact codec, assembly and source checks. The 309
-canonical-compiler stress inputs also pass. Linux x64 musl passes the shared
-source regressions, the stress suite, and all 4,087 T8 binary/assembly checks
-with 4,436 SHA-256 occurrence checks. Full T7 private corpus inputs are currently
-unavailable locally; public T7 recovery regressions pass.
-
 ```powershell
-$env:HVK_T8_PS4_ROOT = 'E:/Shows/temp/temp/t8-ps4-lua'
+$env:HVK_T8_PS4_ROOT = 'C:/path/to/t8-ps4-lua'
 $env:HVK_REQUIRE_T8_PS4 = '1'
 # Complete binary/assembly corpus gate:
 cargo test --release --locked --test t8_ps4 shipping_binary_roundtrips -- --show-output
@@ -106,7 +99,7 @@ $env:HVK_T8_HASH_NAMES = 'artifacts/t8/recovered-exact/hash-names.txt'
 cargo test --release --locked --test t8_ps4 shipping_roundtrips -- --show-output
 ```
 
-Without the private root, both corpus tests explicitly report SKIP. Setting the
+Without the private root, Cargo marks both corpus tests ignored. Setting the
 require flag without the root is an error. Public tests cover independent
 tag-13 fixture bytes, truncation, cross-generation rejection, literal validation,
 constant/table/closure source recovery, all four CLI operations, manifest
@@ -131,9 +124,15 @@ and logical filename. Missing identifier preimages still cause an error.
 Direct quoted calls such as `require 'ui.example'` receive the native path
 rewrite: dots become slashes, then the string becomes `x64:<hex hash>`.
 Parenthesized arguments and long strings retain their ordinary string values.
-Public regression tests cover these rules. The raw `xh` spelling remains a
-tool extension for hashes whose original text is unavailable. These are static
-compiler findings, not independent execution of a canonical compiler.
+The tool uses token adjacency, so `t.require 'ui.example'` and a shadowing
+local `require` also trigger the rewrite. Tests pin this behavior. In each
+shipping corpus, the only three literal `require` field reads were comparisons
+and string concatenation in `lua/lobby/process/lobbyprocess.lua`. None was a
+direct quoted call. Stripped locals do not preserve the original variable
+name. Both cases still need an independent compiler check.
+
+The raw `xh` spelling is a tool extension for hashes whose original text
+is unavailable.
 
 An optional [CPU/OpenCL hash-name research tool](t8-hash-search.md) inventories
 all hash constants and searches candidate identifiers. Verified candidates can

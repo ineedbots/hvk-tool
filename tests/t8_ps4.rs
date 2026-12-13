@@ -300,6 +300,19 @@ fn shipping_require_sugar_hashes_only_immediately_quoted_paths() {
             .constants
             .contains(&Constant::String(Some(b"ui.foo\0".to_vec())))
     );
+    // The observed rewrite is lexical. Document our behavior for shadowing
+    // and fields until a canonical compiler can independently check these cases.
+    for source in ["t.require 'ui.foo'", "local require = f; require 'ui.foo'"] {
+        let chunk =
+            codegen::compile_for_target(source.as_bytes(), "test.lua", false, Target::T8Ps4)
+                .unwrap();
+        assert!(
+            chunk
+                .main
+                .constants
+                .contains(&Constant::String(Some(b"x64:38f28dd2fb024054\0".to_vec())))
+        );
+    }
     let source = format!("require '{}'", "a".repeat(256));
     assert!(
         codegen::compile_for_target(source.as_bytes(), "test.lua", false, Target::T8Ps4).is_err()
@@ -443,16 +456,10 @@ fn negated_boolean_group_keeps_its_materialization_boundary() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "T8_PS4"), ignore = "requires HVK_T8_PS4_ROOT")]
 fn shipping_binary_roundtrips() {
     use sha2::{Digest, Sha256};
-    let Some(root) = std::env::var_os("HVK_T8_PS4_ROOT") else {
-        assert!(
-            std::env::var_os("HVK_REQUIRE_T8_PS4").is_none(),
-            "HVK_REQUIRE_T8_PS4 requires HVK_T8_PS4_ROOT"
-        );
-        eprintln!("SKIP: HVK_T8_PS4_ROOT is unset; private binary corpus checks were not run");
-        return;
-    };
+    let root = std::env::var_os("HVK_T8_PS4_ROOT").expect("requires HVK_T8_PS4_ROOT");
     let root = std::path::PathBuf::from(root);
     let mut seen = std::collections::BTreeSet::new();
     let mut occurrences = 0;
@@ -505,6 +512,7 @@ fn shipping_binary_roundtrips() {
 
 /// Strict completion gate; optional HVK_T8_HASH_NAMES supplies external preimages.
 #[test]
+#[cfg_attr(not(hvk_corpus = "T8_PS4"), ignore = "requires HVK_T8_PS4_ROOT")]
 fn shipping_roundtrips() {
     let inputs = include_str!("fixtures/t8-ps4/manifest.tsv")
         .lines()
@@ -565,4 +573,46 @@ fn manifest_preserves_source_identities() {
         assert!(failures.insert(f[0]));
     }
     assert_eq!(failures.len(), 8);
+}
+
+#[test]
+fn bounded_dictionary_parser() {
+    use hvk_tool::decompiler::parse_hash_names;
+    assert_eq!(
+        parse_hash_names(b"\nEngine\r\nDvar\n").unwrap(),
+        ["Engine", "Dvar"]
+    );
+    for invalid in [&b"a b"[..], b"\xff", &vec![b'a'; 1024]] {
+        assert!(parse_hash_names(invalid).is_err());
+    }
+    assert_eq!(
+        parse_hash_names(&b"a\n".repeat(hvk_tool::bytecode::MAX_ITEMS + 1))
+            .unwrap_err()
+            .message,
+        "too many hash names"
+    );
+}
+
+#[test]
+fn decimal_xhash_assembly() {
+    let chunk = codegen::compile_for_target(
+        b"return 0xffffffffffffffffxh",
+        "test.lua",
+        false,
+        Target::T8Ps4,
+    )
+    .unwrap();
+    let text = hvk_tool::assembly::disassemble(&chunk).unwrap();
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("xhash "))
+        .unwrap();
+    let decimal = text.replace(line, "xhash 18446744073709551615");
+    assert_eq!(
+        hvk_tool::assembly::assemble_checked(&decimal).unwrap(),
+        chunk
+    );
+    assert!(
+        hvk_tool::assembly::assemble(&text.replace(line, "xhash 18446744073709551616")).is_err()
+    );
 }

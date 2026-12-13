@@ -1,4 +1,4 @@
-# Native T6 compilation
+# Native compilation
 
 ~~~text
 hvk-tool compile scoreboard.lua --chunk-path ui_mp/t6/hud/scoreboard.lua -o scoreboard.luac
@@ -37,14 +37,11 @@ to binary64 explicitly before narrowing, including large significands.
 | optimize.rs | Specialize table/call opcodes and R1 variants | lcode.c |
 | codegen.rs | Compile options and canonical type table | ldump.c |
 | ../bytecode/codec.rs | Shared serialization and counting layout traversal | ldump.c |
-| hash.rs | Signed-byte stride-two hash with wrapping arithmetic | lstring.c, lfunc.c |
+| hash.rs | Signed-byte function hashing at stride two (T6, `t7-ps4-hash2`) or one (other T7/T8), plus T8 XHash | lstring.c, lfunc.c |
 
 Compilation calls `scope::validate`, which checks the same lexical limits and
 errors as `scope::analyze` without recording identifier copies, bindings,
 name uses or captures. Full analysis remains available to library callers.
-The engine owns register allocation; the unused public `codegen::Registers`
-helper has been removed. Library clients using that standalone helper must
-provide their own allocator; compilation entry points are unchanged.
 
 Compiler padding is initialized by the codec's counting writer. It follows the
 same scalar, constant, type-table and nested-prototype paths as serialization,
@@ -79,10 +76,10 @@ Set HVK_HKSC to the pinned reference executable to run C comparisons. Generated
 golden sources/binaries are ignored artifacts, not runtime dependencies.
 Set HVK_GOLDEN_DIR to their directory to verify the same output on another host.
 
-The configured stripped T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 profiles are implemented.
-Other consoles and games, structure extensions, T7 operators, debug/profiling
-bytecode and non-ASCII logical identities are outside the current profile. See status.md
-for explicit resource limits and measured corpus coverage.
+T7/T8 bitwise operators require a `t7-*` or `t8-*` target. T8 hash literals
+require `t8-*`. See [T8 syntax](t8-ps4.md) for `@` literals and `require`.
+Structures, debug/profiling bytecode and non-ASCII logical identities are unsupported.
+See [status](status.md) for resource limits and measured coverage.
 
 ## Syntax and CLI limits
 

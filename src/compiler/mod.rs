@@ -1,4 +1,4 @@
-//! Native compiler for stripped T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 HavokScript.
+//! Native compiler for stripped T6, T7 and T8 HavokScript.
 //! Use [`crate::compiler::codegen::compile_for_target`] to select a serialization profile.
 pub mod codegen;
 mod engine;

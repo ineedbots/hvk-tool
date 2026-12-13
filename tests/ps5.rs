@@ -40,6 +40,7 @@ fn target_compilation_and_exact_recovery() {
 }
 
 #[test]
+#[cfg_attr(not(hvk_corpus = "PS5"), ignore = "requires HVK_PS5_ROOT")]
 fn supplied_ps5_corpus_is_lossless_and_recovers_exactly() {
     common::corpus(
         Target::Ps5,

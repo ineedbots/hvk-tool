@@ -1,6 +1,5 @@
 //! Cargo entry point for the Windows x64 development oracle.
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "havok-dll-compiler.rs"]
 mod oracle;
 
 fn main() {

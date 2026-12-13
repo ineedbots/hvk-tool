@@ -20,7 +20,7 @@ import time
 REPO = Path(__file__).resolve().parent.parent
 COLLECTOR_SOURCE = Path(__file__).read_bytes()
 PINNED_DLL = "08b4e0647d759b683f268aada071aef2ffd1cd889c5c8b04868036ba6ce3ab05"
-# Whole-routine detours in havok-dll-patches.rs. The global-cache branch remains
+# Whole-routine detours in oracle/patches.rs. The global-cache branch remains
 # original DLL code with one changed branch, and is labelled separately below.
 REPLACED = {0x2FB50, 0x30D10, 0x30780, 0x2F6E0, 0x30AB0, 0x5DDD0, 0x2C0A0, 0x5A850}
 BRANCH_PATCH = 0x7561B
@@ -316,7 +316,7 @@ def main():
                       command=sys.argv, dll_sha256_before=before,
                       hashes={key: digest(getattr(args, key)) for key in ("drrun", "map", "harness", "native")},
                       source_hashes={name: digest(REPO / "tools" / name) for name in
-                                     ("havok-coverage.py", "havok-dll-compiler.rs", "havok-dll-patches.rs")},
+                                     ("havok-coverage.py", "oracle/mod.rs", "oracle/patches.rs")},
                       scope="symbol-based compiler candidate functions; all process phases included; no edge coverage",
                       replaced_rvas=[hex(rva) for rva in sorted(REPLACED)])
     provenance["source_hashes"]["havok-coverage.py"] = hashlib.sha256(COLLECTOR_SOURCE).hexdigest()

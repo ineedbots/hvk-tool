@@ -8,7 +8,6 @@ use std::{
     path::PathBuf,
 };
 
-#[path = "havok-dll-patches.rs"]
 mod patches;
 
 type State = c_void;

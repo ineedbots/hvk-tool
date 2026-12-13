@@ -32,7 +32,11 @@ All original SHA-256 identities and main-function hashes were checked. No
 occurrences were skipped or excluded, including duplicate byte sequences.
 The dictionary SHA-256 is
 `5717a73c3d9a832a4dea3dc346c42601d490a7a2c8ebce715a8caf091b15b806`.
-A separate dictionary-free full PC run has not been performed.
+Without the dictionary, **4,785/4,793 occurrences** pass. The eight failures
+have the same paths and diagnostics as the [PS4 cases](t8-ps4.md). They need
+identifier candidates to reproduce named function hashes. To reproduce this
+baseline, unset `HVK_T8_HASH_NAMES` and run the same strict test below. It
+reports all eight failures and exits unsuccessfully.
 
 ## Reproducing corpus checks
 
@@ -41,8 +45,11 @@ occurrences and 4,447 unique byte sequences across six fastfiles. It records
 logical paths independently of the fastfile directory. No proprietary bytes or
 generated identifier dictionaries are committed.
 
+Set `HVK_T8_PC_ROOT` to the directory containing the fastfile folders and
+`HVK_T8_HASH_NAMES` to a text file of candidate identifiers, one per line.
+
 ```powershell
-$env:HVK_T8_PC_ROOT = 'E:/Shows/temp/temp/cod_compiled_luas/t8/pc'
+$env:HVK_T8_PC_ROOT = 'C:/path/to/t8-pc-lua'
 $env:HVK_REQUIRE_T8_PC = '1'
 $env:HVK_T8_HASH_NAMES = 'artifacts/t8/recovered-exact/hash-names.txt'
 cargo test --release --locked --test t8_pc shipping_roundtrips -- --show-output
@@ -50,8 +57,8 @@ cargo test --release --locked --test t8_pc shipping_roundtrips -- --show-output
 
 This gate verifies every occurrence, including duplicates: SHA-256, main
 function identity, exact codec, raw and checked editable assembly, analysis,
-decompilation and explicit PC recompilation. Missing private inputs report SKIP;
-setting the require flag without the root fails.
+decompilation and explicit PC recompilation. Cargo ignores this test when the root is
+unset and optional. Setting the require flag without the root fails.
 
 The optional dictionary is external and may include hash-equivalent identifier
 aliases rather than original spellings. It cannot override stored hashes or the
