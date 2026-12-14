@@ -3,6 +3,8 @@
 pub mod analysis;
 pub mod ast;
 pub mod instruction;
+mod mappings;
+pub use mappings::XHashNames;
 mod names;
 mod recover;
 pub mod writer;
@@ -85,10 +87,29 @@ pub fn decompile_with_hash_names(
     chunk_path: &str,
     hash_names: &[String],
 ) -> Result<String> {
-    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names))
+    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names, XHashNames::common()))
 }
 
-fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Result<String> {
+/// Recover byte-verified source using a prevalidated display map. The separate
+/// identifier dictionary is used only to reconstruct function identities.
+pub fn decompile_with_mappings(
+    chunk: &Chunk,
+    chunk_path: &str,
+    hash_names: &[String],
+    mappings: &XHashNames,
+) -> Result<String> {
+    if chunk.target.generation() != crate::bytecode::Generation::T8 {
+        return Err(crate::Error::new("hash maps require a T8 target"));
+    }
+    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names, mappings))
+}
+
+fn decompile_inner(
+    chunk: &Chunk,
+    chunk_path: &str,
+    hash_names: &[String],
+    mappings: &XHashNames,
+) -> Result<String> {
     validate_names(hash_names.iter().map(String::as_str), |_| {})?;
     if !hash_names.is_empty() && chunk.target.generation() != crate::bytecode::Generation::T8 {
         return Err(crate::Error::new("hash names require a T8 target"));
@@ -114,7 +135,7 @@ fn decompile_inner(chunk: &Chunk, chunk_path: &str, hash_names: &[String]) -> Re
             hash_names,
         )?
     };
-    let source = writer::write(&program)?;
+    let source = writer::write_mapped(&program, mappings)?;
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),
         chunk_path,

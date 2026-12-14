@@ -68,6 +68,12 @@ enum Command {
         /// Additional T8 hash preimages, one ASCII identifier per line.
         #[arg(long)]
         hash_names: Option<PathBuf>,
+        /// T8 display mappings, one hexadecimal hash and name separated by a comma per line.
+        #[arg(long)]
+        hash_map: Option<PathBuf>,
+        /// Keep T8 display hashes numeric, including built-in names.
+        #[arg(long, conflicts_with = "hash_map")]
+        no_hash_map: bool,
     },
 }
 
@@ -87,13 +93,16 @@ fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error
 
 fn check_output(
     files: &Files,
-    dictionary: Option<&Path>,
+    dictionaries: &[Option<&Path>],
 ) -> Result<(), Box<dyn std::error::Error>> {
     let input = fs::canonicalize(&files.input)?;
     if let Ok(output) = fs::canonicalize(&files.output) {
-        if input == output
-            || dictionary.map(fs::canonicalize).transpose()?.as_ref() == Some(&output)
-        {
+        for dictionary in dictionaries.iter().flatten() {
+            if fs::canonicalize(dictionary)? == output {
+                return Err("input and output must be different files".into());
+            }
+        }
+        if input == output {
             return Err("input and output must be different files".into());
         }
         if !files.force {
@@ -108,10 +117,10 @@ fn check_output(
 
 fn write_output(
     files: &Files,
-    dictionary: Option<&Path>,
+    dictionaries: &[Option<&Path>],
     bytes: &[u8],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    check_output(files, dictionary)?;
+    check_output(files, dictionaries)?;
     hvk_tool::output::publish(
         &files.output,
         files.force,
@@ -127,11 +136,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         | Command::Compile { files, .. }
         | Command::Decompile { files, .. } => files,
     };
-    let dictionary = match &cli.command {
-        Command::Decompile { hash_names, .. } => hash_names.as_deref(),
-        _ => None,
+    let dictionaries: &[Option<&Path>] = match &cli.command {
+        Command::Decompile {
+            hash_names,
+            hash_map,
+            ..
+        } => &[hash_names.as_deref(), hash_map.as_deref()],
+        _ => &[],
     };
-    check_output(files, dictionary)?;
+    check_output(files, dictionaries)?;
     match cli.command {
         Command::Disassemble { files, editable } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
@@ -141,7 +154,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 assembly::disassemble(&chunk)?
             };
-            write_output(&files, None, text.as_bytes())?;
+            write_output(&files, &[], text.as_bytes())?;
         }
         Command::Assemble { files, check } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
@@ -154,7 +167,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             if chunk.target != target {
                 return Err("assembly target differs from --target".into());
             }
-            write_output(&files, None, &bytecode::write(&chunk)?)?;
+            write_output(&files, &[], &bytecode::write(&chunk)?)?;
         }
         Command::Compile {
             files,
@@ -168,12 +181,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 integer_literals,
                 target,
             )?;
-            write_output(&files, None, &bytecode::write(&chunk)?)?;
+            write_output(&files, &[], &bytecode::write(&chunk)?)?;
         }
         Command::Decompile {
             files,
             chunk_path,
             hash_names,
+            hash_map,
+            no_hash_map,
         } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read_for_target(&input, target)?;
@@ -182,9 +197,31 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 Vec::new()
             };
-            let source =
-                hvk_tool::decompiler::decompile_with_hash_names(&chunk, &chunk_path, &names)?;
-            write_output(&files, hash_names.as_deref(), source.as_bytes())?;
+            let mappings = if no_hash_map {
+                Some(hvk_tool::decompiler::XHashNames::default())
+            } else if let Some(path) = &hash_map {
+                Some(hvk_tool::decompiler::XHashNames::parse(&read_limited(
+                    path,
+                    bytecode::MAX_BYTES,
+                )?)?)
+            } else {
+                None
+            };
+            let source = if let Some(mappings) = mappings {
+                hvk_tool::decompiler::decompile_with_mappings(
+                    &chunk,
+                    &chunk_path,
+                    &names,
+                    &mappings,
+                )?
+            } else {
+                hvk_tool::decompiler::decompile_with_hash_names(&chunk, &chunk_path, &names)?
+            };
+            write_output(
+                &files,
+                &[hash_names.as_deref(), hash_map.as_deref()],
+                source.as_bytes(),
+            )?;
         }
     }
     Ok(())
