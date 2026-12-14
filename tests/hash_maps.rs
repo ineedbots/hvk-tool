@@ -112,3 +112,17 @@ fn repository_dictionary_is_verified_unique_and_sorted() {
     assert!(text.contains(r#"@"""#));
     assert!(recover(&text, &XHashNames::default()).contains("0x0068ca5fcb835fb9xh"));
 }
+
+#[test]
+fn distinct_names_with_the_same_hash_fall_back_to_raw() {
+    let asset = "uie_zm_hud_allybgmainmask";
+    let alias = "ui_hud_wz_hud_uie_umenu_futwo_pos_defaultscenecheck";
+    let raw = "0x1a0dc137e93fba11xh";
+    assert_eq!(xhash(asset.as_bytes()), xhash(alias.as_bytes()));
+    let source = format!("return {raw}");
+    for (first, second) in [(asset, alias), (alias, asset)] {
+        let csv = row(first) + &row(second);
+        let map = XHashNames::parse(csv.as_bytes()).unwrap();
+        assert!(recover(&source, &map).contains(raw));
+    }
+}

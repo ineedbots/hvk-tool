@@ -56,7 +56,7 @@ Function identity recovery remains independent. Chunks that need
 
 ### Repository dictionary
 
-The [T8 hash map](../data/t8-hash-map.csv) adds 12,011 verified spellings
+The [T8 hash map](../data/t8-hash-map.csv) adds 13,246 hash-verified names
 for PC and PS4, including Engine members, Dvars, localization keys and UI
 assets. From the repository root, run the following command.
 
@@ -67,7 +67,9 @@ hvk-tool --target t8-pc decompile compiled.lua --chunk-path ui/example.lua --has
 The full CSV is optional. You can copy it alongside the executable and pass
 its path from any working directory. It contains names and hashes only.
 Candidates came from registration names, community name lists, Lua identifiers
-and phrases generated from localization text. Some spellings are inferred.
+and phrases generated from localization text and nearby Lua expressions.
+Some names and capitalization are inferred. A matching hash alone cannot
+prove that a candidate was the original name.
 The compiler verifies their hashes independently of their origin.
 
 For additions, use one row per hash, sorted by 16-digit lowercase hexadecimal
