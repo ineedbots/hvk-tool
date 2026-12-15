@@ -553,6 +553,7 @@
 05616c6730a7dcc8,dart
 05630c8431cf6803,weapon/empgrenade_stat_caps
 0568600b190e05ed,optionvalue
+056d3ce16b84f03a,menu/entitle_gamestop_signature_secondary_weapon
 056e6f15ba89eeed,mpui/attachments_caps
 056fd39d2bf3c8a6,ButtonImage
 0572880e35379c18,prop
@@ -2815,6 +2816,7 @@
 1a0dc137e93fba11,uie_zm_hud_allybgmainmask
 1a10ce63c9b72bc9,ui_icon_callingcards_prestigemaster
 1a13d89ba9fbca24,ball
+1a15336cfb3ae9ce,loot_ui_icon_stickers_zm_gauntlet_icedayinhell
 1a15d2b49843a6eb,menu/prestige_icon_n
 1a18c75c5bcdaf56,GetObjectiveEntityPosition
 1a195d59c70219ef,GetGametypesBase
@@ -3987,6 +3989,7 @@
 249a29eb19be42d2,durango_session_join_restriction_local
 249e353fb642cb3f,menu/characters
 24a523f3ae5c68d6,maxlaunchclients
+24a870996652669f,mp_gametypes_ct/downloadbar_connectionlost
 24a884df5ccceb2e,IsDemoClipPlaying
 24a90041ba223660,uie_ui_menu_zombies_cac_elixir_slot_light_focus
 24a917216574ad4c,arena/enter_customgames_desc
@@ -8392,6 +8395,7 @@
 4e0c7c66c7ed2605,LobbyUpdateDemoInformation
 4e0ec3fe56f08b47,zmmysteryboxstate
 4e0fb96935df872d,lobby_playeraffinity
+4e1190045ef3588b,tu19_zm_wolfprotector_enabled
 4e129224e5340749,MutePlayer
 4e145bc7755a9a8b,hasinteractedbefore
 4e19340ec03e16e2,loot_contract_winter
@@ -9431,6 +9435,7 @@
 583164ad29684964,ui_icon_blackmarket_tier_medium
 5835ce6a81360e27,menu/delete_all_segments
 5836611913bb888f,ui_icon_prestige_permanenttoken
+58397df5037db5db,menu/entitem_firebreak_dance_gesture
 583a0261b143dfe7,options/fps_default
 583c3a03d42e5f7a,uie_ui_hud_icepick_item_progress
 583eafc1d8ab8bcc,zmui/kills
@@ -9999,6 +10004,7 @@
 5d709462d88e5c91,csol_ls_secondary
 5d735da166428851,menu/purchase_camo
 5d7835133aa2daa1,smg_folding_t8
+5d79a51acf66b185,mpui/bopass_5_crate_popup_body
 5d7a79ea42b8e562,uie_ui_hud_vehicle_ac130_reticle_25_inner_arrows
 5d7c4340c612d07c,uie_t8_zm_shame_frame
 5d7df8ad7167b198,mpui/find_games

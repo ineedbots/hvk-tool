@@ -56,7 +56,7 @@ Function identity recovery remains independent. Chunks that need
 
 ### Repository dictionary
 
-The [T8 hash map](../data/t8-hash-map.csv) adds 13,740 hash-verified names
+The [T8 hash map](../data/t8-hash-map.csv) adds 13,746 hash-verified names
 for PC and PS4, including Engine members, Dvars, localization keys and UI
 assets. From the repository root, run the following command.
 
