@@ -108,12 +108,17 @@ pub fn number(bits: u32) -> Result<String> {
 /// names and source size/nesting/work limits. This writer alone does not prove
 /// bytecode equivalence; use [`super::decompile`] for verified recovery.
 pub fn write(program: &Program) -> Result<String> {
+    write_mapped(program, &super::XHashNames::default())
+}
+
+pub(super) fn write_mapped(program: &Program, mappings: &super::XHashNames) -> Result<String> {
     for v in &program.variables {
         if !is_identifier(v.name.as_bytes()) {
             return Err(Error::new(format!("invalid Lua local name {}", v.name)));
         }
     }
     let mut writer = Writer {
+        mappings,
         program,
         output: String::new(),
         indent: 0,
@@ -125,6 +130,7 @@ pub fn write(program: &Program) -> Result<String> {
 }
 
 struct Writer<'a> {
+    mappings: &'a super::XHashNames,
     program: &'a Program,
     output: String,
     indent: usize,
@@ -369,6 +375,7 @@ impl Writer<'_> {
             params.push_str("...");
         }
         let mut child = Writer {
+            mappings: self.mappings,
             program: self.program,
             output: String::new(),
             indent: self.indent + 1,
@@ -427,7 +434,11 @@ impl Writer<'_> {
             LightUserData(value) => Ok(format!("0x{value:x}hi")),
             Ui64(value) if value & 15 == 0 => Ok(format!("0x{value:x}hl")),
             Ui64(_) => Err(Error::new("unaligned UI64 has no exact hl literal")),
-            XHash(value) => Ok(format!("0x{value:016x}xh")),
+            XHash(value) => match self.mappings.lookup(*value) {
+                Some(name) if is_hash_identifier(name.as_bytes()) => Ok(format!("@{name}")),
+                Some(name) => Ok(format!("@{}", string(name.as_bytes())?)),
+                None => Ok(format!("0x{value:016x}xh")),
+            },
             HashName(name) if is_hash_identifier(name) => {
                 Ok(format!("@{}", std::str::from_utf8(name).unwrap()))
             }

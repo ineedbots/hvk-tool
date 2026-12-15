@@ -37,7 +37,7 @@ your PATH. Linux ARM64 builds support a [Raspberry Pi 3B+ with a 64-bit OS](docs
 | Command | Example | Options |
 | --- | --- | --- |
 | Compile | `hvk-tool compile input.lua --chunk-path ui/test.lua -o compiled.luac` | `--integer-literals` enables hexadecimal `hi` and `hl` |
-| Decompile | `hvk-tool decompile compiled.luac --chunk-path ui/test.lua -o recovered.lua` | `--hash-names names.txt` supplies T8 identifiers |
+| Decompile | `hvk-tool decompile compiled.luac --chunk-path ui/test.lua -o recovered.lua` | T8 [display mappings](docs/decompiler.md#readable-t8-hashes) via [`--hash-map data/t8-hash-map.csv`](data/t8-hash-map.csv), numeric hashes via `--no-hash-map`, function identifiers via `--hash-names` |
 | Disassemble | `hvk-tool disassemble compiled.luac -o script.hvka` | `--editable` uses symbolic operands and automatic alignment |
 | Assemble | `hvk-tool assemble script.hvka -o restored.luac` | `--check` validates operands and control flow |
 
