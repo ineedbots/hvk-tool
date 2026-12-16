@@ -1,0 +1,26 @@
+# Authored source	integer_literals	canonical_sha256
+# t8-pc; ui/oracle.lua; strip all (2); captured 2026-12-16.
+# Image: 03149419d0775a904109923af87e01b1c5173d34681fba293682ad81eb6867db
+local a,b=...; return a & b, 3 & a, a & 3, 3 & 5	false	aa23310083639e49458e6f7834a32d7c7c175bca4a8c3f393c29c6a89a816b49
+return -1>>1, -1<<1, 1<<32, 1<<33, 1<<(-1), 1.5&3, 4294967295|0	false	e78b1800bea7d2a3f0a49d6e443eb0a83ba5a766b4a3c741819761a482c9841c
+local t={}; function t.A:b(x) return function(y) return self,x,y end end; return t	false	2edb710c26942c63103cdc03e70b7c60bfb4611bf54cbf701a66bb45c0689ace
+local t={}; function t.MyUniqueMethod(x) return x end; return t	false	006ab989bbdc0c334f3440d9d7caeb9b57e29d49f32b7834464a2abf7be03c8a
+return 0x123hi, 0xfffffff0hi	true	24ed48726e9c4c4db3530da443878b7f3034babb2903540c3d303e22a2dabfd6
+return -1 % 1e-30	false	25f0a097f680d992ca98088d26064b3accd806a7b2488ea5c31a61878a532533
+return (1 % 1e-30) / f()	false	be1de6c1b0f88c9ebcf87ef1f0a7000b365397b8bafc3198ce88be9ff9939f5e
+return 1 % 1e-30	false	25f0a097f680d992ca98088d26064b3accd806a7b2488ea5c31a61878a532533
+return -(1 % 1e-30)	false	1685d38b03f8c8d9e3dacedaf6c62666c986ebd7345a7471bb822e067752729c
+local a,b=...; return a | b, 3 | a, a | 3, 3 | 5	false	77600f9fbf511d20116767691c5b2bbad38dc3d04ff9f1e84419d5cdb37befa5
+local a,b,c=...; return a|b&c,a&b|c,a+b<<c,a<<b+c,a<<b>>c,a<b&c	false	670b2a2931051a76a0d7b5a57c5e004a19f700e997534b5d9ba5d1364d163265
+local x=require "a.b"; return x,require("a.b")	false	b86a4109e72e656e7c260e8dd81e5eb25d0b0e061ce87677b45a641dff8c7c28
+return require "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"	false	e18c93e1a60b299fe41eb3ac8931e589d14083aa62f04dee937d8c05e53b50ae
+local t=...; return t.require "a.b"	false	3369f7fdd9746c3b86c7ffcb9c50f2d5fd3f70e23fd11cdea2ed1a1428b2b521
+local t=...; local require=f; return t.require "a.b",require "a.b"	false	f558d53a45b891e9a1219cdc8e73f1eab68c721ff7aeab155dacfb90e646b205
+local require=f; return require "a.b"	false	c1942dc35b44597049dd308ec158e998327ccabdc10bab206ad74ea244c179b2
+return require [[a.b]]	false	8e16f7547f21cf8db4fb78da7351895f862cdc7f9f39a5e7c498a7b953184226
+local t=...; return t:require "a.b"	false	85575c3ab00b7e809fed8dca92592bec20d4ef77e0e598f3a11dfdd713515d1d
+local a,b=...; return a << b, 3 << a, a << 3, 3 << 5	false	cbdf6bfed83a2057022d82af04dfa43ffed217ed75bd72bd6c75842493b55446
+local a,b=...; return a >> b, 3 >> a, a >> 3, 3 >> 5	false	6e4609d191b067d8ca6c0981a7fee59f9d473de8c5a4e8be3d4e06343f7ff289
+local t={[@"a.b"]=@"A.B"}; return t[@"a.b"]	false	638519405ff6cc04656a4a4566a187a01ce7794fa365d7184957bc3f171c65b6
+local t={}; t.@Engine=1; return t.@Engine	false	853a3274314adf901c85e33c0ce630d0a124f41e058d76eaee2a257b0ff0152b
+return @"Engine", @"CallingCards_CODE_CC", @"", @"a\000b"	false	2150dc14aeb280c92f7c7b54d31a265cd7c02cedce58ccfcec283f241b0965d5

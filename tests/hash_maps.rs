@@ -25,8 +25,8 @@ fn recover(source: &str, map: &XHashNames) -> String {
 fn common_names_and_unknowns() {
     let src = "return Engine[0x440e824fe270e174xh](), Dvar[0x1ff54369d6573b91xh]:get(), 0xffffffffffffffffxh";
     let text = recover(src, XHashNames::common());
-    assert!(text.contains("Engine[@GetModel]()"));
-    assert!(text.contains("Dvar[@g_gametype]:get()"));
+    assert!(text.contains("Engine[@\"GetModel\"]()"));
+    assert!(text.contains("Dvar[@\"g_gametype\"]:get()"));
     assert!(text.contains("0xffffffffffffffffxh"));
     assert!(recover(src, &XHashNames::default()).contains("0x440e824fe270e174xh"));
 }
@@ -35,9 +35,9 @@ fn common_names_and_unknowns() {
 fn shipping_dvar_keys_keep_their_original_hashes() {
     let src = "return Dvar[0x44bade8473f0165fxh]:exists(), Dvar[0x261b37b5cd0c5cc1xh]:get(), Dvar[0x05bbb90c70820c04xh]:get()";
     let text = recover(src, XHashNames::common());
-    assert!(text.contains("Dvar[@lobbyasyncmatchmaking]:exists()"));
-    assert!(text.contains("Dvar[@motd_faked]:get()"));
-    assert!(text.contains("Dvar[@arena_requiredplacementmatches]:get()"));
+    assert!(text.contains("Dvar[@\"lobbyasyncmatchmaking\"]:exists()"));
+    assert!(text.contains("Dvar[@\"motd_faked\"]:get()"));
+    assert!(text.contains("Dvar[@\"arena_requiredplacementmatches\"]:get()"));
     let raw = recover(&text, &XHashNames::default());
     assert!(raw.contains("Dvar[0x44bade8473f0165fxh]:exists()"));
     assert!(raw.contains("Dvar[0x261b37b5cd0c5cc1xh]:get()"));
@@ -51,12 +51,12 @@ fn nested_names_and_escaping() {
         XHashNames::parse((row("OtherKey") + &row(name) + &row("OtherKey")).as_bytes()).unwrap();
     let text = recover(
         &format!(
-            "return function(t) return t[@OtherKey], t[0x{:x}xh] end",
+            "return function(t) return t[@\"OtherKey\"], t[0x{:x}xh] end",
             xhash(name.as_bytes())
         ),
         &map,
     );
-    assert!(text.contains("[@OtherKey]"));
+    assert!(text.contains("[@\"OtherKey\"]"));
     assert!(text.contains(r#"[@"a,b \"\\\195\169"]"#), "{text}");
 }
 
@@ -108,7 +108,7 @@ fn repository_dictionary_is_verified_unique_and_sorted() {
         "return 0x0068ca5fcb835fb9xh, Dvar[0x04111196ebbd5d97xh]:get(), 0x0000000000000000xh";
     let text = recover(source, &map);
     assert!(text.contains(r#"@"demo/camera_up_down""#));
-    assert!(text.contains("Dvar[@loot_shop_cycle_time]:get()"));
+    assert!(text.contains("Dvar[@\"loot_shop_cycle_time\"]:get()"));
     assert!(text.contains(r#"@"""#));
     assert!(recover(&text, &XHashNames::default()).contains("0x0068ca5fcb835fb9xh"));
 }

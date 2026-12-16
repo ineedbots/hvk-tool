@@ -1,0 +1,12 @@
+# Authored source	integer_literals	canonical_sha256
+# t6-pc; ui/oracle.lua; strip all (2); captured 2026-12-16.
+# Image: 770318175f0161aa7a1ff0f9a5530336836a99e72900d7608a63973e56004adf
+local x = 2; return x + 3	false	35bf0829637bd80e5759b219fe3fb83fdf6b4540e790261911b79e88ef3a2eff
+local x=require "a.b"; return x,require("a.b")	false	f4976a59403743cd32f1da2dbaf6c97307604735d35181194718f817159b927c
+local t=...; local require=f; return t.require "a.b",require "a.b"	false	1a57d3c128b71042854a479de1cb2284ae5c0bc0c157de974481a31ab32a6f51
+local t={}; function t.A:b(x) return function(y) return self,x,y end end; return t	false	49a0a4648f35dcc51fd272581375779980c0f4a047edb483e6067c4099c25db1
+return 0x123hi, 0xfffffff0hi	true	effd2adf1b89b207b0ee6dacf3ea0b93244422c4ae2fdb62cff698eec6ac074b
+return 1 % 1e-30	false	3ae343041856d12804aa247fcaded390fb5adde5681d0e6ab8aad9836c23c3c4
+return -1 % 1e-30	false	3ae343041856d12804aa247fcaded390fb5adde5681d0e6ab8aad9836c23c3c4
+return -(1 % 1e-30)	false	8e631a732d5956e0d22a60ea10e8c706907ffee542d9180a186f4fcfaa91ce3a
+return (1 % 1e-30) / f()	false	6c34ccea56006916989db568bd0b2daf2b80c4a81c043dfe08f7d5d0f855bcd8

@@ -34,11 +34,13 @@ headers require explicit selection, including [T6 PS5](ps5.md), [T7 PS4](t7-ps4.
 
 On T8 PC and PS4, the decompiler uses a [small built-in list](../src/decompiler/t8-names.txt)
 to display known TXHASH constants. For example, `Engine[0x440e824fe270e174xh]()`
-becomes `Engine[@GetModel]()`. The `@` keeps the key hashed.
+becomes `Engine[@"GetModel"]()`. The `@` keeps the key hashed; quoting follows
+the game-linked PC compiler's hash-value syntax. Hashed function and colon
+identifiers keep their required `@name` spelling.
 With mappings enabled, a zero TXHASH appears as `@""`. An ordinary empty
 string stays `""`. Use `--no-hash-map` to display zero as `0x0000000000000000xh`. Plain string keys
 and the disassembler's numeric constants are unchanged. The list includes
-hash-equivalent Dvar spellings such as `Dvar[@lobbyasyncmatchmaking]:get()`.
+hash-equivalent Dvar spellings such as `Dvar[@"lobbyasyncmatchmaking"]:get()`.
 A matching key does not establish that the Dvar exists on every platform
 or in every build.
 

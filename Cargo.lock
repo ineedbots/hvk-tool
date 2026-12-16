@@ -199,6 +199,7 @@ dependencies = [
  "clap",
  "hvk-tool",
  "opencl3",
+ "sha2",
 ]
 
 [[package]]

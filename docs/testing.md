@@ -64,6 +64,23 @@ and generation commands are documented in the
 Build the optional [Windows x64 DLL harness](havok-dll-oracle.md) with
 `cargo build --release --locked -p hvk-dev-tools --bin havok-dll-compiler`.
 
+The separate [T7 dedicated-server oracle](t7-game-oracle.md) builds with
+`cargo build --release --locked -p hvk-dev-tools --bin t7-game-compiler`.
+`tools/verify-t7-game.py` compares authored sources and recovered source with
+the pinned game compiler. Public `t7_oracle` tests need no private image.
+
+The [T6 PC multiplayer oracle](t6-game-oracle.md) builds separately for
+`i686-pc-windows-msvc`. The shared `tools/verify-game-compiler.py --target t6-pc`
+runner checks both compilation and recovered-source compilation. Public
+`t6_game_oracle` fingerprints require no game image.
+
+The [T8 PC oracle](t8-game-oracle.md) builds as `t8-game-compiler` for Windows
+x64 and uses the pinned unpacked game image. The shared runner accepts
+`--target t8-pc` and records optional `--hash-map` input. Public
+`t8_game_oracle` tests check 23 focused fingerprints without game files. The
+optional `--boundary-probes` run deliberately exposes the require-256 oracle
+abort and returns failure; it is separate from the valid-input suite.
+
 ## Linux x64 static build
 
 ~~~text

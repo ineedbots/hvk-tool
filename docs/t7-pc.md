@@ -28,9 +28,10 @@ are rejected.
 Recovered source is returned only after native compilation reproduces every
 original byte. There is no failure allowlist, approximate-source output,
 original-byte cache or C/C#/DLL fallback. This establishes parity for the
-supplied corpus, not universal compiler equivalence. No public canonical T7
-compiler is available; obtaining another oracle is future research, not a
-completion requirement for this shipping profile.
+supplied corpus, not universal compiler equivalence. The local
+[dedicated-server oracle](t7-game-oracle.md) independently compiles newly
+authored source through one pinned T7 PC game build. Public tests include
+fingerprints captured from that compiler; broader coverage remains in #22.
 
 ## CLI
 

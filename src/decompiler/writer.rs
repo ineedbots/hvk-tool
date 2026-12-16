@@ -435,13 +435,10 @@ impl Writer<'_> {
             Ui64(value) if value & 15 == 0 => Ok(format!("0x{value:x}hl")),
             Ui64(_) => Err(Error::new("unaligned UI64 has no exact hl literal")),
             XHash(value) => match self.mappings.lookup(*value) {
-                Some(name) if is_hash_identifier(name.as_bytes()) => Ok(format!("@{name}")),
                 Some(name) => Ok(format!("@{}", string(name.as_bytes())?)),
                 None => Ok(format!("0x{value:016x}xh")),
             },
-            HashName(name) if is_hash_identifier(name) => {
-                Ok(format!("@{}", std::str::from_utf8(name).unwrap()))
-            }
+            HashName(name) if is_hash_identifier(name) => Ok(format!("@{}", string(name)?)),
             HashName(_) => Err(Error::new("invalid hash identifier")),
             String(bytes) => string(bytes),
             Vararg => Ok("...".into()),
