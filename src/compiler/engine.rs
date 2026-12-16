@@ -6,7 +6,7 @@ use super::{
 use crate::{
     Error, Result,
     bytecode::{
-        Constant, Prototype, Target,
+        Constant, Generation, Prototype, Target,
         opcode::{self as op, Instruction},
     },
     hash,
@@ -608,7 +608,19 @@ impl Engine {
                         "*" => Some(a * b),
                         "/" if b != 0.0 => Some(a / b),
                         "%" if b != 0.0 => {
-                            Some((f64::from(a) - f64::from((a / b).floor()) * f64::from(b)) as f32)
+                            if self.target == Target::Pc
+                                || self.target == Target::T8Pc
+                                || self.target.generation() == Generation::T7
+                            {
+                                // Verified game compilers round the product to
+                                // float32 before subtraction (no fused step).
+                                Some(a - (a / b).floor() * b)
+                            } else {
+                                Some(
+                                    (f64::from(a) - f64::from((a / b).floor()) * f64::from(b))
+                                        as f32,
+                                )
+                            }
                         }
                         "^" => Some(f64::from(a).powf(f64::from(b)) as f32),
                         _ => fold_bitwise(op, a, b),

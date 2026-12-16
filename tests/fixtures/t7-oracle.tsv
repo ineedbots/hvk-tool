@@ -1,0 +1,18 @@
+# source	integer_literals	canonical_sha256
+# Target: t7-pc; chunk path: ui/oracle.lua; stripping: all (2).
+# Oracle image SHA-256: 5a91e885976e30d2cc328c966e5f7fe6e545317a19187ed32b3c03c054f9c0e3
+# Captured 2026-12-16 with tools/t7_oracle.rs; see docs/t7-game-oracle.md.
+local a,b=...; return a << b, 3 << a, a << 3, 3 << 5	false	7a46653e4321af3de1485323b29befc9e9928ba502652b059e4000baa62c9817
+local a,b=...; return a >> b, 3 >> a, a >> 3, 3 >> 5	false	0975375bc6b2806d3cbdd42860765fe3052803dc357bc7e1007d68079f4e1dcd
+local a,b=...; return a & b, 3 & a, a & 3, 3 & 5	false	c1dd3f36beaf323f94d8eaac6c6e3d54fbec30b543056b0501b06c6d7da616c9
+local a,b=...; return a | b, 3 | a, a | 3, 3 | 5	false	59a50f848ae4d037e9793729340c2ee1a94248d9b4c71f31448b9fea300b16a5
+local a,b,c=...; return a|b&c,a&b|c,a+b<<c,a<<b+c,a<<b>>c,a<b&c	false	368e9263f278455187f7b4d6ad598f81703c8f9aa907b8249928c636698dc6f7
+return -1>>1, -1<<1, 1<<32, 1<<33, 1<<(-1), 1.5&3, 4294967295|0	false	47671865410215261d15a2baa2dae524a1a43a46cdaa684e36f91d4e377388fb
+local x=require "a.b"; return x,require("a.b")	false	01231f6495d23d5dfc0c7a07728241118e961e1971e830e5a31ed67526e8f683
+local t=...; local require=f; return t.require "a.b",require "a.b"	false	2403cfcf8ea1045a7b27b2f48d5f7460d40ec725642d063b6517e69f191bbec5
+local t={}; function t.A:b(x) return function(y) return self,x,y end end; return t	false	db7fb5a4cde0ec20e17f71487464baa6c718bf9135c49db402af48e8590702d3
+return 0x123hi, 0x1230hl, 0xfffffff0hl	true	7c0690d01b7b98b143a06c471a2fad1edf14f61a8845c988750a65b69033c139
+return 1 % 1e-30	false	7c87e5b571e96249086442663076ed41769eb2f6e3251eabfe08a4af291cd5a0
+return -1 % 1e-30	false	7c87e5b571e96249086442663076ed41769eb2f6e3251eabfe08a4af291cd5a0
+return -(1 % 1e-30)	false	f75d72e3351bb7c961db425354fce44fc07c8037bae99e3bfe100f5748b47ada
+return (1 % 1e-30) / f()	false	a5a93d68683732f2366e43773244f728fea5fb10ee80a295f758c3c5d6a2491b

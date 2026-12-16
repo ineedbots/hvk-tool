@@ -26,7 +26,10 @@ C, C# or a game runtime.
 
 All listed inputs passed exact round trips. T8 used an external `--hash-names`
 dictionary. Without it, 4,079 PS4 chunks and 4,785 PC occurrences passed. Public CI excludes
-private game assets. T7/T8 round trips leave [independent compiler verification](https://github.com/ineedbots/hvk-tool/issues/22) open.
+private game assets. Local [T6 multiplayer](docs/t6-game-oracle.md),
+[T7 dedicated-server](docs/t7-game-oracle.md) and [T8 PC](docs/t8-game-oracle.md)
+compiler oracles verify newly authored sources independently. Broader build,
+platform and coverage work remains tracked in [#22](https://github.com/ineedbots/hvk-tool/issues/22).
 
 ## Build and use
 

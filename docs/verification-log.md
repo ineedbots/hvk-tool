@@ -2,6 +2,49 @@
 
 These historical checks used local inputs. Files under `artifacts/` are excluded from releases.
 
+## T8 game-linked compiler, 2026-12-16
+
+The [T8 PC shipping-image oracle](t8-game-oracle.md) checked 339 sources. All
+332 accepted sources match native bytes, native recovered-source recompilation
+and game recovered-source recompilation, using the three-entry authored-input
+hash display map. Four invalid sources are rejected by both; bare hash-name
+values, numeric `xh` and unsupported `hl` are recorded as three native syntax
+extensions. The pinned dump is unchanged. The separate 256-byte require probe
+records an oracle abort and fails, while 255 bytes compile exactly.
+
+This exposed float32 modulo rounding in T8 PC and the need to quote mapped hash
+values in recovered source. After the changes, all 4,793 PC and 4,436 PS4 corpus
+file identities pass their complete native gates (4,087 unique PS4 source
+roundtrips), with the existing external function-name dictionary. Canonical
+execution of the PS4 compiler remains unverified. The Windows workspace suite,
+public oracle fingerprints, formatting and Clippy pass.
+
+## T6 game-linked compiler, 2026-12-16
+
+The [T6 PC multiplayer oracle](t6-game-oracle.md) checked 322 inputs: all 318
+accepted inputs match native compilation and both compiler roundtrips after
+decompilation; three invalid inputs are rejected by both. One enabled `hl`
+case records an intentional native extension because this x86 build lacks
+`HKS_UI64API`. The original scoreboard source compiles to the exact target.
+The game image hash remains unchanged. All 1,170 shipping T6 PC chunks still
+pass native source roundtrips. Four stress fingerprints now use the game's
+float32 modulo results rather than older C/patched-DLL results; the remaining
+305 hashes are unchanged. Nine additional public focused fingerprints pin this
+game compiler's behavior. This verifies one PC build, not all T6 platforms.
+
+## T7 game-linked compiler, 2026-12-16
+
+The [dedicated-server harness](t7-game-oracle.md) invoked the pinned T7 PC
+compiler and serializer without changing their instructions. Of 326 authored
+inputs, all 323 accepted inputs matched native compilation exactly; three were
+rejected by both compilers. All 323 canonical chunks decompiled and recompiled
+exactly through both the native and game compilers. The final image digest
+matched the pre-run digest. Public tests now check 14 focused compiler
+fingerprints, including modulo precision regressions discovered by this oracle.
+The Windows workspace passed 216 tests, with 19 private/hardware tests ignored;
+formatting and Clippy passed. This is finite-suite evidence for one T7 PC
+dedicated-server build, not complete code coverage or verification of T6/T8.
+
 ## Review verification, 2026-12-12
 
 The platform manifests passed the source round trips listed in the

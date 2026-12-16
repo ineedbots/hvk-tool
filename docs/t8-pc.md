@@ -63,5 +63,7 @@ unset and optional. Setting the require flag without the root fails.
 The optional dictionary is external and may include hash-equivalent identifier
 aliases rather than original spellings. It cannot override stored hashes or the
 complete recompilation gate. See the [research tool](t8-hash-search.md) for
-dictionary generation. No independent canonical T8 compiler execution has been
-verified; corpus parity does not establish correctness for every possible source.
+dictionary generation. The [game-linked T8 PC oracle](t8-game-oracle.md) now
+verifies 332 accepted authored inputs and both recompilation paths exactly.
+The corpus and finite oracle suite do not establish correctness for every
+possible source or other builds.

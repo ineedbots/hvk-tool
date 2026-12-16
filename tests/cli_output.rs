@@ -129,7 +129,7 @@ fn display_map_coexists_with_function_names_and_is_protected() {
     assert_eq!(fs::read_to_string(&map).unwrap(), record);
     assert!(run(&output).status.success());
     let source = fs::read_to_string(&output).unwrap();
-    assert!(source.contains("Engine[@OtherName]"));
+    assert!(source.contains("Engine[@\"OtherName\"]"));
     fs::write(&map, b"123,OtherName").unwrap();
     let result = run(&output);
     assert!(!result.status.success());
