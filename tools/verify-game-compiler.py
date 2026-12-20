@@ -90,9 +90,8 @@ def classify_rejection(canonical, native, extension=None):
     rejected = canonical["code"] == 1 and "canonical compiler status " in canonical["stderr"]
     if extension:
         return "native-extension" if rejected and extension in canonical["stderr"] and native["code"] == 0 else "canonical-failed"
-    # Positioned parser diagnostics distinguish syntax rejection from file/CLI errors.
-    import re
-    native_rejected = native["code"] == 1 and re.search(r"byte 0x[0-9a-f]+: ", native["stderr"])
+    # The CLI marks compiler-phase errors separately from input/output failures.
+    native_rejected = native["code"] == 1 and native["stderr"].startswith("hvk-tool: source compilation failed: ")
     return "both-rejected" if rejected and native_rejected else "canonical-failed"
 
 

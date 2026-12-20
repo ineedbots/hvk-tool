@@ -19,10 +19,14 @@ class Rejections(unittest.TestCase):
 
     def test_classification(self):
         canonical = dict(code=1, stderr="canonical compiler status -4: malformed number")
-        syntax = dict(code=1, stderr="hvk-tool: byte 0x6: expected name")
+        syntax = dict(code=1, stderr="hvk-tool: source compilation failed: byte 0x6: expected name")
         operational = dict(code=1, stderr="file not found")
         self.assertEqual(runner.classify_rejection(canonical, syntax), "both-rejected")
         self.assertEqual(runner.classify_rejection(canonical, operational), "canonical-failed")
+        unpositioned = dict(code=1, stderr="hvk-tool: source compilation failed: integer literal extensions require explicit enablement")
+        self.assertEqual(runner.classify_rejection(canonical, unpositioned), "both-rejected")
+        old_diagnostic = dict(code=1, stderr="hvk-tool: byte 0x6: expected name")
+        self.assertEqual(runner.classify_rejection(canonical, old_diagnostic), "canonical-failed")
         self.assertEqual(runner.classify_rejection(canonical, syntax, "malformed number"), "canonical-failed")
         self.assertEqual(runner.classify_rejection(canonical, dict(code=0), "malformed number"), "native-extension")
         self.assertEqual(runner.classify_rejection(dict(code=1, stderr="malformed number"), dict(code=0), "malformed number"), "canonical-failed")

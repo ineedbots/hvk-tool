@@ -151,14 +151,31 @@ Scoreboard and all 1,170 supplied PC game targets now satisfy this test. Analysi
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.
 
-### Review rerun limitation (2026-12-20)
+### Review rerun repair (2026-12-20)
 
-The hardened differential runner's focused T8 rerun reproduced an isolated-oracle
-failure on invalid inputs: rejected sources terminated with a stack-overflow
-message instead of a clean canonical diagnostic. The previously frozen oracle
-also reproduces this, independently of the new snapshot filename. A direct launch
-of the rebuilt oracle additionally encountered a fixed-image-address reservation
-failure. Accepted inputs still matched; these operational failures are recorded
-as failures, not syntax-rejection parity. The earlier successful reports remain
-historical evidence; current clean rejection reproducibility needs investigation
-before treating the oracle as stable on this host.
+The hardened differential runner exposed an isolated T8 oracle bootstrap failure:
+rejected sources repeatedly accessed a stale system function address during
+exception cleanup, eventually producing a stack-overflow message. Debugging the
+first access violation identified the second linked CRT's encoded FLS cache at
+`0x12d56ac0` (slots 2/3). Rebinding both CRT copies' `FlsGetValue`/`FlsSetValue`
+entries restores ordinary rejection diagnostics without compiler code patches.
+The previously frozen executable reproduces the fault too; it is independent of
+the new snapshot filenames. The harness now links at `0x140000000` without EXE
+randomization to avoid occupying the fixed dump mapping itself.
+
+The rerun also caught a runner classification gap: native disabled-integer-literal
+errors have no byte offset. The CLI now explicitly labels compiler-phase errors,
+so both positioned and unpositioned compiler diagnostics are distinguishable from
+input/output failures. Regression tests cover missing files, protected outputs,
+syntax errors, disabled integer literals and runner status classification.
+
+The repaired full T8 run (`artifacts/t8/oracle/review-fixed-final/report.json`)
+contains 332 accepted byte-exact cases, including exact native and game
+recompilation of recovered source, four shared clean rejections and three native
+extensions. Focused T6 and T7 checks also pass with the hardened runner. Workspace
+tests, workspace Clippy and i686 oracle Clippy pass.
+
+The separate boundary run (`artifacts/t8/oracle/review-fixed-boundary/report.json`)
+still records `require-256` aborting with `0xc0000409`, and deliberately exits 1.
+This known isolated-oracle limitation remains a failure; it is not counted as
+syntax parity or concealed in the accepted-input suite. The 255-byte case passes.

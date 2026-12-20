@@ -221,6 +221,12 @@ impl Image {
                 }
                 let encoded = (address as u64).rotate_left((cookie & 63) as u32) ^ cookie;
                 ptr::write(image.at(0x12d57480 + slot * 8, 8)?.cast::<u64>(), encoded);
+                // A second linked CRT copy serves exception/longjmp cleanup.
+                // Its FLS slots are 2/3 rather than the allocator CRT's 5/6.
+                ptr::write(
+                    image.at(0x12d56ac0 + (slot - 3) * 8, 8)?.cast::<u64>(),
+                    encoded,
+                );
             }
         }
         // Restore the original image's section protections.

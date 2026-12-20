@@ -41,7 +41,9 @@ copies its sections, resolves imports, restores section protections, registers
 the image unwind table and flushes the instruction cache. No process entry
 point or game TLS callback is invoked. Each invocation creates a fresh VM;
 Windows reclaims the image and VM resources on process exit. This is a CLI
-oracle, not a reusable in-process library.
+oracle, not a reusable in-process library. The x64 MSVC harness is linked at
+`0x140000000` without randomized EXE placement so its own image cannot overlap
+the pinned dump range. Other occupied mappings still produce an explicit error.
 
 System DLLs are loaded with `LOAD_LIBRARY_SEARCH_SYSTEM32`. In particular, this
 avoids loading the installed `XInput9_1_0.dll` Shield proxy into the harness.
@@ -57,10 +59,15 @@ The snapshot's process-specific CRT data must be recreated:
 | `0x12d576c8` | CRT process heap handle |
 | `0x5a869e0` | Fresh CRT FLS slot with no snapshot callback |
 | `0x12d56fa8` | Current locale pointer reset to static C locale at `0x5a869f0` |
-| `0x12d57480 + 5*8`, `+6*8` | Rebound encoded `FlsGetValue`/`FlsSetValue` entries |
+| `0x12d57480 + 5*8`, `+6*8` | Rebound encoded allocator-CRT `FlsGetValue`/`FlsSetValue` entries |
+| `0x12d56ac0 + 2*8`, `+3*8` | Rebound encoded exception-CRT `FlsGetValue`/`FlsSetValue` entries |
 
 The encoded entries retain the snapshot cookie at `0x5a864e8` and use its
-rotation/XOR scheme. The VM allocator uses zero-initialized Windows x64 heap
+rotation/XOR scheme. Both linked CRT copies need fresh FLS function pointers.
+The second copy is used during exception/longjmp cleanup; leaving its captured
+pointers intact caused recursive access violations that ended as a stack overflow
+once the system DLL addresses changed. This is bootstrap data repair, with no
+compiler instruction changes. The VM allocator uses zero-initialized Windows x64 heap
 storage, preserving 16-byte alignment and old contents on reallocation. Zeroing
 is needed because the game's first allocation-profiler callback reads the
 new state's context before the state initializer clears it. Without this,
@@ -68,6 +75,11 @@ recycled host storage caused nondeterministic bootstrap faults. These are data
 and allocator setup changes; the harness installs no compiler or serializer
 instruction patches. The dump already contains unrelated proxy hooks; those
 runtime APIs are outside the invoked compiler path.
+
+The differential runner requires a native CLI that prefixes compiler-phase
+failures with `source compilation failed:`. Missing inputs and output publication
+errors do not carry this marker and cannot count as shared syntax rejections.
+Rebuild the native executable when updating the runner.
 
 ## Verified ABI and addresses
 
