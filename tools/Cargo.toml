@@ -14,10 +14,23 @@ path = "oracle-main.rs"
 name = "t8-hash-search"
 path = "hash-search/main.rs"
 
+[[bin]]
+name = "t7-game-compiler"
+path = "t7-oracle-main.rs"
+
+[[bin]]
+name = "t6-game-compiler"
+path = "t6-oracle-main.rs"
+
+[[bin]]
+name = "t8-game-compiler"
+path = "t8-oracle-main.rs"
+
 [features]
 gpu = ["dep:opencl3"]
 
 [dependencies]
 hvk-tool = { path = ".." }
 clap = { version = "4.5", features = ["derive"] }
+sha2 = "0.10"
 opencl3 = { version = "0.12.4", optional = true }

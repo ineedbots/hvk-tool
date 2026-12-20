@@ -107,8 +107,9 @@ identities and shared T6/T7/T8 source regressions.
 
 The strict full source gate accepts optional `HVK_T8_HASH_NAMES` and checks all
 4,436 original occurrence hashes and all 4,087 unique source roundtrips. Without
-external names, it still exposes the documented baseline failures. No independent
-canonical T8 compiler verification has been performed.
+external names, it still exposes the documented baseline failures. Independent
+[T8 PC compiler execution](t8-game-oracle.md) now verifies authored PC inputs;
+canonical execution of the PS4 compiler remains outstanding.
 
 ### Shipping PS4 compiler evidence
 

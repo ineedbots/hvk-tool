@@ -2,6 +2,49 @@
 
 These historical checks used local inputs. Files under `artifacts/` are excluded from releases.
 
+## T8 game-linked compiler, 2026-12-16
+
+The [T8 PC shipping-image oracle](t8-game-oracle.md) checked 339 sources. All
+332 accepted sources match native bytes, native recovered-source recompilation
+and game recovered-source recompilation, using the three-entry authored-input
+hash display map. Four invalid sources are rejected by both; bare hash-name
+values, numeric `xh` and unsupported `hl` are recorded as three native syntax
+extensions. The pinned dump is unchanged. The separate 256-byte require probe
+records an oracle abort and fails, while 255 bytes compile exactly.
+
+This exposed float32 modulo rounding in T8 PC and the need to quote mapped hash
+values in recovered source. After the changes, all 4,793 PC and 4,436 PS4 corpus
+file identities pass their complete native gates (4,087 unique PS4 source
+roundtrips), with the existing external function-name dictionary. Canonical
+execution of the PS4 compiler remains unverified. The Windows workspace suite,
+public oracle fingerprints, formatting and Clippy pass.
+
+## T6 game-linked compiler, 2026-12-16
+
+The [T6 PC multiplayer oracle](t6-game-oracle.md) checked 322 inputs: all 318
+accepted inputs match native compilation and both compiler roundtrips after
+decompilation; three invalid inputs are rejected by both. One enabled `hl`
+case records an intentional native extension because this x86 build lacks
+`HKS_UI64API`. The original scoreboard source compiles to the exact target.
+The game image hash remains unchanged. All 1,170 shipping T6 PC chunks still
+pass native source roundtrips. Four stress fingerprints now use the game's
+float32 modulo results rather than older C/patched-DLL results; the remaining
+305 hashes are unchanged. Nine additional public focused fingerprints pin this
+game compiler's behavior. This verifies one PC build, not all T6 platforms.
+
+## T7 game-linked compiler, 2026-12-16
+
+The [dedicated-server harness](t7-game-oracle.md) invoked the pinned T7 PC
+compiler and serializer without changing their instructions. Of 326 authored
+inputs, all 323 accepted inputs matched native compilation exactly; three were
+rejected by both compilers. All 323 canonical chunks decompiled and recompiled
+exactly through both the native and game compilers. The final image digest
+matched the pre-run digest. Public tests now check 14 focused compiler
+fingerprints, including modulo precision regressions discovered by this oracle.
+The Windows workspace passed 216 tests, with 19 private/hardware tests ignored;
+formatting and Clippy passed. This is finite-suite evidence for one T7 PC
+dedicated-server build, not complete code coverage or verification of T6/T8.
+
 ## Review verification, 2026-12-12
 
 The platform manifests passed the source round trips listed in the
@@ -107,3 +150,32 @@ compilation with the original logical chunk path -> identical original bytes.
 Scoreboard and all 1,170 supplied PC game targets now satisfy this test. Analysis
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.
+
+### Review rerun repair (2026-12-20)
+
+The hardened differential runner exposed an isolated T8 oracle bootstrap failure:
+rejected sources repeatedly accessed a stale system function address during
+exception cleanup, eventually producing a stack-overflow message. Debugging the
+first access violation identified the second linked CRT's encoded FLS cache at
+`0x12d56ac0` (slots 2/3). Rebinding both CRT copies' `FlsGetValue`/`FlsSetValue`
+entries restores ordinary rejection diagnostics without compiler code patches.
+The previously frozen executable reproduces the fault too; it is independent of
+the new snapshot filenames. The harness now links at `0x140000000` without EXE
+randomization to avoid occupying the fixed dump mapping itself.
+
+The rerun also caught a runner classification gap: native disabled-integer-literal
+errors have no byte offset. The CLI now explicitly labels compiler-phase errors,
+so both positioned and unpositioned compiler diagnostics are distinguishable from
+input/output failures. Regression tests cover missing files, protected outputs,
+syntax errors, disabled integer literals and runner status classification.
+
+The repaired full T8 run (`artifacts/t8/oracle/review-fixed-final/report.json`)
+contains 332 accepted byte-exact cases, including exact native and game
+recompilation of recovered source, four shared clean rejections and three native
+extensions. Focused T6 and T7 checks also pass with the hardened runner. Workspace
+tests, workspace Clippy and i686 oracle Clippy pass.
+
+The separate boundary run (`artifacts/t8/oracle/review-fixed-boundary/report.json`)
+still records `require-256` aborting with `0xc0000409`, and deliberately exits 1.
+This known isolated-oracle limitation remains a failure; it is not counted as
+syntax parity or concealed in the accepted-input suite. The 255-byte case passes.

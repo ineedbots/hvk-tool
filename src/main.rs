@@ -180,7 +180,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 &chunk_path,
                 integer_literals,
                 target,
-            )?;
+            )
+            .map_err(|error| format!("source compilation failed: {error}"))?;
             write_output(&files, &[], &bytecode::write(&chunk)?)?;
         }
         Command::Decompile {

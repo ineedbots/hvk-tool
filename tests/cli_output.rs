@@ -129,7 +129,7 @@ fn display_map_coexists_with_function_names_and_is_protected() {
     assert_eq!(fs::read_to_string(&map).unwrap(), record);
     assert!(run(&output).status.success());
     let source = fs::read_to_string(&output).unwrap();
-    assert!(source.contains("Engine[@OtherName]"));
+    assert!(source.contains("Engine[@\"OtherName\"]"));
     fs::write(&map, b"123,OtherName").unwrap();
     let result = run(&output);
     assert!(!result.status.success());
@@ -197,4 +197,45 @@ fn numeric_hashes_roundtrip_without_dictionaries() {
             Some(2)
         );
     }
+}
+
+#[test]
+fn compiler_diagnostics_are_distinct_from_operational_errors() {
+    let dir = common::TempDir::new();
+    let input = dir.0.join("input.lua");
+    let output = dir.0.join("output.luac");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_hvk-tool"))
+            .args([
+                "compile",
+                "--target",
+                "t8-pc",
+                "--chunk-path",
+                "ui/test.lua",
+            ])
+            .arg(&input)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap()
+    };
+    let missing = run();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&missing.stderr).contains("source compilation failed:"));
+    for source in ["local =", "return 0x123hi"] {
+        fs::write(&input, source).unwrap();
+        let rejected = run();
+        assert_eq!(rejected.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&rejected.stderr)
+                .starts_with("hvk-tool: source compilation failed: ")
+        );
+        assert!(!output.exists());
+    }
+    fs::write(&input, "return 1").unwrap();
+    fs::write(&output, "protected").unwrap();
+    let protected = run();
+    assert_eq!(protected.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&protected.stderr).contains("source compilation failed:"));
+    assert_eq!(fs::read_to_string(&output).unwrap(), "protected");
 }

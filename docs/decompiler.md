@@ -34,11 +34,13 @@ headers require explicit selection, including [T6 PS5](ps5.md), [T7 PS4](t7-ps4.
 
 On T8 PC and PS4, the decompiler uses a [small built-in list](../src/decompiler/t8-names.txt)
 to display known TXHASH constants. For example, `Engine[0x440e824fe270e174xh]()`
-becomes `Engine[@GetModel]()`. The `@` keeps the key hashed.
+becomes `Engine[@"GetModel"]()`. The `@` keeps the key hashed; quoting follows
+the game-linked PC compiler's hash-value syntax. Hashed function and colon
+identifiers keep their required `@name` spelling.
 With mappings enabled, a zero TXHASH appears as `@""`. An ordinary empty
 string stays `""`. Use `--no-hash-map` to display zero as `0x0000000000000000xh`. Plain string keys
 and the disassembler's numeric constants are unchanged. The list includes
-hash-equivalent Dvar spellings such as `Dvar[@lobbyasyncmatchmaking]:get()`.
+hash-equivalent Dvar spellings such as `Dvar[@"lobbyasyncmatchmaking"]:get()`.
 A matching key does not establish that the Dvar exists on every platform
 or in every build.
 
@@ -97,8 +99,9 @@ the compiler's XHash fails before output is written.
 
 Identical entries are harmless. Conflicting spellings for one key, including
 case variants of a built-in name, leave the raw `0x…xh` literal in place
-regardless of file order. Unknown values also stay raw. Names outside the
-ASCII identifier syntax use escaped quoted hashes such as `t[@"menu-item"]`.
+regardless of file order. Unknown values also stay raw. Mapped hash values use escaped quoted hashes such as `t[@"GetModel"]` or
+`t[@"menu-item"]`. Function and method name positions retain their required
+identifier hash syntax.
 A hash match proves byte equivalence. Original spelling and case may differ.
 
 Both flags are optional. `--hash-names` supplies identifier candidates for

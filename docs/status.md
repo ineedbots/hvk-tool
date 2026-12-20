@@ -4,9 +4,36 @@
 > by Git and are not included in release archives; regenerate them using the
 > documented tools and your own reference inputs.
 
-Updated 2026-12-12.
+Updated 2026-12-16.
+
+## T6 PC canonical compiler verification
+
+The [T6 multiplayer harness](t6-game-oracle.md) invokes the statically linked
+compiler in the pinned x86 game executable. All 318 accepted test inputs match
+native compilation and both native/game recompilation after decompilation.
+Three invalid inputs are rejected by both; the game's unsupported `hl` syntax
+is recorded as a native extension. The game compiler also reproduces the exact
+37,947-byte scoreboard target. All 1,170 shipping PC chunks still roundtrip
+through hvk-tool. Other T6 platforms need separate game-linked verification.
+
+## T7 canonical compiler verification
+
+The local [T7 dedicated-server oracle](t7-game-oracle.md) independently verifies
+newly authored source against the game's statically linked compiler. All 323
+accepted inputs match byte for byte; all 323 canonical chunks also recompile
+exactly after decompilation through both compilers. Three invalid inputs are
+rejected by both. Public fingerprints cover 14 focused accepted inputs. This
+does not establish complete compiler coverage or parity with other builds;
+broader game-linked verification remains tracked in #22.
 
 ## T8 PC
+
+The [shipping-game compiler oracle](t8-game-oracle.md) verifies all 332 accepted
+authored inputs against the statically linked PC compiler. Canonical chunks
+recompile exactly after decompilation through both compilers, with a recorded
+three-entry display map. Four invalid inputs are rejected by both; three native
+syntax extensions are reported separately. A separate require-256 boundary
+probe aborts in the isolated oracle and remains an explicit failure.
 
 The explicit `t8-pc` target implements BO4 PC x64 native compilation,
 byte-verified decompilation and raw/checked editable assembly. All 4,793
@@ -31,7 +58,8 @@ The optional [CPU/OpenCL hash-name tool](t8-hash-search.md) searches readable
 names and constructs hash-equivalent native identifier aliases. The main CLI
 accepts them through `decompile --hash-names`; the full exact-byte gate remains
 mandatory. GPU execution is optional and separate from the portable main CLI.
-No independent canonical T8 compiler execution has been verified.
+The PC oracle verifies one build; canonical PS4 execution and broader measured
+compiler code coverage remain outstanding.
 
 ## Native T6 compiler implemented
 
