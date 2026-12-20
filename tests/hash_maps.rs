@@ -135,3 +135,50 @@ fn bom_and_blank_lines_are_accepted() {
     let map = XHashNames::parse(format!("\u{feff}\n\n{}", row("OtherKey")).as_bytes()).unwrap();
     assert!(recover("return @OtherKey", &map).contains("OtherKey"));
 }
+
+#[test]
+fn require_paths_only_rewrite_eligible_calls() {
+    let path = "ui/test/module";
+    let map = XHashNames::parse(row(path).as_bytes()).unwrap();
+    let encoded = format!("x64:{:x}", xhash(path.as_bytes()));
+    let text = recover(
+        &format!(
+            "require \"ui.test.module\"; local t=...; t.require \"ui.test.module\"; t:require \"ui.test.module\"; return \"{encoded}\", f(\"{encoded}\"), require(\"{encoded}\", 1)"
+        ),
+        &map,
+    );
+    assert_eq!(
+        text.matches("require \"ui/test/module\"").count(),
+        3,
+        "{text}"
+    );
+    assert!(text.contains(&format!("f(\"{encoded}\")")), "{text}");
+    assert!(
+        text.contains(&format!("require(\"{encoded}\", 1)")),
+        "{text}"
+    );
+    let raw = recover("return require \"ui.test.module\"", &XHashNames::default());
+    assert!(raw.contains(&encoded));
+}
+
+#[test]
+fn require_mapping_rejects_inexact_path_rewrites() {
+    let name = "ui.test.module";
+    let map = XHashNames::parse(row(name).as_bytes()).unwrap();
+    let encoded = format!("x64:{:x}", xhash(name.as_bytes()));
+    assert!(recover(&format!("return require(\"{encoded}\")"), &map).contains(&encoded));
+    let name = "a".repeat(256);
+    let map = XHashNames::parse(row(&name).as_bytes()).unwrap();
+    let encoded = format!("x64:{:x}", xhash(name.as_bytes()));
+    assert!(recover(&format!("return require(\"{encoded}\")"), &map).contains(&encoded));
+}
+
+#[test]
+fn older_targets_preserve_encoded_require_strings() {
+    let source = format!("return require(\"x64:{:x}\")", xhash(b"GetModel"));
+    for target in [Target::Pc, Target::T7Pc, Target::T7Ps4] {
+        let chunk = compile_for_target(source.as_bytes(), "test.lua", false, target).unwrap();
+        let recovered = decompiler::decompile(&chunk, "test.lua").unwrap();
+        assert!(recovered.contains("x64:440e824fe270e174"));
+    }
+}

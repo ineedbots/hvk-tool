@@ -108,10 +108,14 @@ pub fn number(bits: u32) -> Result<String> {
 /// names and source size/nesting/work limits. This writer alone does not prove
 /// bytecode equivalence; use [`super::decompile`] for verified recovery.
 pub fn write(program: &Program) -> Result<String> {
-    write_mapped(program, &super::XHashNames::default())
+    write_mapped(program, &super::XHashNames::default(), false)
 }
 
-pub(super) fn write_mapped(program: &Program, mappings: &super::XHashNames) -> Result<String> {
+pub(super) fn write_mapped(
+    program: &Program,
+    mappings: &super::XHashNames,
+    require_paths: bool,
+) -> Result<String> {
     for v in &program.variables {
         if !is_identifier(v.name.as_bytes()) {
             return Err(Error::new(format!("invalid Lua local name {}", v.name)));
@@ -119,6 +123,7 @@ pub(super) fn write_mapped(program: &Program, mappings: &super::XHashNames) -> R
     }
     let mut writer = Writer {
         mappings,
+        require_paths,
         program,
         output: String::new(),
         indent: 0,
@@ -131,6 +136,7 @@ pub(super) fn write_mapped(program: &Program, mappings: &super::XHashNames) -> R
 
 struct Writer<'a> {
     mappings: &'a super::XHashNames,
+    require_paths: bool,
     program: &'a Program,
     output: String,
     indent: usize,
@@ -376,6 +382,7 @@ impl Writer<'_> {
         }
         let mut child = Writer {
             mappings: self.mappings,
+            require_paths: self.require_paths,
             program: self.program,
             output: String::new(),
             indent: self.indent + 1,
@@ -466,6 +473,26 @@ impl Writer<'_> {
                 args,
             } => {
                 let head = self.prefix(function)?;
+                // Only the literal token `require` immediately before a quoted
+                // string triggers T8's path rewrite. Other calls keep strings.
+                let requires = if let Some(method) = method {
+                    method == "require"
+                } else {
+                    match function.as_ref() {
+                        Global(name) => name == "require",
+                        Local(id) | Upvalue(id) => self.variable(*id)? == "require",
+                        Index(_, key) => matches!(key.as_ref(), String(s) if s == b"require"),
+                        _ => false,
+                    }
+                };
+                if self.require_paths
+                    && requires
+                    && let [String(bytes)] = args.as_slice()
+                    && let Some(path) = self.mappings.require_path(bytes)
+                {
+                    let suffix = if method.is_some() { ":require" } else { "" };
+                    return Ok(format!("{head}{suffix} {}", string(path.as_bytes())?));
+                }
                 let method = if let Some(method) = method {
                     if !is_identifier(method.as_bytes())
                         && !method
