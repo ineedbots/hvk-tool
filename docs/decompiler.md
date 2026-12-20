@@ -30,6 +30,86 @@ headers require explicit selection, including [T6 PS5](ps5.md), [T7 PS4](t7-ps4.
 [T8 PC](t8-pc.md) and [T8 PS4](t8-ps4.md). With `--hash-names`, exact recovery passes 4,087 unique PS4 chunks and
 4,793 PC occurrences. Without the dictionary, 4,079 of 4,087 PS4 chunks and 4,785 of 4,793 PC occurrences pass.
 
+## Readable T8 hashes
+
+On T8 PC and PS4, the decompiler uses a [small built-in list](../src/decompiler/t8-names.txt)
+to display known TXHASH constants. For example, `Engine[0x440e824fe270e174xh]()`
+becomes `Engine[@GetModel]()`. The `@` keeps the key hashed.
+With mappings enabled, a zero TXHASH appears as `@""`. An ordinary empty
+string stays `""`. Use `--no-hash-map` to display zero as `0x0000000000000000xh`. Plain string keys
+and the disassembler's numeric constants are unchanged. The list includes
+hash-equivalent Dvar spellings such as `Dvar[@lobbyasyncmatchmaking]:get()`.
+A matching key does not establish that the Dvar exists on every platform
+or in every build.
+
+Use `--no-hash-map` to keep ordinary TXHASH constants numeric, including those
+with built-in names. It conflicts with `--hash-map`. Both options require a T8 target; on T6 or T7 they return `hash maps require a T8 target`. Compilation accepts both
+numeric and named hashes without any dictionary.
+
+```powershell
+hvk-tool --target t8-pc decompile compiled.lua --chunk-path ui/example.lua --no-hash-map -o raw.lua
+hvk-tool --target t8-pc compile raw.lua --chunk-path ui/example.lua -o rebuilt.lua
+```
+
+Function identity recovery remains independent. Chunks that need
+`--hash-names` can still use it together with `--no-hash-map`.
+
+### Repository dictionary
+
+The [T8 hash map](../data/t8-hash-map.csv) contains 13,746 hash-verified names
+for PC and PS4, including Engine members, Dvars, localization keys and UI
+assets. From the repository root, run the following command.
+
+```powershell
+hvk-tool --target t8-pc decompile compiled.lua --chunk-path ui/example.lua --hash-map data/t8-hash-map.csv -o recovered.lua
+```
+
+The full CSV is optional. You can copy it alongside the executable and pass
+its path from any working directory. It contains names and hashes only.
+Candidates came from registration names, community name lists, Lua identifiers
+and phrases generated from localization text and nearby Lua expressions.
+Some names and capitalization are inferred. A matching hash alone cannot
+prove that a candidate was the original name.
+The compiler verifies their hashes independently of their origin.
+
+For additions, use one row per hash, sorted by 16-digit lowercase hexadecimal
+key. Run `cargo test --test hash_maps` to validate the dictionary.
+
+### Custom mappings
+
+Extend the built-in list with `--hash-map`. This example shows the file format.
+
+```text
+440e824fe270e174,GetModel
+0x1ff54369d6573b91,g_gametype
+```
+
+```powershell
+hvk-tool --target t8-ps4 decompile compiled.lua --chunk-path ui/example.lua --hash-map display.csv --hash-names names.txt -o recovered.lua
+```
+
+Use headerless UTF-8 text with one hexadecimal key (1–16 digits, optional
+`0x`) and one literal name per line. Only the first comma separates fields.
+Whitespace, quotes, backslashes and subsequent commas belong to the name.
+Blank lines are ignored. Use up to 1,000,000 lines and 64 MiB. Names must
+contain 1–1,023 bytes without NUL. A malformed entry or a mismatch with
+the compiler's XHash fails before output is written.
+
+Identical entries are harmless. Conflicting spellings for one key, including
+case variants of a built-in name, leave the raw `0x…xh` literal in place
+regardless of file order. Unknown values also stay raw. Names outside the
+ASCII identifier syntax use escaped quoted hashes such as `t[@"menu-item"]`.
+A hash match proves byte equivalence. Original spelling and case may differ.
+
+Both flags are optional. `--hash-names` supplies identifier candidates for
+function debug-name recovery. `--hash-map` affects ordinary constants in
+the writer after that recovery, so it cannot override a recovered function
+identity. The complete source must still recompile byte-for-byte.
+
+Library callers can parse a map once with `decompiler::XHashNames::parse`
+and reuse it with `decompiler::decompile_with_mappings`. Pass
+`XHashNames::default()` for an empty display dictionary.
+
 ## Unsupported inputs and limits
 
 NaN constants, null strings and unaligned UI64 values have no supported exact
