@@ -48,11 +48,18 @@ impl XHashNames {
         let text =
             std::str::from_utf8(bytes).map_err(|_| Error::new("invalid UTF-8 in hash map"))?;
         let mut map = Self(Self::common().0.clone());
-        for (i, line) in text.lines().enumerate() {
+        let mut entries = 0;
+        for (i, line) in text
+            .strip_prefix('\u{feff}')
+            .unwrap_or(text)
+            .lines()
+            .enumerate()
+        {
             if line.is_empty() {
                 continue;
             }
-            if i >= MAX_ITEMS {
+            entries += 1;
+            if entries > MAX_ITEMS {
                 return Err(Error::new("too many hash map lines"));
             }
             let invalid = || Error::new(format!("invalid hash map entry on line {}", i + 1));
@@ -80,5 +87,18 @@ impl XHashNames {
 
     pub(super) fn lookup(&self, key: u64) -> Option<&str> {
         self.0.get(&key)?.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repository_map_preserves_all_builtin_spellings() {
+        let map = XHashNames::parse(include_bytes!("../../data/t8-hash-map.csv")).unwrap();
+        for name in include_str!("t8-names.txt").lines() {
+            assert_eq!(map.lookup(xhash(name.as_bytes())), Some(name), "{name}");
+        }
     }
 }

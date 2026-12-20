@@ -45,7 +45,7 @@ A matching key does not establish that the Dvar exists on every platform
 or in every build.
 
 Use `--no-hash-map` to keep ordinary TXHASH constants numeric, including those
-with built-in names. It conflicts with `--hash-map`. Compilation accepts both
+with built-in names. It conflicts with `--hash-map`. Both options require a T8 target; on T6 or T7 they return `hash maps require a T8 target`. Compilation accepts both
 numeric and named hashes without any dictionary.
 
 ```powershell
@@ -58,7 +58,7 @@ Function identity recovery remains independent. Chunks that need
 
 ### Repository dictionary
 
-The [T8 hash map](../data/t8-hash-map.csv) adds 13,746 hash-verified names
+The [T8 hash map](../data/t8-hash-map.csv) contains 13,746 hash-verified names
 for PC and PS4, including Engine members, Dvars, localization keys and UI
 assets. From the repository root, run the following command.
 

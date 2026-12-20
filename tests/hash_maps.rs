@@ -16,6 +16,9 @@ fn recover(source: &str, map: &XHashNames) -> String {
         let chunk = compile(source);
         let text = decompiler::decompile_with_mappings(&chunk, "test.lua", &[], map).unwrap();
         assert_eq!(write(&compile(&text)).unwrap(), write(&chunk).unwrap());
+        if !output.is_empty() {
+            assert_eq!(output, text, "PC and PS4 rendering differs");
+        }
         output = text;
     }
     output
@@ -125,4 +128,10 @@ fn distinct_names_with_the_same_hash_fall_back_to_raw() {
         let map = XHashNames::parse(csv.as_bytes()).unwrap();
         assert!(recover(&source, &map).contains(raw));
     }
+}
+
+#[test]
+fn bom_and_blank_lines_are_accepted() {
+    let map = XHashNames::parse(format!("\u{feff}\n\n{}", row("OtherKey")).as_bytes()).unwrap();
+    assert!(recover("return @OtherKey", &map).contains("OtherKey"));
 }
