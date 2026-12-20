@@ -58,7 +58,7 @@ Function identity recovery remains independent. Chunks that need
 
 ### Repository dictionary
 
-The [T8 hash map](../data/t8-hash-map.csv) contains 18,233 hash-verified names
+The [T8 hash map](../data/t8-hash-map.csv) contains 18,238 hash-verified names
 for PC and PS4, including Engine members, Dvars, localization keys and UI
 assets. From the repository root, run the following command.
 
@@ -121,10 +121,13 @@ and only when that rewrite reproduces the exact stored string. Ordinary strings,
 other calls, unknown paths and conflicting mappings retain their original bytes.
 `--no-hash-map` keeps imports encoded, and compilation needs no dictionary.
 
-The repository map includes 4,478 module paths recovered from T8 and T7
-filenames. These resolve 18,233 of 18,245 encoded-string occurrences in the
-cached PC/PS4 readable exports, covering 4,478 of 4,483 distinct values. Five
-remain unknown, in development-only imports and older HUD branches. These
+The repository map includes 4,483 module paths recovered from T8 and T7
+filenames and import references. These resolve all 18,245 encoded-string
+occurrences in the cached PC/PS4 readable exports, covering all 4,483 distinct
+values. The last five paths came from the T7 playtest
+[`ui/main.lua`](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/main.lua)
+and [`ui/base.lua`](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/base.lua)
+imports, including development/profile branches and older Zod/DOA HUD imports. These
 counts describe encoded strings found in exports, not runtime branch coverage.
 All 9,229 cached T8 chunk occurrences passed exact mapped decompilation and
 recompilation after this change.

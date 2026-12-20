@@ -198,12 +198,27 @@ exact native and canonical recompilation, four shared rejections and three
 explicit native extensions. Its map includes `a/b` to exercise recovered
 require syntax rather than leaving the encoded argument untouched.
 
-Five encoded values remain unresolved: `0501c64f03fcbffe`, `13b9be7a3bb18b43`,
+Initially five encoded values remained unresolved: `0501c64f03fcbffe`, `13b9be7a3bb18b43`,
 `42532ef6b6f817cc`, `46c682fb7f8b97de`, and `7ba86678eab61fd3`. References are
 in `ui/main.lua`, `ui/base.lua`, and `lua/lobby/lobbydebug.lua`, including
-development/profile branches and older Zod/DOA HUD imports. These remain follow-up
-work for #26. Hash equality establishes a usable path, not its original case or spelling.
+development/profile branches and older Zod/DOA HUD imports.
+Hash equality establishes a usable path, not its original case or spelling.
 
 Nine additional user-supplied mappings independently match the T8 hash routine,
 including `!=` and `<`, bringing the dictionary to 18,233 entries. All eleven
 hash-map tests pass with the combined dictionary.
+
+The remaining five paths were then recovered from the T7 playtest source in
+KingslayerKyle/T7LuaRepo at commit `5f45af23887a1d850fba748c45a16ab746da3600`.
+The [main imports](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/main.lua)
+name `ui/uieditor/menus/core_dev_require`, `ui/uieditor/menus/hud/zm_zod_require`
+and `ui/uieditor/menus/hud/cp_doa_require`; the
+[base imports](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/base.lua)
+name `ui/rat/rat` and `ui/lui/luidev`. All five independently reproduce their T8
+hashes. The filename-only T7 pass missed two names present only as imports.
+
+The final dictionary contains 18,238 entries, including 4,483 module paths.
+`artifacts/t8/require-resolution-complete/report.json` records zero unresolved
+encoded values and all 18,245 occurrences resolved. Repeated mapped recovery
+and explicit recompilation checks passed for all 9,229 cached PC/PS4 chunks;
+the refreshed readable exports remain in `artifacts/t8/require-readable`.

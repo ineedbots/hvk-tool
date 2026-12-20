@@ -693,6 +693,7 @@
 04fcde749b09c3d6,getclientteams
 04fdf8441f0d7cd4,demo_context_mode_playback
 04ff45b41c6046f8,lobbyPrivateLobbyMax
+0501c64f03fcbffe,ui/uieditor/menus/core_dev_require
 050431afb53b1412,queryid_search_session_dedicated
 05064020050b6d74,presence_title_zm_playing_theater
 0507a3a71d9218be,menu/emblem_move_emblem
@@ -2833,6 +2834,7 @@
 13b0e3bb0d43f91c,zmui/enter_custom_mutations
 13b2a6476860bec8,uie_ui_hud_core_carryitem_glow
 13b3d5d11ecc1ee6,ui/uieditor/widgets/tablet/tableticepickhackdetectionbar
+13b9be7a3bb18b43,ui/rat/rat
 13b9c9b68663386e,presence_title_cp_local_lobby
 13ba04808afffc05,ui/uieditor/widgets/hud/carepackage/capturecrate
 13ba5caf335366ee,loot_ui_icon_outfit_dotd_base_pal_exo2_torque
@@ -9454,6 +9456,7 @@
 42466b35790d15bf,demo/basic_mode
 4247a72681127259,ui/uieditor/menus/core_ui_require
 42521db9f18c114c,loot_deterministic_end
+42532ef6b6f817cc,ui/uieditor/menus/hud/zm_zod_require
 4253efcdfef07a1a,ui/uieditor/widgets/aar_t8/summary/aarhistorybar
 42542dacdd0ba59d,iconenemyowned
 425491bd9124f9ad,uie_ui_menu_mp_scoreboard_list_name_stripe
@@ -10060,6 +10063,7 @@
 46c1f6dee7af457b,LastInput_Mouse
 46c271ee4a88d5d3,ui/utility/clanutility
 46c3a0c6a5852e6c,loot_contract_torque_highlander
+46c682fb7f8b97de,ui/lui/luidev
 46c8f8292ac0f89b,uie_t7_hud_zm_vial_256
 46cba3b9a82eecc0,loot_contract_seraph_crimson_lotus
 46cd5e8b4612a4ef,ui/uieditor/widgets/callingcards/callingcards_futureracing_asset01
@@ -17637,6 +17641,7 @@
 7ba5aa4038bfffcd,talisman_perk_start_2
 7ba66a91235b1ccb,menu_camo_active_bubble_wrap_pattern
 7ba73b8bc0fa3932,longest_distance_kill
+7ba86678eab61fd3,ui/uieditor/menus/hud/cp_doa_require
 7baf9927efcde965,ui/uieditor/widgets/callingcards/callingcards_asset_stingertail
 7bb208cb2eb85904,GetFFOTDVersion
 7bb2fe19d4f795d8,heroes/head
