@@ -19,7 +19,7 @@ wire format for PS3 and Wii U.
 `--target t6-ps5` selects PS5. All three are
 little endian with 64-bit size/address fields.
 There is no host-size-dependent default.
-T6 PC, T7 and T8 PC modulo folding round intermediate results to float32 before
+T6 PC, T7 PC and T8 PC modulo folding round intermediate results to float32 before
 subtraction, matching the [T6 multiplayer](t6-game-oracle.md) and
 [T7 dedicated-server](t7-game-oracle.md) compilers and the
 [T8 PC oracle](t8-game-oracle.md). Other T6 profiles and T8 PS4 retain their
@@ -103,3 +103,5 @@ with 2. Existing output requires `--force`; input/output path aliases are refuse
 New outputs use atomic hard-link publication when available. On filesystems
 without hard links, exclusive creation prevents overwriting but readers can see
 the copy in progress. Failed copies are removed.
+
+The float32 modulo-folding rule is also applied to T7 PS4 and PS4 Hash2 as a shared-generation assumption. Those console profiles have corpus roundtrip evidence, but no independent game compiler oracle.

@@ -85,7 +85,7 @@ report records image hashes before/after, executable hashes, runner hash,
 target identity, elapsed time and separate compilation/recovery counts.
 Crashes and loader errors never count as matching syntax rejections.
 
-`tools/verify-game-compiler.py` is the shared T6/T7 runner; the command above
+`tools/verify-game-compiler.py` is the shared T6/T7/T8 runner; the command above
 retains its original T7 compatibility entry point. The runner checks canonical compilation against native compilation, decompiles
 the canonical output, and recompiles that source through both compilers. It
 includes T7 shifts/bitwise operations, precedence, conversion boundaries,

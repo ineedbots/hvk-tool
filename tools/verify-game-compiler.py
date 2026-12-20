@@ -86,6 +86,16 @@ def t6_cases():
         yield name, source, integers
 
 
+def classify_rejection(canonical, native, extension=None):
+    rejected = canonical["code"] == 1 and "canonical compiler status " in canonical["stderr"]
+    if extension:
+        return "native-extension" if rejected and extension in canonical["stderr"] and native["code"] == 0 else "canonical-failed"
+    # Positioned parser diagnostics distinguish syntax rejection from file/CLI errors.
+    import re
+    native_rejected = native["code"] == 1 and re.search(r"byte 0x[0-9a-f]+: ", native["stderr"])
+    return "both-rejected" if rejected and native_rejected else "canonical-failed"
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--target", choices=("t6-pc", "t7-pc", "t8-pc"), default="t7-pc")
@@ -104,8 +114,13 @@ def main():
         args.oracle = Path("target/i686-pc-windows-msvc/release/t6-game-compiler.exe" if args.target == "t6-pc" else f"target/release/{args.target[:2]}-game-compiler.exe")
     if args.target == "t6-pc" and args.game_dir is None:
         p.error("--target t6-pc requires --game-dir")
+    if args.hash_map and args.target != "t8-pc":
+        p.error("--hash-map requires --target t8-pc")
+    if args.game_dir and args.target != "t6-pc":
+        p.error("--game-dir requires --target t6-pc")
     oracle_flags = ["--game-dir", args.game_dir.resolve(strict=True)] if args.game_dir else []
-    mapping_flags = ["--hash-map", args.hash_map.resolve(strict=True)] if args.hash_map else []
+    if args.hash_map:
+        args.hash_map = args.hash_map.resolve(strict=True)
     if args.jobs < 1 or args.jobs > 16:
         p.error("--jobs must be between 1 and 16")
     for attr in ("image", "oracle", "native"):
@@ -119,11 +134,17 @@ def main():
     for kind in ("oracle", "native"):
         original = getattr(args, kind)
         digest = sha(original)
-        frozen = (tools_dir / original.name).resolve()
+        frozen = (tools_dir / (kind + original.suffix)).resolve()
         shutil.copyfile(original, frozen)
         if sha(frozen) != digest:
             raise ValueError(f"tool changed during snapshot: {original}")
         setattr(args, kind, frozen)
+    if args.hash_map:
+        frozen_map = (tools_dir / "hash-map.csv").resolve()
+        shutil.copyfile(args.hash_map, frozen_map)
+        args.hash_map = frozen_map
+    mapping_flags = ["--hash-map", args.hash_map] if args.hash_map else []
+    mapping_digest = sha(args.hash_map) if args.hash_map else None
     cases = []
     for name, source, integers in focused_cases(args.target):
         path = args.output / (name + ".lua")
@@ -165,10 +186,7 @@ def main():
         if canonical["code"] != 0:
             # Negative HKS statuses are expected compiler rejections. Crashes and
             # loader errors must never masquerade as agreement on invalid syntax.
-            rejected = canonical["code"] == 1 and "canonical compiler status " in canonical["stderr"]
-            result["compile"] = "both-rejected" if rejected and local["code"] == 1 else "canonical-failed"
-            if case.get("expected_native_extension") and canonical["code"] == 1 and case["expected_native_extension"] in canonical["stderr"] and local["code"] == 0:
-                result["compile"] = "native-extension"
+            result["compile"] = classify_rejection(canonical, local, case.get("expected_native_extension"))
             result["roundtrip"] = "not-applicable"
             result["oracle_roundtrip"] = "not-applicable"
         else:
@@ -196,11 +214,11 @@ def main():
         for result in pool.map(verify, cases):
             results.append(result)
             if len(results) % 25 == 0 or result["compile"] not in ("exact", "both-rejected", "native-extension") or result["roundtrip"] not in ("exact", "not-applicable") or result["oracle_roundtrip"] not in ("exact", "not-applicable"):
-                print(len(results), result["name"], result["compile"], result["roundtrip"], flush=True)
+                print(len(results), result["name"], result["compile"], result["roundtrip"], result["oracle_roundtrip"], flush=True)
     counts = {kind: {value: sum(r[kind] == value for r in results) for value in sorted({r[kind] for r in results})} for kind in ("compile", "roundtrip", "oracle_roundtrip")}
     report = dict(generation=args.target[:2], target=args.target, oracle={"t6-pc": "multiplayer", "t7-pc": "dedicated-server", "t8-pc": "shipping-game"}[args.target], image=str(args.image), game_dir=str(args.game_dir) if args.game_dir else None, image_sha256=before,
                   image_sha256_after=sha(args.image), oracle_sha256=sha(args.oracle), native_sha256=sha(args.native),
-                  hash_map_sha256=sha(args.hash_map) if args.hash_map else None,
+                  hash_map_sha256=mapping_digest,
                   original_tools=original_tools,
                   runner_sha256=runner_digest, seconds=time.monotonic()-start, counts=counts, cases=results)
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

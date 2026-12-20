@@ -19,6 +19,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - if: runner.os == 'Windows'
+        shell: bash
         run: |
           rustup target add i686-pc-windows-msvc
           cargo clippy --locked --target i686-pc-windows-msvc -p hvk-dev-tools --bin t6-game-compiler -- -D warnings
@@ -27,6 +28,7 @@ jobs:
       # CPU/calibration tests need no GPU or private assets. Hardware tests are
       # ignored by default; the dynamic OpenCL runtime is not loaded here.
       - run: cargo test --locked -p hvk-dev-tools --bin t8-hash-search --features gpu
+      - run: python tools/test-game-compiler.py
       - run: python tools/test-havok-coverage.py
       - run: python tools/generate-havok-stress.py --output artifacts/ci-stress
       - run: cargo test --locked -- --show-output

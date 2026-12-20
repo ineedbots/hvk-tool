@@ -150,3 +150,15 @@ compilation with the original logical chunk path -> identical original bytes.
 Scoreboard and all 1,170 supplied PC game targets now satisfy this test. Analysis
 parity alone does not satisfy this acceptance test. Decompiled source must not
 contain embedded bytecode or depend on a lookup of existing decompiled sources.
+
+### Review rerun limitation (2026-12-20)
+
+The hardened differential runner's focused T8 rerun reproduced an isolated-oracle
+failure on invalid inputs: rejected sources terminated with a stack-overflow
+message instead of a clean canonical diagnostic. The previously frozen oracle
+also reproduces this, independently of the new snapshot filename. A direct launch
+of the rebuilt oracle additionally encountered a fixed-image-address reservation
+failure. Accepted inputs still matched; these operational failures are recorded
+as failures, not syntax-rejection parity. The earlier successful reports remain
+historical evidence; current clean rejection reproducibility needs investigation
+before treating the oracle as stable on this host.

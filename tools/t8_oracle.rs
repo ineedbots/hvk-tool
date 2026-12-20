@@ -1,4 +1,4 @@
-//! Invokes the unmodified compiler/serializer in one pinned local server dump.
+//! Invokes the unmodified compiler/serializer in one pinned local shipping game dump.
 //!
 //! The image never receives its process entry point or TLS callbacks. Each CLI
 //! invocation owns a fresh image/state; Windows reclaims them on process exit.
@@ -20,7 +20,7 @@ const OUTPUT_LIMIT: usize = 256 * 1024 * 1024;
 #[derive(Parser)]
 #[command(about = "Compile source using a pinned local T8 shipping-game memory dump")]
 struct Args {
-    /// Unmodified BlackOps4 - Copy_dump.exe from the verified build
+    /// Unpacked shipping game image from the verified build
     image: PathBuf,
     /// Lua source file (at most 64 MiB); compiled code is never executed
     input: PathBuf,
@@ -28,7 +28,7 @@ struct Args {
     output: PathBuf,
     /// Logical source path without the leading @
     chunk_path: String,
-    /// Enable hi/hl integer literal syntax
+    /// Enable hi integer literal syntax (this build rejects hl)
     #[arg(long)]
     integer_literals: bool,
     /// Preserve debug information instead of stripping all
@@ -99,7 +99,7 @@ impl Image {
         let hash = format!("{:x}", Sha256::digest(&bytes));
         if hash != DUMP_SHA256 {
             return Err(format!(
-                "unsupported server dump SHA-256: {hash}; expected {DUMP_SHA256}"
+                "unsupported shipping game dump SHA-256: {hash}; expected {DUMP_SHA256}"
             ));
         }
         let nt = u32_at(&bytes, 60)? as usize;
@@ -407,7 +407,8 @@ pub fn run() -> Result<(), String> {
                 image.function(0x3755730);
             let top = ptr::read(state.cast::<u8>().add(72).cast::<usize>());
             let mut length = 0;
-            let error = string(state, (top - 16) as *const c_void, &mut length);
+            let object = top.checked_sub(16).ok_or("invalid compiler error stack")?;
+            let error = string(state, object as *const c_void, &mut length);
             let message = if error.is_null() || length > 1024 * 1024 {
                 "no diagnostic".into()
             } else {

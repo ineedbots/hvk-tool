@@ -8,7 +8,7 @@ development executable; the portable hvk-tool CLI does not load game code.
 
 ```powershell
 cargo build --locked --release -p hvk-dev-tools --bin t8-game-compiler
-target/release/t8-game-compiler.exe 'C:/local/BlackOps4 - Copy_dump.exe' input.lua output.luac ui/test.lua
+target/release/t8-game-compiler.exe 'C:/local/t8-pc-unpacked.exe' input.lua output.luac ui/test.lua
 ```
 
 Arguments are the pinned unpacked dump, source, new output, and logical chunk
@@ -26,7 +26,7 @@ isolated oracle does not require building Shield or starting the game.
 | Local image | SHA-256 |
 | --- | --- |
 | Original `BlackOps4 - Copy.exe` | `094a42e0bb93f52eaec8d293da0995302a0c34b958bca5353d73d0e77d0b1bdb` |
-| Accepted `BlackOps4 - Copy_dump.exe` | `03149419d0775a904109923af87e01b1c5173d34681fba293682ad81eb6867db` |
+| Accepted `t8-pc-unpacked.exe` | `03149419d0775a904109923af87e01b1c5173d34681fba293682ad81eb6867db` |
 
 Both supplied PE headers have x64 machine type and timestamp `0x63f68f92`.
 Only the pinned unpacked image is accepted. A different dump can have different
@@ -91,7 +91,7 @@ reserved settings retain constructor defaults.
 ```powershell
 cargo build --locked --release
 python tools/generate-havok-stress.py --output artifacts/t8-game-stress
-python tools/verify-game-compiler.py --target t8-pc --image 'C:/local/BlackOps4 - Copy_dump.exe' --hash-map tests/fixtures/t8-oracle-hashes.csv --stress artifacts/t8-game-stress --output artifacts/t8-game-verification
+python tools/verify-game-compiler.py --target t8-pc --image 'C:/local/t8-pc-unpacked.exe' --hash-map tests/fixtures/t8-oracle-hashes.csv --stress artifacts/t8-game-stress --output artifacts/t8-game-verification
 ```
 
 Use a new output directory. The runner snapshots the executables there so a

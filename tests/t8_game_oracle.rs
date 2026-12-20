@@ -37,3 +37,23 @@ fn shipping_compiler_fingerprints_and_recovery() {
         );
     }
 }
+
+#[test]
+fn unverified_profiles_retain_double_product_modulo_folding() {
+    let a = 1.0_f32;
+    let b = 1e-30_f32;
+    let retained = (f64::from(a) - f64::from((a / b).floor()) * f64::from(b)) as f32;
+    assert_ne!(retained.to_bits(), 0);
+    for target in [Target::T8Ps4, Target::Xbox360, Target::Ps4] {
+        let chunk =
+            codegen::compile_for_target(b"return 1 % 1e-30", "ui/oracle.lua", false, target)
+                .unwrap();
+        assert!(
+            chunk
+                .main
+                .constants
+                .contains(&bytecode::Constant::Number(retained.to_bits())),
+            "{target:?}"
+        );
+    }
+}

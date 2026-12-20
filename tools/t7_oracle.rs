@@ -379,7 +379,8 @@ pub fn run() -> Result<(), String> {
                 image.function(0x3f4210);
             let top = ptr::read(state.cast::<u8>().add(72).cast::<usize>());
             let mut length = 0;
-            let error = string(state, (top - 16) as *const c_void, &mut length);
+            let object = top.checked_sub(16).ok_or("invalid compiler error stack")?;
+            let error = string(state, object as *const c_void, &mut length);
             let message = if error.is_null() || length > 1024 * 1024 {
                 "no diagnostic".into()
             } else {

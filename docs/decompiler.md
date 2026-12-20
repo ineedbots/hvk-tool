@@ -99,8 +99,9 @@ the compiler's XHash fails before output is written.
 
 Identical entries are harmless. Conflicting spellings for one key, including
 case variants of a built-in name, leave the raw `0x…xh` literal in place
-regardless of file order. Unknown values also stay raw. Names outside the
-ASCII identifier syntax use escaped quoted hashes such as `t[@"menu-item"]`.
+regardless of file order. Unknown values also stay raw. Mapped hash values use escaped quoted hashes such as `t[@"GetModel"]` or
+`t[@"menu-item"]`. Function and method name positions retain their required
+identifier hash syntax.
 A hash match proves byte equivalence. Original spelling and case may differ.
 
 Both flags are optional. `--hash-names` supplies identifier candidates for
