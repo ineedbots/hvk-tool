@@ -179,3 +179,46 @@ The separate boundary run (`artifacts/t8/oracle/review-fixed-boundary/report.jso
 still records `require-256` aborting with `0xc0000409`, and deliberately exits 1.
 This known isolated-oracle limitation remains a failure; it is not counted as
 syntax parity or concealed in the accepted-input suite. The 255-byte case passes.
+
+### T8 require mappings (2026-12-20)
+
+Added 4,478 verified module paths to the optional repository hash map. Filenames
+from T8 exports and T7 manifests account for 18,233 of 18,245 encoded-string
+occurrences across the cached readable T8 PC/PS4 exports. The dictionary now
+contains 18,224 entries. Each added path passes the native hash validator.
+
+The writer recovers quoted-require syntax only where the T8 lexer can recreate
+the exact stored string. Unknown paths, conflicting mappings, ordinary string
+uses and non-T8 profiles remain unchanged. All 9,229 cached compiled T8
+occurrences passed mapped recovery and a second explicit comparison of rebuilt
+bytes against their cached inputs. Readable exports are in
+`artifacts/t8/require-readable/{pc,ps4}`. The game-linked focused run at
+`artifacts/t8/oracle/require-mapping/report.json` passed 23 accepted cases with
+exact native and canonical recompilation, four shared rejections and three
+explicit native extensions. Its map includes `a/b` to exercise recovered
+require syntax rather than leaving the encoded argument untouched.
+
+Initially five encoded values remained unresolved: `0501c64f03fcbffe`, `13b9be7a3bb18b43`,
+`42532ef6b6f817cc`, `46c682fb7f8b97de`, and `7ba86678eab61fd3`. References are
+in `ui/main.lua`, `ui/base.lua`, and `lua/lobby/lobbydebug.lua`, including
+development/profile branches and older Zod/DOA HUD imports.
+Hash equality establishes a usable path, not its original case or spelling.
+
+Nine additional user-supplied mappings independently match the T8 hash routine,
+including `!=` and `<`, bringing the dictionary to 18,233 entries. All eleven
+hash-map tests pass with the combined dictionary.
+
+The remaining five paths were then recovered from the T7 playtest source in
+KingslayerKyle/T7LuaRepo at commit `5f45af23887a1d850fba748c45a16ab746da3600`.
+The [main imports](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/main.lua)
+name `ui/uieditor/menus/core_dev_require`, `ui/uieditor/menus/hud/zm_zod_require`
+and `ui/uieditor/menus/hud/cp_doa_require`; the
+[base imports](https://github.com/KingslayerKyle/T7LuaRepo/blob/5f45af23887a1d850fba748c45a16ab746da3600/Dumps/PS4_Playtest_2017-02-23/ui/base.lua)
+name `ui/rat/rat` and `ui/lui/luidev`. All five independently reproduce their T8
+hashes. The filename-only T7 pass missed two names present only as imports.
+
+The final dictionary contains 18,238 entries, including 4,483 module paths.
+`artifacts/t8/require-resolution-complete/report.json` records zero unresolved
+encoded values and all 18,245 occurrences resolved. Repeated mapped recovery
+and explicit recompilation checks passed for all 9,229 cached PC/PS4 chunks;
+the refreshed readable exports remain in `artifacts/t8/require-readable`.

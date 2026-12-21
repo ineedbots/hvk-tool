@@ -88,6 +88,19 @@ impl XHashNames {
     pub(super) fn lookup(&self, key: u64) -> Option<&str> {
         self.0.get(&key)?.as_deref()
     }
+
+    /// Resolve only canonical lexer-produced strings, with a path that the
+    /// quoted-require rewrite reproduces exactly (including dot normalization).
+    pub(super) fn require_path(&self, bytes: &[u8]) -> Option<&str> {
+        let encoded = std::str::from_utf8(bytes).ok()?.strip_prefix("x64:")?;
+        let key = u64::from_str_radix(encoded, 16).ok()?;
+        if encoded != format!("{key:x}") {
+            return None;
+        }
+        let name = self.lookup(key)?;
+        let normalized = name.replace('.', "/");
+        (name.len() <= 255 && xhash(normalized.as_bytes()) == key).then_some(name)
+    }
 }
 
 #[cfg(test)]

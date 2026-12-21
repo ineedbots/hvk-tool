@@ -135,7 +135,11 @@ fn decompile_inner(
             hash_names,
         )?
     };
-    let source = writer::write_mapped(&program, mappings)?;
+    let source = writer::write_mapped(
+        &program,
+        mappings,
+        chunk.target.generation() == crate::bytecode::Generation::T8,
+    )?;
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),
         chunk_path,
