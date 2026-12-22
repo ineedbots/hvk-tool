@@ -11,6 +11,51 @@ pub mod writer;
 
 use crate::{Result, bytecode::Chunk};
 
+/// Source recovery settings. Existing entry points keep verification enabled.
+#[derive(Clone, Copy)]
+pub struct DecompileOptions<'a> {
+    /// Recompile recovered source and require byte-identical output (default true).
+    /// Disabling this does not relax input validation or recovery limits.
+    pub verify: bool,
+    /// Additional T8 function-identifier preimages.
+    pub hash_names: &'a [String],
+    /// Optional T8 display map; None uses built-in names.
+    pub mappings: Option<&'a XHashNames>,
+}
+
+impl Default for DecompileOptions<'_> {
+    fn default() -> Self {
+        Self {
+            verify: true,
+            hash_names: &[],
+            mappings: None,
+        }
+    }
+}
+
+/// Recover source with optional final recompilation verification.
+/// With `verify: false`, returned source has no byte-parity guarantee. Input
+/// serialization, logical-path hashes, analysis and recovery are still checked;
+/// unsupported constructs still fail. Explicit display maps require T8.
+pub fn decompile_with_options(
+    chunk: &Chunk,
+    chunk_path: &str,
+    options: &DecompileOptions<'_>,
+) -> Result<String> {
+    if options.mappings.is_some() && chunk.target.generation() != crate::bytecode::Generation::T8 {
+        return Err(crate::Error::new("hash maps require a T8 target"));
+    }
+    crate::stack::run(|| {
+        decompile_inner(
+            chunk,
+            chunk_path,
+            options.hash_names,
+            options.mappings.unwrap_or_else(|| XHashNames::common()),
+            options.verify,
+        )
+    })
+}
+
 /// Validate a supported stripped chunk and build control-flow/register-use analysis.
 /// The raw chunk is never modified; all normalization lives in this view.
 /// Rejects serialization errors, invalid instruction references/control flow,
@@ -87,7 +132,14 @@ pub fn decompile_with_hash_names(
     chunk_path: &str,
     hash_names: &[String],
 ) -> Result<String> {
-    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names, XHashNames::common()))
+    decompile_with_options(
+        chunk,
+        chunk_path,
+        &DecompileOptions {
+            hash_names,
+            ..Default::default()
+        },
+    )
 }
 
 /// Recover byte-verified source using a prevalidated display map. The separate
@@ -98,10 +150,15 @@ pub fn decompile_with_mappings(
     hash_names: &[String],
     mappings: &XHashNames,
 ) -> Result<String> {
-    if chunk.target.generation() != crate::bytecode::Generation::T8 {
-        return Err(crate::Error::new("hash maps require a T8 target"));
-    }
-    crate::stack::run(|| decompile_inner(chunk, chunk_path, hash_names, mappings))
+    decompile_with_options(
+        chunk,
+        chunk_path,
+        &DecompileOptions {
+            hash_names,
+            mappings: Some(mappings),
+            ..Default::default()
+        },
+    )
 }
 
 fn decompile_inner(
@@ -109,6 +166,7 @@ fn decompile_inner(
     chunk_path: &str,
     hash_names: &[String],
     mappings: &XHashNames,
+    verify: bool,
 ) -> Result<String> {
     validate_names(hash_names.iter().map(String::as_str), |_| {})?;
     if !hash_names.is_empty() && chunk.target.generation() != crate::bytecode::Generation::T8 {
@@ -140,6 +198,9 @@ fn decompile_inner(
         mappings,
         chunk.target.generation() == crate::bytecode::Generation::T8,
     )?;
+    if !verify {
+        return Ok(source);
+    }
     let actual = crate::compiler::codegen::compile_for_target(
         source.as_bytes(),
         chunk_path,

@@ -2,11 +2,12 @@
 //!
 //! Supports T6 PC x86/x64, Xbox 360, PS3, Wii U, PS4 and PS5 stripped format 13 chunks. The bytecode target
 //! controls byte order and size fields independently of the host architecture.
-//! Binary I/O preserves serialized bits; decompilation returns source only after
-//! a complete native recompilation matches the input bytes.
+//! Binary I/O preserves serialized bits; by default decompilation returns source
+//! only after a complete native recompilation matches the input bytes. Explicit
+//! [`decompiler::DecompileOptions`] can skip this final check for unverified output.
 //! T7 PC and PS4 format 14 also supports native compilation, verified source recovery,
 //! raw/editable/checked assembly and semantic analysis. Some T7 recovery shapes
-//! remain unsupported; decompilation never emits source that fails byte parity.
+//! remain unsupported; verified decompilation never emits source that fails byte parity.
 //! T8 PC and PS4 add exact XHash constants and byte-verified source recovery.
 //! See `docs/t8-pc.md` and `docs/t8-ps4.md` for the measured corpus and outstanding cases.
 //!

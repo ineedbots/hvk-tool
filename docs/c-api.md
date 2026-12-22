@@ -57,11 +57,15 @@ the CLI. Target names are the canonical names listed in the README.
 
 Flags are specific to each operation: `HVK_INTEGER_LITERALS` for compilation,
 `HVK_EDITABLE` for disassembly, `HVK_CHECK` for assembly, and `HVK_NO_HASH_MAP`
-for T8 decompilation. Unknown flags are errors. T8 `hash_names` accepts the same
+for T8 decompilation. `HVK_NO_VERIFY` skips final recompilation for decompilation
+on any target; combine it with other decompile flags using bitwise OR.
+Unknown flags are errors. T8 `hash_names` accepts the same
 identifier-line dictionary as `--hash-names`; `hash_map` accepts the same CSV as
 `--hash-map`. Leave both empty to use built-in display names, or use
-`HVK_NO_HASH_MAP` for numeric output. Exact recompilation verification remains
-mandatory during decompilation.
+`HVK_NO_HASH_MAP` for numeric output. Exact recompilation verification is enabled
+by default. With `HVK_NO_VERIFY`, output is unverified; input validation, path
+checks and recovery limits remain in effect. The v1 request layout is unchanged.
+Libraries built before this flag was added reject it as an unsupported flag.
 
 ## Ownership and errors
 

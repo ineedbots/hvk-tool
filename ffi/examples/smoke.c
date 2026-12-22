@@ -36,6 +36,16 @@ int main(void) {
         r.flags = !strncmp(targets[i], "t8-", 3) ? HVK_NO_HASH_MAP : 0;
         r.input = original;
         decompiled = execute(&r);
+        {
+            HvkResult *unverified;
+            HvkBytes checked, unchecked;
+            r.flags |= HVK_NO_VERIFY;
+            unverified = execute(&r);
+            checked = hvk_result_bytes(decompiled);
+            unchecked = hvk_result_bytes(unverified);
+            require(checked.len == unchecked.len && !memcmp(checked.data, unchecked.data, checked.len));
+            hvk_result_free(unverified);
+        }
         r.operation = HVK_COMPILE;
         r.flags = HVK_INTEGER_LITERALS;
         r.input = hvk_result_bytes(decompiled);

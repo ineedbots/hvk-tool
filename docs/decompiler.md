@@ -2,9 +2,23 @@
 
 Bytecode analysis, a source AST, a Lua writer, straight-line source recovery and
 closure/upvalue reconstruction, conditionals and loop recovery are implemented.
-The CLI `decompile` command emits source only
+By default, the CLI `decompile` command emits source only
 after the native compiler reproduces every original byte. Unsupported constructs
 or mismatches fail before writing output. No C# engine is invoked at runtime.
+
+Use `--no-verify` to skip the final native recompilation and byte comparison:
+
+```sh
+hvk-tool decompile compiled.lua --chunk-path ui/example.lua --no-verify -o recovered.lua
+```
+
+This returns recovered source without a byte-parity guarantee. It does not relax
+input serialization, logical-path hashes, instruction validation, resource limits
+or source recovery rules; unsupported constructs still fail. The Rust equivalent
+is `decompile_with_options` with `DecompileOptions { verify: false,
+..Default::default() }`. Existing Rust entry points remain verified by default.
+The C equivalent is the decompile-only `HVK_NO_VERIFY` flag, which can be combined
+with `HVK_NO_HASH_MAP` and optional dictionaries.
 
 [T7 PC](t7-pc.md) now supports target-aware semantic decoding and bounded
 control-flow/register-use analysis, including bitwise RK/BK variants and inline
