@@ -203,6 +203,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hvk-ffi"
+version = "1.0.0"
+dependencies = [
+ "hvk-tool",
+]
+
+[[package]]
 name = "hvk-tool"
 version = "1.0.0"
 dependencies = [
