@@ -33,6 +33,9 @@ platform and coverage work remains tracked in [#22](https://github.com/ineedbots
 
 ## Build and use
 
+Other applications can use the Rust library or the [C-compatible interface](docs/c-api.md),
+which provides shared/static libraries and a public C header.
+
 Install Rust through rustup and run `cargo build --release --locked`. The repository
 pins the toolchain. Run `hvk-tool` from `target/release` or put that directory on
 your PATH. Linux ARM64 builds support a [Raspberry Pi 3B+ with a 64-bit OS](docs/linux-arm64.md).
