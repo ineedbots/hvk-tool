@@ -3,8 +3,9 @@
 Native Rust compiler, decompiler, assembler and disassembler for stripped Black Ops II (T6),
 Black Ops III (T7) and Black Ops 4 (T8) HavokScript on Windows and Linux.
 
-Decompilation returns source only after native recompilation reproduces every input
-byte. Stripped names can have several valid spellings. The executable runs without
+By default, decompilation returns source only after native recompilation reproduces every input
+byte. Use `--no-verify` to skip this check and return unverified recovered source.
+Stripped names can have several valid spellings. The executable runs without
 C, C# or a game runtime.
 
 ## Targets
@@ -43,7 +44,7 @@ your PATH. Linux ARM64 builds support a [Raspberry Pi 3B+ with a 64-bit OS](docs
 | Command | Example | Options |
 | --- | --- | --- |
 | Compile | `hvk-tool compile input.lua --chunk-path ui/test.lua -o compiled.luac` | `--integer-literals` enables hexadecimal `hi` and `hl` |
-| Decompile | `hvk-tool decompile compiled.luac --chunk-path ui/test.lua -o recovered.lua` | T8 [display mappings](docs/decompiler.md#readable-t8-hashes) via [`--hash-map data/t8-hash-map.csv`](data/t8-hash-map.csv), numeric hashes via `--no-hash-map`, function identifiers via `--hash-names` |
+| Decompile | `hvk-tool decompile compiled.luac --chunk-path ui/test.lua -o recovered.lua` | `--no-verify` skips final recompilation; T8 [display mappings](docs/decompiler.md#readable-t8-hashes) via [`--hash-map data/t8-hash-map.csv`](data/t8-hash-map.csv), numeric hashes via `--no-hash-map`, function identifiers via `--hash-names` |
 | Disassemble | `hvk-tool disassemble compiled.luac -o script.hvka` | `--editable` uses symbolic operands and automatic alignment |
 | Assemble | `hvk-tool assemble script.hvka -o restored.luac` | `--check` validates operands and control flow |
 

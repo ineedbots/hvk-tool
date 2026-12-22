@@ -58,7 +58,7 @@ enum Command {
         #[arg(long)]
         integer_literals: bool,
     },
-    /// Decompile supported T6/T7/T8 bytecode; require an exact recompilation match.
+    /// Decompile supported T6/T7/T8 bytecode; verify exact recompilation by default.
     Decompile {
         #[command(flatten)]
         files: Files,
@@ -74,6 +74,9 @@ enum Command {
         /// Keep T8 display hashes numeric, including built-in names.
         #[arg(long, conflicts_with = "hash_map")]
         no_hash_map: bool,
+        /// Skip final recompilation and byte comparison; output is unverified.
+        #[arg(long)]
+        no_verify: bool,
     },
 }
 
@@ -190,6 +193,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             hash_names,
             hash_map,
             no_hash_map,
+            no_verify,
         } => {
             let input = read_limited(&files.input, bytecode::MAX_BYTES)?;
             let chunk = bytecode::read_for_target(&input, target)?;
@@ -208,16 +212,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            let source = if let Some(mappings) = mappings {
-                hvk_tool::decompiler::decompile_with_mappings(
-                    &chunk,
-                    &chunk_path,
-                    &names,
-                    &mappings,
-                )?
-            } else {
-                hvk_tool::decompiler::decompile_with_hash_names(&chunk, &chunk_path, &names)?
-            };
+            let source = hvk_tool::decompiler::decompile_with_options(
+                &chunk,
+                &chunk_path,
+                &hvk_tool::decompiler::DecompileOptions {
+                    verify: !no_verify,
+                    hash_names: &names,
+                    mappings: mappings.as_ref(),
+                },
+            )?;
             write_output(
                 &files,
                 &[hash_names.as_deref(), hash_map.as_deref()],

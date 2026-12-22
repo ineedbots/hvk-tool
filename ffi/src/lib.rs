@@ -53,7 +53,7 @@ fn utf8(bytes: &[u8]) -> Result<&str> {
 unsafe fn run(request: HvkRequestV1) -> Result<Vec<u8>> {
     let allowed = match request.operation {
         1 | 3 | 4 => 1,
-        2 => 2,
+        2 => 2 | 4,
         _ => return Err(Error::new("unknown operation")),
     };
     if request.flags & !allowed != 0 {
@@ -82,15 +82,22 @@ unsafe fn run(request: HvkRequestV1) -> Result<Vec<u8>> {
             let chunk = bytecode::read_for_target(input, target)?;
             let names = decompiler::parse_hash_names(names_bytes)?;
             let mappings = if request.flags & 2 != 0 {
-                decompiler::XHashNames::default()
+                Some(decompiler::XHashNames::default())
             } else if map_bytes.is_empty() {
-                return Ok(
-                    decompiler::decompile_with_hash_names(&chunk, path, &names)?.into_bytes()
-                );
+                None
             } else {
-                decompiler::XHashNames::parse(map_bytes)?
+                Some(decompiler::XHashNames::parse(map_bytes)?)
             };
-            Ok(decompiler::decompile_with_mappings(&chunk, path, &names, &mappings)?.into_bytes())
+            Ok(decompiler::decompile_with_options(
+                &chunk,
+                path,
+                &decompiler::DecompileOptions {
+                    verify: request.flags & 4 == 0,
+                    hash_names: &names,
+                    mappings: mappings.as_ref(),
+                },
+            )?
+            .into_bytes())
         }
         3 => {
             let chunk = bytecode::read_for_target(input, target)?;
@@ -179,5 +186,57 @@ pub unsafe extern "C" fn hvk_result_bytes(result: *const HvkResult) -> HvkBytes 
 pub unsafe extern "C" fn hvk_result_free(result: *mut HvkResult) {
     if !result.is_null() {
         drop(unsafe { Box::from_raw(result) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span(bytes: &[u8]) -> HvkBytes {
+        HvkBytes {
+            data: bytes.as_ptr(),
+            len: bytes.len(),
+        }
+    }
+
+    #[test]
+    fn no_verify_is_decompile_only_and_skips_the_final_check() {
+        let mut chunk =
+            codegen::compile_for_target(b"return 42", "test.lua", false, bytecode::Target::Pc)
+                .unwrap();
+        chunk.types.swap(0, 1);
+        let bytes = bytecode::write(&chunk).unwrap();
+        let mut request = HvkRequestV1 {
+            operation: 2,
+            flags: 0,
+            target: span(b"t6-pc"),
+            input: span(&bytes),
+            chunk_path: span(b"test.lua"),
+            hash_names: span(b""),
+            hash_map: span(b""),
+        };
+        // All spans and handles remain alive through each call and each handle
+        // is released once, after its diagnostic/output has been inspected.
+        unsafe {
+            let checked = hvk_run_v1(&request);
+            assert_eq!(hvk_result_status(checked), 1);
+            let diagnostic = hvk_result_bytes(checked).read().unwrap();
+            assert!(utf8(diagnostic).unwrap().contains("not byte-identical"));
+            hvk_result_free(checked);
+            request.flags = 4;
+            let unchecked = hvk_run_v1(&request);
+            assert_eq!(hvk_result_status(unchecked), 0);
+            assert!(!hvk_result_bytes(unchecked).read().unwrap().is_empty());
+            hvk_result_free(unchecked);
+            for operation in [1, 3, 4] {
+                request.operation = operation;
+                let rejected = hvk_run_v1(&request);
+                assert_eq!(hvk_result_status(rejected), 1);
+                let diagnostic = hvk_result_bytes(rejected).read().unwrap();
+                assert!(utf8(diagnostic).unwrap().contains("unsupported flags"));
+                hvk_result_free(rejected);
+            }
+        }
     }
 }

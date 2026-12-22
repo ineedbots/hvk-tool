@@ -29,6 +29,7 @@ typedef struct HvkResult HvkResult;
 #define HVK_EDITABLE 1u         /* Disassemble only. */
 #define HVK_CHECK 1u            /* Assemble only. */
 #define HVK_NO_HASH_MAP 2u      /* Decompile only. */
+#define HVK_NO_VERIFY 4u        /* Decompile only: skip final byte-parity check. */
 #define HVK_OK 0u
 #define HVK_ERROR 1u
 #define HVK_PANIC 2u
@@ -46,6 +47,8 @@ typedef struct HvkResult HvkResult;
  * Empty hash_map uses built-in names unless HVK_NO_HASH_MAP is set.
  * hash dictionaries and HVK_NO_HASH_MAP require a T8 target.
  * HVK_NO_HASH_MAP conflicts with nonempty hash_map.
+ * Verification is on by default. HVK_NO_VERIFY skips final recompilation and
+ * comparison only; source is then unverified. Input/recovery checks still apply.
  * Layout is frozen for v1; future request layouts use a new entry point.
  */
 typedef struct {
