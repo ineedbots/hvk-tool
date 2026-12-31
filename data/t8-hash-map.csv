@@ -31,7 +31,9 @@
 0037583579a3dcbe,ui/uieditor/widgets/arena/arenaleagueplayrubyslot
 003aa4f815ba2261,showpromoeventpopup
 003aa5fc267dc2c8,uie_ui_menu_cac_text_bg01
+0040a4f8228ac959,t7_hud_mod_quick_regen_256
 004346b668fe3054,menu/ftue_weapon_desc
+0043e4122cbbe4a3,uie_mp_matchstart_framebackground_merged
 0048863afcab54a9,uie_ui_hud_hvo_bar
 004adab6b12122be,ui/uieditor/widgets/craft/emblemeditor/emblemiconclipboard
 004b5dcfb002087d,menu/privacy_settings_state_complete
@@ -361,6 +363,7 @@
 02776b818a4ef8ef,ui/uieditor/widgets/tablet/tabletlocationselector_frame
 02780adec446f483,aar/defeat
 027850b175229fbe,ui/uieditor/widgets/hud/equipment/blackhat/blackhat
+027a5b9ffe84b2b9,zm_callings_rewards/factionreward_rejection_desc
 027b699a6b2378f5,uie_t7_cp_hud_vehicle_wasp_outsideringline
 027c1de5dfc08228,uie_ui_hud_vehicle_hellstorm_corner_line
 027e79f1d382a1da,uie_ui_icon_wz_hud_vehicle_atv
@@ -384,6 +387,7 @@
 029c467d47773861,ui/uieditor/widgets/notifications/xp/doublexpiconsfrontendsmallinternal
 02a1bd37927eb1ca,codcaster/tool_settings_panels
 02a520050ddd47ff,uie_mecha_lights
+02a58b3ae6de7cc7,tu4_dedicateddcreqos_minutes
 02a73071ab8097fb,zmui/str_position_4
 02a73371ab809d14,zmui/str_position_1
 02a73571ab80a07a,zmui/str_position_3
@@ -492,6 +496,7 @@
 035b6bf6242a52d2,menu/lb_page_down
 035e24c3255091df,menu/decal_groups_full
 035faba1c9ed9d10,uie_callingcards_game_victories_diver_right
+0361bc83faa4939c,ui_icon_director_zm_playlist_preview_icedayinhell
 03625a0d08a5c80d,ui/uieditor/widgets/lobby/common/fe_focusbarcontainer
 036319cdc4eb1032,social_menu/notification_friend_declined
 03675df788f5357b,ui/uieditor/widgets/footer/footerbutton_optionsbtncontainer
@@ -1123,6 +1128,7 @@
 07870cd676671478,menu/contract_exchange_activate_complete_title
 0789588940a34392,uie_t7_zm_hud_ammo_bbgumtexture
 07895a9e2a5208f5,ui/uieditor/widgets/cac/weaponpersonalization/reticlegroupcontainer
+0789a4de9fee4913,expandermainplayersettingoption
 0789df1c27e15a69,lb_mp_gm_gun_hc
 078a6742e3f9a2ed,uie_menu_common_gradient_bg
 078b5b62acc867e6,camo_active_dlc1_masks_wrapper_2crates
@@ -1178,6 +1184,7 @@
 07e517cff26dee76,loot_cratebundleextracount
 07e88de2d7c76449,ui/uieditor/widgets/commonlistbuttongenericinternal
 07e8b272a3927dab,uie_ui_menu_cac_primary_button_top_bar_focused
+07ea964d9cc64652,outfit_global_warpaint_s4_tattoo_spectre
 07eac82ffc1ba9e1,uie_ui_hud_wz_hud_core_icon_pandemic
 07efc49b496d15b0,clan/squad_invite_desc
 07f35b82ea88a7d5,clan/join_clan_invite_only_title
@@ -1432,6 +1439,7 @@
 09bd8feca6158847,ingame_player_status_last_stand
 09c20f78c21f507d,uie_ui_menu_zombies_cac_special_weapon_inspect_off
 09c229ee624f5b47,ui/uieditor/widgets/aar_t8/levelup/aarlevelupoverlay_leveluptextinternal
+09c695bad15f589a,cpui/minigames_select
 09c721e9b72aa904,uie_ui_hud_vehicle_ac130_weapon_rotate_divider
 09cd0d30ecb61464,objective_time
 09cd16e82bd2a83a,ui/uieditor/menus/ftue/betaunlockpopup
@@ -1608,6 +1616,7 @@
 0ab6992ef59c58a1,join_result_migrate_in_progress
 0ab769c72f266516,aar/victory
 0ab831384cfa3838,lb_mp_gm_heist
+0ab8e3637d379a77,dev_optionlistfocusmodelbehavior
 0ab8f7f2a4bde709,ui/uieditor/widgets/craft/craftlayercount
 0abbc4c99c38383f,uie_t7_hud_enemysatellite_diamond_top_small
 0abd9d2111472f07,ui/uieditor/widgets/demo/demobuttonprompt
@@ -2013,6 +2022,7 @@
 0d6e737e18961bdc,mpui/shoutcaster
 0d6f0384367e76dc,lobbySearchQueryId
 0d6f5b6c5a26b198,SYSINFO_CONSOLE_ID
+0d70cad0e674af1f,ui_icon_director_zm_playlist_preview_gauntlet_white
 0d71011c74942e2f,menu/ftue_attachment_desc
 0d73fbe78518a345,ui/uieditor/widgets/codcaster/playerlistrowvalue
 0d762908b71f5449,arena/league_play_ladders
@@ -2057,6 +2067,7 @@
 0dd778a9bfa8090d,ui/uieditor/widgets/specialist/jumpkititementry
 0dd83fc85a90b9de,build_stringfield_build_machine
 0dda2b9cc83282f8,uie_ui_hud_core_frame_ammo_widget_gold
+0ddc9e66934ffdab,loot_usegeneratedcsvsonly
 0ddd82d5235e28e7,menu/contract_purchase_confirm_title
 0dddb3a5b7ce38f1,menu/new_dlc_available
 0ddf4eed89a60b8e,zmelixirextracredit
@@ -2092,6 +2103,7 @@
 0e0f1cae8e5dda06,menu/fileshare_delete_desc
 0e12929dde999430,detailsicon
 0e137e1ad55735ac,loot_sunset_rng_cp_price
+0e1464e83fbcb490,mpui/party_up_tier_boost_body_host
 0e14b8d67cb9da83,menu/fileshare_delete_prompt_desc
 0e1789115a2356e7,LuiVM_Event
 0e1ae605b30b1f72,ui/uieditor/widgets/vehiclehuds/ai_tank/vhud_ai_tank_button_layout
@@ -2475,6 +2487,7 @@
 10915bfc400ee19b,ui/uieditor/widgets/zmfrontend/armory/armory_attachmentlist
 10916b410ff0aaec,storeproductpurchasestatus
 1092bc25e18d296f,lobby_client_filter_type_all
+10956c9a593b283c,tu16_zm_loot_season_4_mk2_weapons_enabled
 1095e936761a00a4,uie_ui_menu_callingcards_circusclown_leftarm
 109d49e3470828da,ui/uieditor/widgets/codcaster/codcastersettingssidebardisplaysettingscontainer
 109d7affdee01e9d,uie_ui_icon_callingcards_zm_zombie_hunter_08_background
@@ -2645,6 +2658,7 @@
 11ad09f12c51d044,outfit_holidays_extra_warpaint_krampus_nikolai
 11ad685511c2cd38,BUTTON_RSTICK
 11adf7d5a0cde86a,uie_plane_parts
+11aea8301d2466f7,ui_icon_director_zm_playlist_gauntlet_preview
 11af6b0a327db28a,menu/registration
 11afc54394039b37,demo_keyboard_clip_name_ingame
 11b4c8138db31275,ui/uieditor/widgets/itemshop/supplychain/discounttierswidget
@@ -3171,6 +3185,7 @@
 1518f5ad837a5c5b,demo_highlight_reel_player_filter_only_me
 15193ea7825dc097,luitween_ease_both
 1519b7131242305e,dlog_event_keybinds_gp
+1519d21799a7d188,uie_ui_hud_bountyhunter_tileable_header_bg
 151a5d15e57f49ce,uie_ui_menu_aar_zm_stamp
 151ae669eeb81040,mpui/equip_take_two
 152009380e7cf786,uie_ui_menu_mtx_card_wrapper_reflection02
@@ -3387,6 +3402,7 @@
 16920193513ef22a,outfit_halloween_extra_warpaint_demon_nikolai
 1692701bea54fdc4,menu/ftue_bm_sunset_desc
 16933f4d2b4d95c9,zmui/equipment
+16954d4a1a455750,zmweapon/special_weapon_get_power_up
 16968efb9d8cc09f,mpui/optics_not_available
 16975da716b3a3fd,uie_ui_menu_aar_info_grid_sub
 169811927938fcd7,LobbyGetGameType
@@ -3836,6 +3852,7 @@
 1961e616ae14b756,menu/fileshare_delete_success
 19662d74ead22c79,PlatformSessionXboxSetJoinRestriction
 19672e391e0bf3dd,GetRoundsPlayed
+196acd5a9b6e5230,uie_ui_endofgame_pip_frameinnershadow
 196c1401113dad5c,mp_specialist_hq/narrative_videos_tab
 196eea70eac07218,damageFeedbackState
 19716328bac3658f,uie_ui_menu_mp_scoreboard_list_name_bg
@@ -3929,6 +3946,7 @@
 1a0d0734cb6cc146,SetEditBoxAsNumerical
 1a0dc137e93fba11,uie_zm_hud_allybgmainmask
 1a10ce63c9b72bc9,ui_icon_callingcards_prestigemaster
+1a11c376ccdcba5a,haslastinputchangedfromortokeyboardandmouse
 1a13d89ba9fbca24,ball
 1a15336cfb3ae9ce,loot_ui_icon_stickers_zm_gauntlet_icedayinhell
 1a15d2b49843a6eb,menu/prestige_icon_n
@@ -4015,6 +4033,7 @@
 1a95033f5a0ffe7d,uie_ui_hud_selectspawn_timer_normal
 1a96543d6a13357f,FileshareStartup
 1a9843733d264940,ui/uieditor/menus/vehiclehuds/scorestreaks/vhud_ms
+1a994c621186678c,uie_pc_bnetstore_keyartbackground_4k
 1a9a2a89901872f9,ui/uieditor/widgets/footer/footerbutton_addcontrollerhelpcontainer
 1a9ae1e6bc1cfedc,mpui/x_meters
 1a9b9965f6f12714,ui/uieditor/widgets/social/social_infopane_presence
@@ -4345,6 +4364,7 @@
 1cd225959429367c,menu/options_network_about_geographical_region
 1cd28c4e40235dfb,clan_task_remove_group_member
 1cd2b81e6587957a,theater_video
+1cd447775e2be007,lobbymatchmakingupdatelibdedijoinability
 1cd4d3b3b862f8c1,menu/tab_options_caps
 1cd55f9ef35b7ce2,arena_game_state_unplayed
 1cd7eb3f7d80e6f7,menu/hud_vehicle_cycle_weapon
@@ -4753,6 +4773,7 @@
 1f937e5c8bd79380,lb_mp_gm_control_hc
 1f9b69e79c09279d,playlist_lowpop_blacklist
 1f9bc5593dca6179,arena/fifth_rank
+1f9bf174ccfaa519,mp_gametypes_warzone/name_caps
 1f9edea02a28ca27,zm_callings_tasks/step_status
 1f9f0b8e0bb6809b,menu/entitle_cable_guys_calling_card_desc
 1f9f0e41049e1efe,ui/uieditor/widgets/zmfrontend/laboratory/zm_laboratorydescriptiondivider
@@ -5115,6 +5136,7 @@
 21eab670a73e8464,menu/codaccount_country_es
 21eb601845e53335,uie_t7_hud_rocketlauncher_targetreticle
 21ec124551c8b7e5,menu/cannot_join_lobby_locked
+21ec34717a510be7,zm_callings_rewards/factionreward_rejection
 21ecf9ac837d919c,uie_ui_icon_callingcards_dystopian_head
 21ee153317e38fb5,menu/emblem_overrides_caps
 21ee9d70a74242c0,menu/codaccount_country_fr
@@ -5380,6 +5402,7 @@
 23841ab6604548a6,GetReceivedFriendRequests
 2384afdd08f080ae,ui/uieditor/widgets/callingcards/loot2/callingcards_loot2_warriorcreatures_hat
 238658fdf58e2a85,GetAdjustedWinPercentage
+2388f0df7f9f9652,korea_event/ruin_getaway_outfit
 238a1943270a668e,last_game_match_id
 23921533d003b197,lb_mp_gm_gun
 2395cb6a23357af6,menu/use_fresh_start
@@ -5420,6 +5443,7 @@
 23da6a4276ef1cef,itemgroup_tactical
 23dad43b52de01e6,xenon_controller_top
 23dc6565e1ff0015,uie_ui_menu_common_focus_bracket_bottom_left
+23dcd6b96c1f06a4,ui_icon_director_zm_playlist_preview_gauntlet_hellcatraz
 23df876f5ec00d2c,gadget_emergency_melee
 23e0045b2bfbc092,QoSErrorShutdown
 23e06b3b01eafbe3,outfit_holidays_extra_warpaint_snowman_scarlett
@@ -5622,6 +5646,7 @@
 2515fcdb7acde743,ui/uieditor/widgets/vehiclehuds/mothership/vhud_ms_framebottomleft
 25174e1cf5a020d4,promopopuptitle
 2517e94c3b16a2cb,uie_ui_hud_icepick_blur_window
+25184d02e502acd9,gadget_hornet_swarm
 2518fc0274f3af11,ui_icon_blackmarket_reserves_crate_x15_preview
 2519811edd9ff6df,ui/uieditor/widgets/pc/footer/footerbutton_player_internal
 251a3136d617a48d,ui/uieditor/widgets/zmfrontend/zmreadyup
@@ -5781,6 +5806,7 @@
 262843b22fdd53ab,uie_ui_menu_scorestreaks_selected_frame_bg
 26287ca575b55ec0,menu/hide_loadout
 262bc418020e30af,challengetypestring
+26341d58561b3b7e,getweaponmodeindependenthashfromxhash
 2635890f53e8633d,zmperksetherealrazor
 26385641db19d152,ui/uieditor/widgets/competitive/competitiveoverviewrankbanner
 2638d9c46e59e807,ui/uieditor/widgets/codcaster/codcasterminimapname
@@ -5937,6 +5963,7 @@
 273a226dd998c3fc,options/display_adapter_auto_detect
 273dc942a1d447f7,ui/uieditor/widgets/cplevels/cphostskippingscene
 273dc9ec294d76b4,ui/utility/pcplayeraccountutility
+273dfb188de1a27d,is_interrupted_after_finish
 273e75f9f7cd05db,is_mp
 27404d60993e1b7b,outfit_halloween_extra_warpaint_gargoyle_crash
 2742854d20bb9b14,menu/enabled
@@ -6129,6 +6156,7 @@
 285b404e7bd35400,platform/mode
 285bab6972d766d5,ui/uieditor/widgets/director/directorcustomgamebuttoncountdown
 285db3b5f7131d82,ui/uieditor/widgets/mphudwidgets/codcaster/codcastertimer
+285dd76d86726869,menu/entitle_mcfarlane_ruin_calling_card
 285f070d3156af02,ui_breadcrumb_tasks_per_frame
 28620eb61317d384,uie_ui_icon_callingcard_survivor_arm
 2862be43bba920bb,menu/fte_zm_set_up_match
@@ -6454,6 +6482,7 @@
 2a90af2fa81cf8ea,lobbyadvertiseteamsizemax
 2a9255c570c68aa8,ui/uieditor/widgets/startmenu/options/startmenuoptionsmainframe
 2a92df43d53dfabf,uie_menu_mp_frontend_icon_medal
+2a938c74c48ddb56,uie_ui_menu_zm_common_talisman_status_button_banner_bg
 2a93ba27072e9595,ui/uieditor/widgets/callingcards/callingcards_zombies
 2a93e67ff169d892,code01mtx
 2a957a65ba47ec51,uie_t7_cp_hud_vehicle_ground_reticleu
@@ -6691,6 +6720,7 @@
 2c5ad04fdf32924a,GetGroupList
 2c5c31373530028d,enemycarriervisible
 2c5ca210e8cd6906,ui/uieditor/widgets/codcaster/codcasterplayerlistrowwidgettextinternal
+2c5cea5c9ccda5dd,aar/squadmate_alive_pending
 2c5dde8fe569cc06,uie_ui_hud_core_armor_bar_fill_long
 2c63dc8f5263efb7,xboxlive/play_local_desc
 2c6873b923c6686c,uie_ui_menu_mp_scoreboard_list_score_bot
@@ -6734,6 +6764,7 @@
 2cabc3612e8ad001,uie_ui_menu_mp_scoreboard_map_grid03
 2cabc4612e8ad1b4,uie_ui_menu_mp_scoreboard_map_grid04
 2cae070771ccae1f,ui/uieditor/widgets/startmenu/startmenu_options_network_descriptionpanels
+2cb0d4a1da707592,director/search_failed_backoffrequest
 2cb211f53f96c674,getlasttimemetformatted
 2cb30d895d0912d1,uie_vehicleprompt_hold
 2cb5bf4e094259d8,ui/uieditor/menus/hud/hud_zm_require
@@ -7011,6 +7042,7 @@
 2ec61c43d90fcf56,mpui/loadoutslot_herogadget_usage_pc
 2ec643dc2290f6b8,online/support_url
 2ec77ad28a19f8e0,storage_zm_stats_online
+2ec8bb204a4e0070,uie_codcaster_playerlist_teamdheader
 2eccd142a8e115f6,uie_carbackgroud_flipbook
 2ecd1931cdceb2fb,gamedata/loot/contracts/loot_contract_grigori_weaver.csv
 2ed095114fda1463,lua/lobby/matchmaking/lobbymatchmakingmp
@@ -7024,6 +7056,7 @@
 2edd48faf8db084f,ui/uieditor/luielems/mp/success_screen
 2ee0d0d92d77bf8b,ui/uieditor/widgets/vehiclehuds/mothership/vhud_ms_framebottomcenter
 2ee246008306a24c,playerstatsbygametype
+2ee7d4566105847a,uie_ui_menu_draft_dot_patttern
 2ee92989f80a5908,ui/utility/videostreamingutility
 2eea35e191ee4086,ui/uieditor/widgets/zmhudwidgets/inventory/zminvtalisman
 2eec04ec8cdb9467,ui/uieditor/widgets/arena/arenamapandgametypecontainer
@@ -7402,6 +7435,7 @@
 3149a2de2833bad4,mpui/kills_caps
 314ab47ffb48a077,ui/uieditor/widgets/pc/pc_tabsarrow
 314af98ca73c8c84,ui/avg_ekia_d
+314c0da3363e75cb,menu/pcprelaunchmessage
 314da682871bc56e,ui/uieditor/widgets/cac/classminipreview/classminipreviewtalentitem
 314f55599dc04fe0,hls_quality
 314f5cb7dede32ce,ui/uieditor/widgets/systemoverlays/systemoverlay_prestigerewarditem
@@ -7662,6 +7696,7 @@
 3301910733be3180,korealegal/special_event_popup_message
 33037f6188bd285f,ztcm
 33047e45ced1f5a4,IsRepositioningCameraMarker
+3308f3f87b815f14,menu/entitem_mcfarlane_seraph_callingcard
 330934e4914d5786,gsol_mp_clantag_restriction
 330a5823b06ef289,gadget_repulsor_drone
 330bf48156864b3b,uie_ui_icon_loadouts_breadcrumb
@@ -7816,6 +7851,7 @@
 33f7d8b1c7d7840c,ui/uieditor/widgets/pc/hud/buttonprompt3d/pc_buttonprompt3dbind
 33f81a0bfada5cde,uie_ui_hud_icepick_breach_box2
 33f83d7ce4bd7b68,TEAM_AXIS
+33f8e0237f44b0e2,ui_icon_director_zm_playlist_preview_superbloodwolf
 33fb470eb47879e8,ui/uieditor/widgets/combattraining/vodbuttonprompt
 33fd2737b5a1db2e,lootcratetype
 33febbde5ef32cb5,ui/uieditor/widgets/zmhudwidgets/inventory/zminvobjectiveprogressring
@@ -8098,6 +8134,7 @@
 35cb4c01f97ae708,lobby_joinable_no_game_paused
 35cc7e8d8ef6635e,ui/uieditor/widgets/pc/socialmenu/pc_battlenetfriend_offline
 35d043c11fb29cab,menu/join_result_cp_required
+35d28f97b2c14cd7,lobbypeertopeerregisterpeer
 35d3ee5846655da6,ui/uieditor/widgets/customgames/customgames_optioncategorycustomlabel
 35d46ceab572332e,uie_t7_cp_hud_vehicle_ground_vignette2
 35d497c1e7ee7ebe,ui/uieditor/widgets/warzone/warzoneinventorymenuitemsmall_internal
@@ -8199,6 +8236,7 @@
 367b78dcff483b23,menu/app_loadout_accepted
 367c1198992e2a96,GCRestart
 367c8b57daa18922,zm_bgb_burned_out
+367d192b65e5f363,menu/entitle_mcfarlane_ruin_calling_card_desc
 367d23f5824c8b97,uie_ui_icon_callingcards_operations_humiliation_unforgiving_rays
 367d2bcc05f51442,uie_zm_hud_inventory_challengeframe
 367f78c5fc3fabc3,ui/uieditor/widgets/craft/emblemeditor/emblempulselayerwidget
@@ -8496,6 +8534,7 @@
 38851419c3d83bd3,demo/cut_segment
 388535a8640704e2,warzonewaitinglobby
 388d0d20faf1996d,regulation_get_preference_fetch_complete
+3891dc3183d8b5af,uie_ui_endofgame_pip_pattern
 3892ddbdc34bee3b,img_t7_menu_mp_loadscreen_splash
 3899455d1df9ce06,wz/cash_deposited
 389a29113f5105c1,Abbreviation
@@ -8562,6 +8601,7 @@
 390b07394d69c5f4,movie_player_type_default
 391335cf48fd4407,camo_active_rapid_kills_wrapper
 39136ac749aa475c,menu/entitem_camo_t8_promo_purple
+39138e75a5678eb5,libpngrendererenabled
 3913b5e2900cdf3f,zm_bgb_perkaholic
 391415df8989b05e,menu/gunsmith_desc
 3914912c5c194528,getweaponpulsehealthwhenbelowpercent
@@ -9066,6 +9106,7 @@
 3c7b8f7c6eb337c3,divisionrank1
 3c7cfcab122cdabb,PlatformSessionXboxSetSessionVisibility
 3c7f53f7ca89a4d2,ui/uieditor/widgets/pc/utility/titletextwidget
+3c80dd3d83847eea,arena_skill_bucket_skill_divisions_v3
 3c80fee92d274f43,ui/uieditor/widgets/hud/zm_revive/zm_revive
 3c815af97ee8c135,mpui/allies
 3c83aaf4b52386c5,num_available_slots
@@ -9279,6 +9320,7 @@
 3df74048dc41f55a,report_source_not_specified
 3dfd115b8bbb2cbc,ui/uieditor/widgets/pc/categoryexpendablebutton
 3dfd6c844e98be2f,snaptocenterwheninteractable
+3dff0b6c9e6a2356,blackmarket/available_contract_expire_label
 3e00202699294517,ui/uieditor/menus/hud/t7hud_zm_island
 3e040c607076a751,outfit_holidays_extra_warpaint_naughtyornice_stanton_ix
 3e0682ad1dcf1678,uie_streak_flare_bg
@@ -9429,6 +9471,7 @@
 3edf02f55208d0a6,uie_ui_hud_vehicle_dart_scanline
 3ee157d17a1ba0b3,FileshareProcessUIIndex
 3ee4980c2a8cea50,uie_t7_cp_hud_vehicle_agr_backgroundtint
+3ee506ee6b5facd6,ui_icon_inventory_zm_ora_heat_completed
 3ee71e4ee12bc453,maxclients
 3ee8b4a6073f7825,unlockedtags
 3ee97a6ab720cc15,zmelixirinplainsight
@@ -9633,6 +9676,7 @@
 4053dce90f31aa76,talisman_extra_self_revive
 405495b2277d7a9d,getweaponabilitycalloutnotificationtext
 405727f8a59698b1,aar_add_challenge_reward
+405a68d10d8f131c,menu/entitle_mcfarlane_seraph_calling_card
 405c78c17e110a17,is_dedicated
 406090a24bf5c68e,ui/uieditor/menus/aar_t8/meritreport/aarmeritreportoverlay
 40631ab43ba10119,SetGametype
@@ -10022,6 +10066,7 @@
 4316e67e1df2198e,uie_wipe_normal
 4318119895303b4b,menu/leave_lobby_leave_lobby_title
 431964f4b1361b2a,menu/spawn_caps
+431ac999eeeb3c99,uie_detaileddescriptionbg_9s
 431be80d5236d780,eula/header
 431e422bc40b2429,menu/notice_caps
 431f1efc4b4da885,ui/uieditor/widgets/hud/obituary/obituarycallout
@@ -10434,6 +10479,7 @@
 45e32dbcf21bcd0f,GetDecimalDelimiter
 45e49a6a4f3f8223,theater_director_delete_all
 45e4d2d4f9a91a00,presence_title_wz_local_lobby
+45e93e5f33b86666,store/battle_edition_no_zm_desc
 45f031ae10e35af3,uie_ui_hud_tak5_target_msg_bg
 45f03a7cad3f6de0,ui/uieditor/widgets/cac/weaponpersonalization/camoslotinternal
 45f246c347394203,presence_activity_zm_watching_film
@@ -10471,6 +10517,7 @@
 4623656ef291d2cb,divisionrank10banner
 462500a592dd74fa,uie_ui_hud_reticle_scanner_circle
 46262430a4d3138a,uie_ui_icon_callingcards_bootcamp_master_city
+46277892f01d31e9,getweaponmodeindependentnamefromhash
 4627c92be5fdcdd0,gamedata/loot/seasons/loot_season_1.csv
 4628c417cd81f2ef,weaponstillpreview
 4629c45bbbf2d03b,mpui/holo
@@ -10534,6 +10581,7 @@
 468981188bc3b5d9,IsWeaponType
 468a29bd720aeefb,outfit_topography_rare1_spectre
 468b6adf698c5fd3,menu/entitem_operation_starter_pack
+468bda7ce2e3df93,heroes/must_allow_a_specialist
 468e609e1323d006,ui/uieditor/widgets/startmenu/startmenu_barracks_wz_winrecordcontainer
 4697c588421e6ee1,ui/utility/challengesutility
 469ba5b942796499,ui/uieditor/widgets/director/directortierskipnotificationcompleteinternal
@@ -10568,6 +10616,7 @@
 46cd5f8b4612a6a2,ui/uieditor/widgets/callingcards/callingcards_futureracing_asset02
 46ce39b8aae490fc,menu/flip
 46d0e4674e87a8c9,menu/button_emblem_set
+46d33c4bf7d8e2bf,uie_ui_icon_zm_inventory_dlc1_silver_bullets
 46d46ff33d97b908,GetParkingPlaylistForRealPlaylist
 46db94b193106b49,ui/uieditor/widgets/footer/footercontainer_ingame_right
 46dc36905fd0797a,ui/uieditor/widgets/zmhudwidgets/inventory/zminvquestitemscontainer
@@ -10659,7 +10708,9 @@
 475d40fd034432a4,ui_showzombies
 475e935eee527f8b,lobby_disconnect_client_kick
 475e9dd0a972cb56,uie_ui_hud_core_objective_widget_led
+475ee3fce54af260,menu/seasonpass_upsell_popup_desc_playlist_battleedition
 47610559d290d868,korea_igr_perks/free_dlcs
+476182927422079d,uie_codcaster_playercard_scorestreaicone
 47618987067bd185,yellowwhennoplayerusing
 4767a71b30e616ef,ui/uieditor/widgets/chat/chatautocomplete
 476af615b56e40b5,GetGetRecentPlayerParty
@@ -10836,6 +10887,7 @@
 488dde38b76bfc03,demo/mode_director_hint
 48907aa9f3779b44,gamesettingcategorydesc
 489157ca6dbda2c5,uie_ui_hud_icepick_item_bot_line
+48934add8a66bd0d,zmweapon/special_weapon_get_at_start
 4893bae73a3c202d,ui/uieditor/widgets/mphudwidgets/warscoreboard/warscoreinfo_stagenotificationright
 48943740c9324811,uie_ui_menu_mp_scoreboard_list_indicator
 4895f040fafbecb9,loot_rarity_type_rare
@@ -10875,6 +10927,7 @@
 48c811a1d34161cf,ui/uieditor/widgets/itemshop/timerright
 48c87035f8d6e641,clan/clan_type_desc
 48c8e3a75045be50,wz_trial/black_market_unlockable_prompt
+48c90c4b40c26813,mpui/cannot_switch_due_to_lethal
 48c9ee40fa6a7b89,objectivepingtime
 48ca6583b1efab4b,zm_private_rankedmatch
 48cae469b871008f,filesharecommunitydatatype
@@ -11061,6 +11114,7 @@
 49f5dc4a26e57427,mpui/equip_optic
 49fe863e6425c8ce,aar/paint_cans
 4a0037f35644f2a5,menu/entitle_pro_edition_code_calling_card
+4a00921ba335191f,uie_spectre_blade_corneraccent_notadd
 4a00fdf7ae3bdfcb,uie_t7_cp_hud_vehicle_wasp_centerreticleline
 4a011dffec0dd650,prt_mp_spectre
 4a041d1f27a5d913,LB_MP_GM_ESCORT
@@ -11104,6 +11158,7 @@
 4a3dbd6e630f2045,ui/uieditor/widgets/hud/map/compassawarenessringsegment
 4a3eddd1e8b60703,outfit_holidays_extra_warpaint_dragon_richtofen
 4a415dd31b407628,menu/screenshots_publish_desc
+4a41969317f908ff,menu/connecting_to_online_service_may_take_longer
 4a457dfcef7a7c9d,GetGamertagForClient
 4a45f46644ad8745,options
 4a47e6b48ab89f8e,SwitchMode
@@ -11196,6 +11251,7 @@
 4ac73f17a2cae7db,filetype
 4ad296cfa27fa607,bonuscard_secondary_gunfighter
 4ad3a38e5658bc26,ui/uieditor/widgets/pc/korea/krevent/pc_korea_event_frame
+4ad5b9d46c446ed8,uie_ui_icon_brand_bo4logo_small
 4ada40e333a7c891,uie_mtl_wpn_t7_launch_multi_glass
 4adb9cf01a956bff,netchan_lobbygame_unreliable
 4adbc8d0663f6d6f,uie_light_pass_adjustment
@@ -11256,6 +11312,7 @@
 4b272a8f1652d0ad,uie_ui_hud_out_of_bounds_warning_backing
 4b27dddd116f4eff,menu/daily_contract
 4b2ae7971531c126,XBOXLIVE/NETCONNECTION
+4b2b2ec13351cadb,tu14_enableallarenacacslots
 4b2c0fb408df28e5,uie_ui_menu_zm_common_featured_bannerbg_sm
 4b30109cd344258e,zmelixirperkup
 4b3059214d90e5e2,objectives/flag_home_caps
@@ -11409,6 +11466,7 @@
 4c41c2d2c075424e,GetPregameItemVotes
 4c43b5c942d23f49,uie_ui_menu_contracts_ring_delta
 4c43d7e71b1ca70b,getobjectiveownernum
+4c4547d19ef98b12,getcpdeprecatedcacroot
 4c4900fca46d6c74,jumpkits
 4c4afd9753dcb356,uie_ui_icon_snooze
 4c4d2d56e3932fab,director/stage_3_title
@@ -11620,6 +11678,7 @@
 4d9fceac8ff24cbd,selectedwarpaintoutfit
 4da0056d17a8ac89,uie_ui_hud_common_tiny_circle
 4da039b4bc312fc1,scr_creditscaleigr
+4da06c276eb39986,uie_keyboardpresets_clean_outlines
 4da66f98a9232a8e,defaultscenecheck
 4da90bce024c68a5,demo_information_screen_waiting_for_download
 4dac377949e17e89,ui/uieditor/widgets/startmenu/startmenu_barracks
@@ -11718,6 +11777,7 @@
 4e2f0b23eae2300b,ui/uieditor/widgets/cac/weaponvariants/weaponvariantpipfocus
 4e2feb7b0ceb9d9e,popupName
 4e31b245bde5c7fc,zm_bgb_power_keg
+4e31c763c216da25,uie_zm_hud_elixirbrackerframe
 4e327b7f03479680,ui/uieditor/widgets/arena/leagueplayskilldivisionrankbacking
 4e346b5b8a0516d3,uie_ui_codcaster_scoreboard_windowbg
 4e37feb35f970a4c,menu/emblem_color_picker_caps
@@ -11802,6 +11862,7 @@
 4eb5715ea64d5e7e,ui/uieditor/luielems/mp/bountyhunter/bountyhunterbuy
 4eb5987593fd29e2,menu/entitle_cp_disclaimer
 4eb82e0dd701a3f3,demohighlightreelstate
+4eb85e76bd305293,atvi_macf_gamestop_cc
 4ebb92789038acbd,uie_ui_menu_zombies_cac_channelpath_stretchable_branch_cornerleft_horiz
 4ebc7401c462cb11,warzone/compass_northeast
 4ebdf9662ac3257b,gsocl_zm_player
@@ -11862,6 +11923,7 @@
 4f100f564f11a910,regulation_set_preference_task_state_failed
 4f106a80b35f16f7,gsol_mp_fmj_restriction
 4f12de8d76142ccd,ui/uieditor/widgets/warzone/warzoneinventorymenuitemattachmentsmall
+4f12dfeb7a0e9911,uie_chatbox_test_collapsed
 4f1382fbc8e58e3d,menu/headshot_pct
 4f13c3cfcae3a2d7,ui/uieditor/widgets/mp/specialisthub/mpspecialisthubtags_tagframe
 4f15651dbc75a77f,menu/time_remaining_d_h_m_s
@@ -12115,6 +12177,7 @@
 50e192601d65f99e,menu/fileshare_slots_used
 50e5350e8f7bd556,lobbyadvertiseshowinmatchmaking
 50e78af23a00c327,ui/uieditor/widgets/blackmarket/bribes/bm_bribe_widget
+50e89b11a63b156a,outfit_numbers_legendary1_reaper
 50e8dbd840828bc3,ui/uieditor/widgets/warzone/warzoneinventorymenuitem
 50e9913d04cd0d41,uie_ui_hud_vehicle_hellstorm_meterverticle
 50eaa584ba09d3b9,ButtonLabel
@@ -12143,6 +12206,7 @@
 5118898e0a734562,uie_ui_hud_icepick_prog_blur_circle
 5125bdc86bbab0bf,ui/uieditor/widgets/aar_t8/merit/meritoverlayboardwithmedals
 5127dca51df8f7c7,lua/shared/codshared
+5128e65a576fcbb8,uie_ui_hud_killcam_filmgrain_strip
 512ae5d2aecb8d92,uie_ui_icon_callingcards_operations_killjoys_greenfist
 512afed74df0c6ea,ui_icon_attachment_longbarrel
 512e15caa184f593,callingcards_ground_assault_master
@@ -12213,6 +12277,7 @@
 5198075b069840dc,bit_game_ended
 519825e759c0fc6c,ui/uieditor/menus/zm/laboratory
 5198d873af11c58c,menu/fileshare_category_custom_game
+5198e62429893867,t7_icon_zm_backer_shadowbox
 519a84d7dd6dc193,HostMigrationWaitingForPlayers
 519afce2e7acfb20,platform/quit_caps
 519b9d7fef31f185,clan/reject
@@ -12374,6 +12439,7 @@
 52bec85c9cacd3a3,ui/uieditor/widgets/header/headerlinescontainer
 52beee84909edb17,ui/uieditor/widgets/blackmarket/reserves/bm_reserves_charm
 52c592ed9c8f62f0,i_mtl_keypreset_bo3
+52c6a9625d001089,greatestleaverlockouttimeremaining
 52c9e47e97711fc3,loot_contract_categories
 52cc01366e52409f,emblemmovelayerrelative
 52cc79f27c522e20,uie_t7_zm_hud_rnd_nmbr4_act
@@ -12662,6 +12728,7 @@
 54b0eae5bd061a4d,IsRecentGameBookmarked
 54b31e839f22a9f3,ui/uieditor/menus/pcui/korea/pc_korea_event_menu
 54b70ab52219b5ac,clan_task_create_group
+54b80df7f86f7002,playerhaslethaloffhandequippedandhasammo
 54b8b52c6a6e8972,options/pc_partyonly
 54b9acbde2839a0c,uie_ui_menu_zombies_cac_altar_light_focus
 54bbb1b212c02253,text_tie
@@ -12695,6 +12762,7 @@
 54e2fbbb564a15a7,SYSINFO_NAT_TYPE
 54e34a05404188d6,uie_ui_icon_blackmarket_tier_empty
 54e6ce42e0799f57,ui_add
+54ecae69096d20d1,uie_chatbox_test_expanded
 54ed0477e4facdcf,LeaveQueue
 54f221a25f8163f8,zombie/odin
 54f2d8f7156a5524,menu/ftue_inventory_desc
@@ -12906,6 +12974,7 @@
 56650e87e9320a69,ui/uieditor/widgets/arena/arenaleagueeventtimer
 5667a84c2f9e34e2,outfit_holidays_extra_warpaint_dragon_dempsey
 5668ea0fef74a8d4,BioHeader
+566ba2f85fd1a5cf,options/pc_recommendedsettings_graphics_popup
 566ff1da2a135d32,zm_tutorial/instruct_reload_pc
 5670f1660ab82174,platformsessionlaunchinvitejoinprocessdelay
 5671d794beb45ead,GetDoubleXPTimeRemaining
@@ -12938,6 +13007,7 @@
 56982c0c4cdc4751,warzone/compass_southwest
 56990a27e3de26bc,uie_ui_icon_callingcards_vilains_bg
 569bb0f061ee9fe5,dlog_event_lobby_qos
+569cf640f22433ba,uie_ui_endofgame_pip_glow
 56a1b6d783aa7a25,utc_timestamp_sent
 56a3cc7be3008989,zmui/cost_with_cp_icon
 56a604a34f9e5636,ui/uieditor/widgets/hud/zm_score/zmscr_pluspoints
@@ -13013,6 +13083,7 @@
 5712156435b5ebf9,cpui/allies_desc
 571268f0e15c6a7e,ui/uieditor/menus/aar_t8/missionreward/aarrewardoverlay_wz
 5715b893089bb666,lobbyhoststartpromotetohost
+5715f2013b7512b0,tu16_zm_loot_season_4_new_weapons_enabled
 57167d8c33a06020,uie_ui_menu_aar_repeat_white_bg
 5717a425bac088ac,mediumskirmishgametype
 571b16584e35bb31,gamedata/loot/seasons/loot_season_2.csv
@@ -13043,6 +13114,7 @@
 57459c01ad9b3104,missile_locked_on_direction_center
 574a2834581ae4c5,ui/uieditor/widgets/vehiclehuds/mothership/vhud_ms_missileswidget
 574b2c581b1ee696,zmtrials/vini_sticker_unlocked
+574bdfde54aff033,menu/loot_get_from_wz_halloween_2018_unlocked
 574befb514e9134b,menu/paintjob_delete_title
 574dc40b8a3cda25,uie_ui_menu_common_repeat_stripe
 574ded9a7dc4bd1c,theater_director_auto_stop
@@ -13155,6 +13227,7 @@
 581a80f86c516c0a,t7_hud_waypoints_compassping_player
 581eab9f8f5950e7,uie_ui_menu_arena_rubyframe
 582580983913de78,ui/uieditor/widgets/zmfrontend/zmdifficultyselectbutton
+582758552fb3dd94,codcaster/tool_aircam_zoom
 5828993443a76418,ui/uieditor/widgets/lobby/lobbyinspection/inspectionemblemwidget
 5828ae232a499144,korealegal/kpio_decline_description
 582c11675d201653,menu/ftue_wz_desc_1
@@ -13255,6 +13328,7 @@
 58d2cf73e51e9eb2,ui/uieditor/widgets/startmenu/buttonframes/buttonframe_maxlevelnotify
 58d2dab62e02b423,t7_icons_leaderboards_zm_explosivekills
 58d46d6d3c93330b,syrette
+58d73658e1267a41,uie_fastclass_equipped
 58d7611f93a7fcfe,lobbyadvertisenumplayers
 58d7e9f6aea5ee50,zm_mansion/tcm_rule_9
 58d7eaf6aea5f003,zm_mansion/tcm_rule_8
@@ -13273,6 +13347,7 @@
 58e365157595e290,ui/uieditor/widgets/gamesettings/gamesettings_optionstextbox
 58e4d0fbcb7d81dc,lobbysavetomode
 58e5dcb83dfb1dee,menu/interface
+58e9143913959f4a,korea_mtx/service_duration_a_full
 58e954fb331b89f8,ui/uieditor/widgets/hud/core_ammowidget/ammowidget_prompt
 58ea9fbf3bb18e48,ui/uieditor/widgets/mp/matchsettings/startmenu_changeteam_buttoninternal
 58eb7bad7c576566,ui/uieditor/widgets/hud/zm_fx/zmfx_spark2
@@ -13511,6 +13586,7 @@
 5a9f890241f5b6c3,ui/uieditor/widgets/callingcards/callingcards_asset_superheroes_speed_rightarm
 5a9fe1a4c26b89d9,maxxp
 5a9fe23e308c562e,regulation_fetch_in_progress
+5aa0ffceb29344b0,xboxlive/login_queue_beta_in_between_period
 5aa1920f2af31a03,menu/specialist_hub_short
 5aa1b2447c1715a3,ui/uieditor/widgets/social/social_playerslistbutton_joinandinvitebutton
 5aa3b45486fc1ede,menu/streamer_features
@@ -13592,6 +13668,7 @@
 5b0a262c11127fb7,uie_t7_toast_backer_bottom
 5b0b604ae8f43d6e,mpui/zone_num
 5b0b843215635d02,create_prematch_timer
+5b0cd10d545eabfc,pushbackpartyinvitestimestampbydelay
 5b0cf4fae0c9d546,uie_ui_hud_tak5_score_stripe_glow
 5b0cf638db063f63,ui/uieditor/widgets/lobby/lobbyinspection/inspectionplayerlevel
 5b17513e9d94ce76,uie_wipe_delta_rft
@@ -14135,6 +14212,7 @@
 5effa497f6b527c3,CONTENT_DLC6MP
 5f0092f951c5776b,gsol_mp_damage2_restriction
 5f0098a976c6efd9,uie_zm_hud_notification_scaffold
+5f037dbd87f8ea84,tu9_staggerzmcharacterunlocks
 5f03c71cbe2dc073,menu/title_outfit
 5f090683cb4f3bf9,menu/equipment_zm_desc
 5f0b3e9cf39ee5e4,uie_ui_codcaster_keyboard
@@ -14251,6 +14329,7 @@
 5fc013534a3acfaf,ui/uieditor/widgets/hud/mp_scorestreakwidget/support_extrabutton
 5fc09178d42e34c1,ResetPCAudioToDefault
 5fc0f7412b0fb282,ui/uieditor/menus/itemshop/purchasebribestack
+5fc19e4bb0db2dbc,codcaster/tool_aircam_control
 5fc2ee367f8c243f,uie_ui_menu_cac_allocation_pip_over
 5fc4b916e71c9ca9,ui/lui/luigridlayout
 5fc7c36e20e72ce4,weaponoption_group_invalid
@@ -14304,6 +14383,7 @@
 601735e8fcab0ed9,uie_ui_menu_cac_allocation_pip_dots
 601bbc59f370da3f,groups/leaderboard_empty
 601c212c183eca37,GetPurchaseDWSKUResult
+601d7f93185dd79f,i_mtl_option_preview_generic_keybinds
 601e5c0eed08d22d,uie_trial_check_filled_glow
 602346d505817a54,menu/lb_wz_mode_event
 6023d1bb78e8aa44,menu/switch_weapon
@@ -14554,6 +14634,7 @@
 61a7a4bf5283c774,ui/uieditor/widgets/pc/contextualmenu
 61a822f92c3a86bd,menu/hud_vehicle_optic
 61a908ec9526cc29,presence/playing_career_on_mission
+61abfa80dd80d262,atvi_macf_target_cc
 61b09567078c4a6f,IsInComError
 61b1eadd23b558da,menu/emblem_turn_grid_on
 61b24df9dbeff72f,menu/fileshare_draw
@@ -14582,6 +14663,7 @@
 61cf78bfe5f942f1,player_ability_state_charging_and_ready
 61d1214822beb0d4,uie_ui_menu_callingcards_heavymetal_char1
 61d1244822beb5ed,uie_ui_menu_callingcards_heavymetal_char2
+61d295e568ddf30c,uie_ui_hud_vehicle_hellstorm_metercircular_large
 61d2b357848a1f60,menu/personalize_character_x
 61d2e041dab54785,updateplayerslocation
 61d67618c47e9eb1,outfit_halloween_extra_warpaint_cthulhu_diego
@@ -14676,6 +14758,7 @@
 62610197d1a9043b,callingcards_pirates
 626280302b3be581,ui/uieditor/widgets/pc/startmenu/graphicsoptions/startmenu_options_pc_graphics_tabcontent
 6262d0aefdc18620,ui/uieditor/widgets/arena/leagueplayendrankupplacement
+62672072e395dd3f,uie_perfstatsbackingtexture
 626ab91fda342c97,ui/uieditor/luielems/zm/zm_red_challenges_hud
 626cf76027017d86,outfit_holidays_extra_warpaint_naughtyornice_diego_ix
 626cfe1df00bd287,menu/options_network_about_connection_type_wireless
@@ -14978,12 +15061,14 @@
 6453ae50c670b89f,uie_t7_hud_blackhat_bg_error_xmarks
 6456659c0f1187f9,ui/uieditor/menus/cac/perktalentselect
 6458166a08ee8cce,ui/uieditor/widgets/cac/weaponselect/signatureweapongriditem
+6458dcd5cee10fc9,tu4_waitfordedicatedqos_seconds
 6459d9fb14ba721b,emblemupdatelayeropacitybystep
 645c148d02fc85dc,LobbyMatchmakingInitiateDCQoS
 645d84eeaa678589,ui/uieditor/widgets/pc/korea/krevent/pc_korea_event_week_reward
 645fd7c1d0628d06,buttondirection
 646063811da9de9e,ui/uieditor/menus/aar_t8/tierreward/aartierreward
 646076c8feaace8b,ui/uieditor/widgets/pc/pc_scrolldown
+6461dcbe6816fa39,uie_scoreboard_mapinfographic_stripes
 646363e3ff24b1cf,lobbyPreloadReadyPercentage
 6466833b3ad6b66a,live_battlenet_gifting_enable
 646815dfe3be2f29,ui_hud_zm_deathperception
@@ -15256,6 +15341,7 @@
 6639d94981411c94,ui/uieditor/menus/fullscreencolorunderhud
 663a994cc66a0901,blackmarket/no_dupe_crate_purchase_desc
 663d6c5aa421db90,leagueplay_fetchladdermembers
+663db2ee0fbfa5af,mp_specialist_hq/dossier_spov_name
 663fcd1b0849669e,menu/purchase_confirm_title
 664518911d9efcca,mp_specialist_hq/designation
 66487141e574eda3,menu/entitem_dotd_token
@@ -15293,6 +15379,7 @@
 66956beeaf3be49d,aar/downs
 669723f90383a43c,ui/uieditor/widgets/startmenu/options/flyout/startmenu_options_settingbutton
 669792b066b9e7f9,couponredeemstatus
+669797cfad4cab0c,blackmarket/daily_contract_expire_label
 66985d51346d79e8,clan/team_type
 669c28e2fca82769,bit_hud_hardcore
 669ca7a9de06f403,from_lobby_type
@@ -15451,6 +15538,7 @@
 678a2d9137cf98ed,GetBindingButtonString
 678b302b741d5883,liveS2STokenTimeout
 678cad9ef906adda,uie_ui_menu_mp_scoreboard_info_redbar2
+678d7640c2093217,menu/login_queue_position_minutes_secconds
 678ebbef5ac089d4,PlatformSessionPS4Update
 678ec89562a69b99,ui/uieditor/menus/ftue/ftuewzprogressionmenu
 6790ae6a6414898a,deathfx_marked_old
@@ -15546,6 +15634,7 @@
 6821e81969996ece,zmelixirsecretshopper
 68266b58948f0859,menu/footer_chat_icon_add
 68268e61b2632df0,gsol_mp_draft
+6827eb673971c387,menu/entitem_mcfarlane_ruin_callingcard
 682b58a3a0f90b01,t7_hud_waypoints_compassping_enemy
 682b8b1e3e73bcf5,uie_ui_menu_director_stage_bar_bg
 682c5756563934ae,GetPlayerRoleRefHashByIndex
@@ -15678,6 +15767,7 @@
 68f54e2e72e0ea12,purchased
 68f60bfc521cbe84,menu/probation_party_public_match
 68f6569feee42a57,uie_t7_menu_frontend_titlenumbrdrfull
+68f7b5107f69c638,dlog_event_arena_skill_divisions_report
 68f8cac1072cb4f9,ui/uieditor/widgets/startmenu/startmenu_identity_subtitle_bg
 68fd38ab8ca1fa21,GetAttachmentUniqueImageByIndex
 68fd38b89728974a,ui/uieditor/widgets/aar_t8/merit/challengecoin
@@ -15750,6 +15840,7 @@
 697483b442684eeb,ui/uieditor/widgets/itemshop/reserves/reservesspecialcontractinternal
 6977a1c579497a0a,menu/gesture_shared_desc
 69795f40414ad24a,uie_ui_hud_radial_menu_center_circle
+6979890cefd94f11,getconnectivityhumanhash
 697caafbf3e538c2,uie_ui_hud_zm_aar_reward_bar
 697f890129ee9bb3,ui/uieditor/widgets/hud/scoreinfo/scoreinfohardpointobjective
 69818a6a90daf973,mpui/public_match_lobby
@@ -16015,6 +16106,7 @@
 6b4be6ceaa1dc218,uie_pc_bnetstore_activisionlogo
 6b4e65040cd1305b,hardcore
 6b510337ce785cf4,ui/uieditor/menus/demo/demosavesegmentpopup
+6b551941fb81823b,ui_icon_director_zm_playlist_preview_gauntlet_ix
 6b55e6e9afb2e809,TogglePlayerMute
 6b5629e04c712bb1,mp_gametypes_ct/enemy_reinforcements_arriving
 6b5b44160430e38b,arena/no_division_indication
@@ -16048,6 +16140,7 @@
 6b80fec585cfb803,uie_ui_hud_core_ammo_widget_gold_bullet
 6b81a5136c5503e4,ExecNow
 6b820e00626e081b,mp/rejack_terminate
+6b82397b2896bc0d,korea_event/firebreak_carat_thief_outfit
 6b828f9d4df6bfcf,arena/arena_league_play_top_ten
 6b83e3eca730e165,zombie_notification_trials_splash
 6b83f54f0b0ce513,presence/loading
@@ -16107,6 +16200,7 @@
 6bdf3e566d43d790,menu/starting_weapon
 6bdf67dcf97ebc09,menu/equip
 6be25b67ede3d9f9,GetObjectiveName
+6be61036e8b5ed51,store/availableonwin64
 6be87f41005a7725,uie_zm_hud_vapormodifierframe
 6be8b8d068e0c551,platformSessionOrbisInviteMessage
 6be9912d842f222c,ui/uieditor/widgets/hud/grapple_reticle
@@ -16256,6 +16350,7 @@
 6ce70b402442139b,ui/uieditor/widgets/common/commonheadertext
 6cea99714a694d78,combattrainingenabled
 6cec6fe753ac5376,mpui/disables
+6cef2fb810569039,menu/entitem_sittingbull_gesture
 6cf3c204406d094f,menu/codaccount_dob_month_desc
 6cf90a501f0cd8ba,ui/uieditor/widgets/hud/core_ammowidget/ammowidgetmp_healcooldown
 6cfda8e5bc0fc927,outfit_holidays_extra_warpaint_snowman_ajax
@@ -16559,6 +16654,7 @@
 6f11efca50b790eb,mpui/charms_will_appear_here
 6f1214a621fb58d6,ui_icon_attachment_float_dot
 6f1259b8b773d765,ui/uieditor/widgets/notifications/playercard/playercardmenu
+6f1628ba0a55d9de,craftgetnumlayersreplacing
 6f19766d304a31af,options/bindings_bo3
 6f19e01f158b1af5,camo_active_dlc1_masks_wrapper_4crates_type2
 6f1ba750269f9d18,ui/uieditor/widgets/codcaster/codcasterplayerlistheaderwidgetcontainer
@@ -16903,6 +16999,7 @@
 716182c9f665ae2d,outfit_halloween_extra_warpaint_alien_torque
 7165047c060fd9c1,uie_ui_menu_specialist_hub_item_indicator
 71690601ad3b4c05,ui/uieditor/widgets/hud/gameendscore/gameendscoreoutcomeffabar
+7169bc389a4ed578,lobbymatchmakingcancelallasyncmatchmakingtasks
 716b11f770c43455,menu/categories_caps
 716d4768994b25a5,zmelixirwhoskeepingscore
 716db8c2d7fcacfb,zmweaponsmelee
@@ -17608,6 +17705,7 @@
 75d4ad876d4b4d93,language_japanese
 75d5bcfd93be1f26,clan/create_team
 75d82dfdd9f543e2,ui/uieditor/widgets/pc/korea/krevent/pc_korea_event_day_progression_separators
+75d8333836eececc,setdlogmatchheaderlobbyid
 75db11112e28827f,uie_ui_icon_specialist_portrait_draft_hardened_male
 75db5d55c0cdc74e,isgreaterthan
 75dc0af629835b8a,uie_ui_hud_nemesis_skull
@@ -17945,6 +18043,7 @@
 77eed72acadd1ff7,ui/uieditor/widgets/motd/motd_vodpreviewwidget
 77eee1693e39382a,uie_stage_crop_prop
 77f02cc573e312e5,menu/invite_game
+77f03afd7c3f6764,entry_mp_arena_events_league_play
 77f76a40dc7b0f5e,wz/reward
 77f82cc4b43c9d5f,uie_ui_menu_mtx_card_ultra_main
 77f836f40e2b97b5,ui/uieditor/widgets/craft/emblemeditor/stickersetdecal_internal
@@ -17974,6 +18073,7 @@
 78157b234e3b0164,numratingoptions
 7815e7028cb8ae7e,ui/uieditor/menus/cac/zmequipmentselect
 781d0e9fe511363a,uie_ui_menu_zombies_cac_channelpath_stretchable_branch_horiz
+7821f71dd7a88ac1,ui_icon_director_zm_playlist_preview_gauntlet_red
 78261e9804b77826,CONTENT_DLC1ZM
 782789b43f936b78,menu/emblem_unlink_layers
 782cd92ef9a72e6c,ui/utility/pcnotificationsutility
@@ -18151,6 +18251,7 @@
 79327c6cd586a2f6,menu/emblem_rotate_gradient
 793945e49af17e9d,ui/uieditor/widgets/vehiclehuds/gunship/vhud_gunship_button_all
 793aba160b5d7323,AttachmentIsRestrictedForItem
+793d1d7ea7b44f24,ui_icon_director_zm_playlist_preview_gauntlet_deathcon
 794361818a6585ec,dlog_event_lobby_geo_location_log
 7943893a16399dcf,GetDLCBitForMapName
 7943d0da9b5cb36e,menu/permanent_unlock_token
@@ -18243,6 +18344,7 @@
 79da810f3269de6b,weaponoption_filter_mode_count
 79db9c526e6370ab,menu/multiplier_x
 79dfc3f74d959fcf,mpui/itemgroup_talisman
+79e0be9e9e425726,korea_event/benjamins_weapon_camo
 79e3758e63839b10,show_party_notifications
 79e4a351824f9207,GCStop
 79e6258642c1a578,ui/uieditor/widgets/vehiclehuds/tank_robot/vhud_tank_robot_rocket_counter
@@ -18524,6 +18626,7 @@
 7ba66a91235b1ccb,menu_camo_active_bubble_wrap_pattern
 7ba73b8bc0fa3932,longest_distance_kill
 7ba86678eab61fd3,ui/uieditor/menus/hud/cp_doa_require
+7bab0cfb192b09c9,ui_zmextendperkselect
 7baf9927efcde965,ui/uieditor/widgets/callingcards/callingcards_asset_stingertail
 7bb208cb2eb85904,GetFFOTDVersion
 7bb2fe19d4f795d8,heroes/head
@@ -18536,6 +18639,7 @@
 7bbbd54e6e7b4493,uie_t7_core_hud_ammowidget_abilityswirl
 7bbc8c68b14521ca,outfit_halloween_extra_warpaint_gargoyle_scarlett
 7bbd16a513d30789,IsQoSProbeListenerEnabled
+7bbea8e879c76d6f,uie_pc_bnetstore_keyartbackground_4k_16-10fix
 7bc1fda3602a81b6,loot_season_2_postseason
 7bc432169bfcde7b,join_result_not_joinable_friends_only
 7bc48855dcb4be0e,LOBBY_TYPE_TRANSITION
@@ -18676,6 +18780,7 @@
 7ca897ba9d64c37c,ui/uieditor/widgets/itemshop/reserves/reservesbribestacktall
 7ca90fd7ddd3ca04,emblemgrouplayers
 7caa4672e3e3fb28,account_link/error_uno_data_invalid_password
+7cab35193c197964,menu/entitle_mcfarlane_seraph_calling_card_desc
 7cac4fe599507d0c,ui_icon_blackmarket_lockskull_256
 7caf02dcc11642e8,ui/uieditor/widgets/itemshop/supplychain/purchasetiersinternal
 7cb0ccb76f22b527,join_asynReservationWindowWarzone
@@ -19012,6 +19117,7 @@
 7eedc19c651da46f,ui/uieditor/widgets/mp/mpdamagefeedback_perkfeedback
 7eee4585000005bc,ui/uieditor/widgets/leaderboard/leaderboard_rankandstatswidget
 7ef0b3a40a4c018f,ui/uieditor/widgets/pc/director/pc_vodviewerquitbutton
+7ef2768330fa5343,korea_event/benjamins_jump_pack
 7ef354d5c59e8994,ui/uieditor/widgets/mphudwidgets/waypoint_textwithbgtraining
 7ef9c1900ac4bdfe,ui/uieditor/widgets/itemshop/contracts/purchasecontract_stateindicator
 7efa29833aef0480,uie_ui_hud_vehicle_hellstorm_strokehorizontal
@@ -19027,6 +19133,7 @@
 7f02855900fc19d5,arena/cwl_mode_rules
 7f07e38391de8acf,ui/uieditor/widgets/endgameflow/killcamnemesiswidget
 7f088c41316871c0,attachmenttable_column_index
+7f0917768ca87f27,entry_mp_arena_pro_series_scrims
 7f0fb2125d28a0c0,m_pitchsign
 7f1880384d94b503,ui/uieditor/menus/zm/armory
 7f1e7a0f1975796e,bit_camera_anim_hiding_hud
@@ -19110,6 +19217,7 @@
 7faa2c5d4bd4bed9,menu/fte_zm_quick_play_desc
 7faaf5ed10257a8a,to_member_xuid
 7fab7a502b3d526a,ui_icon_attachment_stock
+7faddba964dee5e1,menu/personalcalling_dailycalling
 7fb1128485d62471,ui/uieditor/widgets/systemoverlays/systemoverlay_compact_basicframe_loading
 7fb1318d1bc9dc08,uie_ui_menu_mp_scoreboard_bg
 7fb228954c0e9842,lobby_client_pregame_state_selection_complete
@@ -19117,6 +19225,7 @@
 7fb43557b54149ce,global
 7fb461549befc964,menu/paintshop_edit_layer
 7fb86910f7d83fb0,rank/wz_20_full
+7fb8edeed471c115,mpui/party_up_tier_boost_body_client
 7fb972e2f65a6d5e,mpui/copy_custom_class_title_caps
 7fb9c91f64f55bfe,JOIN_RESULT_IN_PUBLIC_PROBATION
 7fbf715efc19873a,ui/uieditor/widgets/hud/gameendscore/gameendscoreteambacker
@@ -19135,6 +19244,7 @@
 7fd71a7363a0c5ba,ui/uieditor/widgets/mphudwidgets/contextnotification/contextnotification_healnag
 7fd7b83733b5e4f1,options/bindings_title
 7fd86e09666fbffc,presence/offline
+7fd9e0d91d366130,livestorageispublisherfastfilesloaded
 7fdb192eea5c2466,options/mic_recording_warning
 7fdbc3506d1582f2,uie_ui_menu_callingcards_steampunk_shoulderleft
 7fde0e0cf4ea7fac,language_french
