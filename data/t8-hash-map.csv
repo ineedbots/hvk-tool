@@ -550,6 +550,7 @@
 03b369d0d8a22be2,GetRoleCategoryForHero
 03b385c2f583048b,ui/uieditor/widgets/zmfrontend/zmloadoutpreviewclasstabs
 03b42307c6e8d724,outfit_holidays_extra_warpaint_dragon_crash
+03b4d9d51b4dd6da,preauthwaitinterval_sec
 03b7ef353743cda4,menu/gunsmith_kd_caps
 03b8b4d0064475d4,ui_currFocusList
 03b8c4e45eb2b0d7,ui/uieditor/widgets/hud/core_ammowidget/ammowidget_abilitytext
@@ -1692,6 +1693,7 @@
 0b47567e1ba0db3c,menu/codaccount_dob_year
 0b48d42b5603dd63,ui/uieditor/menus/theater/theater_selectfilm
 0b4a0f5945bb8108,menu/swap
+0b4cdbec9f5007d3,basetodlxupg
 0b4d317741e876cc,menu/name
 0b5036476f2d18f1,menu/lb_zmglobal_shots_fired
 0b514ec7141ee89b,servercmds
@@ -3391,6 +3393,7 @@
 1679a55c07a090c1,baseteam
 1679aca6ffc6c8f3,menu/remove
 16806e51d20f4dcc,CopyClass
+1684dcf03a2bf70f,uie_ui_hud_stipple_pixelsz
 1686848fd51f400d,prestigeplayer
 1686d7c472bf023f,ui/uieditor/widgets/systemoverlays/systemoverlay_full_pcframe
 1687e459db800fba,callingcards_loot2_warriorcreatures
@@ -3929,6 +3932,7 @@
 19f65536d8b2dc00,groups/edit_group_name
 19f874f557a05ded,ui/uieditor/widgets/mphudwidgets/outofbounds/outofbounds_returnbox
 19fb0a7fe2e8ec41,player_spawned
+19fc5c7009dd6875,uie_draw_inverse_alpha_normal
 19fecdadf7181e65,ui_lowPopCountries
 1a00a40f7ecc2ba3,ui/uieditor/widgets/pc/startmenu/graphicsoptions/startmenu_options_pc_graphics_advanced
 1a00b3a2d53175c1,customization_gradient_linear
@@ -4272,6 +4276,7 @@
 1c3d2ed4aabeae6c,store_product_purchased
 1c4146ba76d0f982,PlaySound
 1c418071bb8e356d,ui/uieditor/widgets/hud/proximityalarm/proximityalarm
+1c41c6f75dd0264c,isunvailableifoneconditionistrue
 1c43512b960f0d38,VOIP_HIDDEN
 1c43523103b7c377,t7_icons_leaderboards_zm_revives
 1c441a414036272d,loot_ui_icon_outfit_dotd_base_pal_exo2_battery
@@ -5886,6 +5891,7 @@
 26a7c5e0dbf9ed32,single_reactive_camo
 26a847b140d09925,menu/entitem_salute_callingcard
 26a8dbdb529e1b5f,ui/uieditor/widgets/hud/core_ammowidget/ammowidgetzm_prompt
+26a8f90e2c78062e,ui_redirectmouseinputtoui
 26a9f6e228c42bc6,ui/uieditor/widgets/health/healthinfozm
 26aa188359bec01f,KEYBOARD_TYPE_PASSWORD
 26aba4d7f0840a1e,SendClientScriptNotify
@@ -6246,6 +6252,7 @@
 28e8508a8b137347,ui_menu_ftue_sunset_itemshop
 28e89f94d2e530ba,menu/all
 28ea0ba3ed013cfd,mpui/ice_pick_hack_prompt
+28eb901aae424a2b,uie_img_t8_menu_doublearrow_horizontal
 28ec8b55bac8b49d,ui_icon_camonotification_diamond_pistols
 28f07cf5a510c972,clan/search_for_player
 28f1deafda8dc0bc,reservesdropoverridecommon
@@ -7411,6 +7418,7 @@
 31210a0b45efd988,ui/uieditor/widgets/mphudwidgets/gametypescoreinfo/singlescorenotification
 31234a0111c7e7f0,uie_t7_cp_hud_vehicle_mothership_lockarrow
 3123840a03175d5f,demo/light_delete_hint
+3124842d07e8b0b0,basetoenhupg
 3124e51df836db86,menu/months_may
 3124ec1df836e76b,menu/months_mar
 3127d354ae4b1e8a,qos_lastUpdateMS
@@ -11115,6 +11123,7 @@
 49fe863e6425c8ce,aar/paint_cans
 4a0037f35644f2a5,menu/entitle_pro_edition_code_calling_card
 4a00921ba335191f,uie_spectre_blade_corneraccent_notadd
+4a00b1caca4a428b,specialty_blue_mulekicks_zombies
 4a00fdf7ae3bdfcb,uie_t7_cp_hud_vehicle_wasp_centerreticleline
 4a011dffec0dd650,prt_mp_spectre
 4a041d1f27a5d913,LB_MP_GM_ESCORT
@@ -13963,6 +13972,7 @@
 5d35ec3b2b4d4fcd,gsol_mp_perk1_restriction
 5d39450f492bcd23,challenge/challenges_darkops_locked_desc
 5d3a68d4e41728ce,uie_ui_hud_tak5_bracket_box
+5d3a6f196d4105c9,uie_t8_core_hud_ammowidget_text_promt_arrow
 5d3abf9a2753ce40,bit_demo_camera_mode_moviecam
 5d3ebd52e3a6338a,gamedata/loot/seasons/loot_season_3.csv
 5d3f294208202cc1,zombie/cola
@@ -17242,6 +17252,7 @@
 73004f877224bd45,callingcards_prestige_wildcards_master
 730413673f818db5,ui/uieditor/widgets/hud/zm_score/zmscr_pluspointscontainer
 730848365bee34fe,ui/uieditor/widgets/main/connectionlabel
+7309ac35888034c2,menu/param1_over_param2
 7309c4bc434a44fc,fileshare_pritag_sessionmode
 730b91ec17967af3,uie_ui_menu_cac_dot_pattern_bg01
 730fab929626f598,ui_zmenablemasterycamos
@@ -18361,6 +18372,7 @@
 79f43d523eb31b9f,pcdidyouknow
 79f4e16d684abdb9,ui/uieditor/widgets/pc_codaccount
 79f837eedfbb8117,menu/graphic_content
+79f8d4988d934149,codcaster/navigateplayerportraitlistprompt
 79f968d7bee3f220,ui/uieditor/widgets/director/directorstageindicator
 79fb56855dfacdad,GetUsedControllerCount
 79fc2657d07ff186,ui_icon_hero_portrait_draft_stanton
